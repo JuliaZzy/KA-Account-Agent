@@ -1,18 +1,20 @@
-"""Load mcp/servers.json, talk to vendor MCP, expose OpenAI tools= schemas.
+"""读取 mcp/servers.json，连接厂商 MCP，并暴露成 OpenAI tools schema。
 
-Prefers hosted Streamable HTTP (SocialCrawl). Stdio (`npx`) remains supported but is
-slower to start on Windows. Native tools stay in backend.tools; MCP tools merge
-into the same function-calling list so the model fills arguments via tool_choice=auto.
+优先走托管的 Streamable HTTP（SocialCrawl）。Stdio（`npx`）仍支持，但在 Windows 上启动更慢。
+原生工具留在 backend.tools；MCP 工具并进同一份 function-calling 列表，模型用 tool_choice=auto 填参数。
 """
 
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import contextlib
 import json
+import logging
 import os
 import re
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -23,9 +25,18 @@ from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
 from ..config import REPO_ROOT, env
+from ..resilience import (
+    ClassifiedError,
+    classify,
+    observe_error,
+    redact,
+    tool_error_result,
+)
 from ..services.run_names import ToolErrorCode
 
 _SERVERS_PATH = Path(__file__).resolve().parent / "servers.json"
+_START_COOLDOWN_SECONDS = 60.0
+log = logging.getLogger(__name__)
 _ENV_REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
@@ -79,17 +90,32 @@ def mcp_tool_to_openai_schema(tool: Any, *, prefix: str = "") -> dict[str, Any]:
     }
 
 
-def mcp_call_result(text: str, *, is_error: bool) -> dict[str, Any]:
-    """Turn one MCP tool result into the same `{ok, data, error, code}` shape as native tools.
+def _tool_code(err: BaseException) -> str:
+    """工具结果的 code 仍是 ToolErrorCode。bad_request 才算参数校验，其余算上游。"""
+    if classify(err).name == "bad_request":
+        return str(ToolErrorCode.VALIDATION)
+    return str(ToolErrorCode.UPSTREAM)
 
-    A JSON-RPC failure sometimes comes back as ordinary text with `isError` left false.
-    Recording `ok: false` makes the child tool call failed, so the run list uses the same alert as any other tool.
+
+def _translate_mcp(err: BaseException, *, server: str) -> BaseException:
+    """仅标记 MCP 来源，原始 RPC / HTTP / 本地异常交给统一识别表。"""
+    return observe_error(err, boundary="mcp", provider=f"mcp:{server}", operation="mcp.call")
+
+
+def mcp_call_result(text: str, *, is_error: bool) -> dict[str, Any]:
+    """把一条 MCP 工具结果收成和原生工具一样的 `{ok, data, error, code}`。
+
+    JSON-RPC 失败有时只是普通文本，`isError` 仍是 false。记成 `ok: false` 后，子调用算失败，
+    运行列表用和其他工具一样的告警。文本匹配只是这条路径的兜底；带 error.code 的异常走 `_translate_mcp`。
     """
-    body = (text or "").strip()
+    # 成功结果不截到 500：工具正文要比错误出口长。密钥仍先脱敏。
+    body = redact((text or "").strip())
     if is_error or body.lower().startswith("mcp error"):
         validation = "32602" in body or "invalid arguments" in body.lower() or "validation" in body.lower()
+        kind = "bad_request" if validation else "tool_error"
+        err = ClassifiedError(kind, body or "MCP tool failed", code=f"MCP_{kind.upper()}")
         code = ToolErrorCode.VALIDATION if validation else ToolErrorCode.UPSTREAM
-        return {"ok": False, "data": None, "error": body or "MCP tool failed", "code": str(code)}
+        return tool_error_result(err, code=str(code))
     try:
         data: Any = json.loads(body) if body else {}
     except json.JSONDecodeError:
@@ -111,10 +137,9 @@ def _content_to_text(result: Any) -> str:
 
 
 def mcp_enabled() -> bool:
-    """SocialCrawl only when a key is present.
+    """只有配了 key 才连 SocialCrawl。
 
-    Under pytest the server is skipped unless KA_ACCOUNT_MCP=1 — otherwise every
-    empty-plan turn would open a network MCP session in CI.
+    pytest 里除非 KA_ACCOUNT_MCP=1，否则跳过。不然每次空计划都会在 CI 里开一次网络会话。
     """
     if not env("SOCIALCRAWL_API_KEY"):
         return False
@@ -124,7 +149,7 @@ def mcp_enabled() -> bool:
 
 
 class _McpServer:
-    """One MCP connection (HTTP or stdio) + listed tools."""
+    """一条 MCP 连接（HTTP 或 stdio）和它列出的工具。"""
 
     def __init__(self, name: str, cfg: dict[str, Any]):
         self.name = name
@@ -145,29 +170,37 @@ class _McpServer:
         else:
             await self._start_stdio()
         assert self._session is not None
-        await self._session.initialize()
-        listed = await self._session.list_tools()
-        # Client validates structuredContent against each tool's outputSchema. SocialCrawl
-        # often returns extra keys (e.g. warnings); keep the cache keys but drop schemas
-        # so validate_tool_result becomes a no-op without re-fetching list_tools.
+        try:
+            await self._session.initialize()
+            listed = await self._session.list_tools()
+        except Exception:
+            await self.reset()
+            raise
+        # 客户端会按 outputSchema 校验 structuredContent。SocialCrawl 经常多返回字段（例如 warnings）。
+        # 保留缓存键、清掉 schema，这样 validate_tool_result 变成空操作，也不用重新 list_tools。
         cached = getattr(self._session, "_tool_output_schemas", None)
         if isinstance(cached, dict):
             for key in list(cached):
                 cached[key] = None
+        # 重连时整表替换。追加会把上一轮的 schema 再抄一遍。
+        schemas: list[dict[str, Any]] = []
+        names: set[str] = set()
         for tool in listed.tools:
             schema = mcp_tool_to_openai_schema(tool)
-            self._schemas.append(schema)
-            self._tool_names.add(schema["function"]["name"])
+            schemas.append(schema)
+            names.add(schema["function"]["name"])
+        self._schemas = schemas
+        self._tool_names = names
 
     async def _start_http(self) -> None:
         url = _expand(str(self.cfg.get("url") or ""))
         if not url:
-            raise RuntimeError(f"MCP server {self.name!r} has no url")
+            raise ClassifiedError("config", f"MCP server {self.name!r} has no url", code="CONFIG")
         headers = _expand_headers(self.cfg.get("headers"))
         self._http = httpx.AsyncClient(headers=headers, timeout=60.0)
         self._transport_cm = streamable_http_client(url, http_client=self._http)
         streams = await self._transport_cm.__aenter__()
-        # TransportStreams is a tuple-like (read, write, …)
+        # TransportStreams 是类似元组的 (read, write, …)
         read, write = streams[0], streams[1]
         self._session_cm = ClientSession(read, write)
         self._session = await self._session_cm.__aenter__()
@@ -176,7 +209,7 @@ class _McpServer:
         command = _expand(str(self.cfg.get("command") or ""))
         args = [_expand(str(a)) for a in (self.cfg.get("args") or [])]
         if not command:
-            raise RuntimeError(f"MCP server {self.name!r} has no command")
+            raise ClassifiedError("config", f"MCP server {self.name!r} has no command", code="CONFIG")
         params = StdioServerParameters(
             command=command,
             args=args,
@@ -195,29 +228,43 @@ class _McpServer:
             result = await self._session.call_tool(tool_name, arguments or {})
             return mcp_call_result(_content_to_text(result), is_error=bool(getattr(result, "isError", False)))
         except Exception as err:
-            return {"ok": False, "data": None, "error": str(err)}
+            translated = _translate_mcp(err, server=self.name) or err
+            # 这次失败不自动再打。断连或超时把会话清掉，下一次调用再连。目录里的工具名留着。
+            if classify(translated).name in ("network", "timeout"):
+                await self.reset()
+            return tool_error_result(translated, code=_tool_code(translated))
 
-    async def close(self) -> None:
+    async def reset(self) -> None:
+        """丢掉会话和传输，留下工具目录。
+
+        anyio 的 cancel scope 要在进入它的同一个任务里退出。每次调用是单独提交的任务，
+        `__aexit__` 可能因此失败。失败也要把引用置空，否则下一次 start 会以为还连着。
+        """
         if self._session_cm is not None:
-            await self._session_cm.__aexit__(None, None, None)
+            with contextlib.suppress(Exception):
+                await self._session_cm.__aexit__(None, None, None)
             self._session_cm = None
             self._session = None
         if self._transport_cm is not None:
-            await self._transport_cm.__aexit__(None, None, None)
+            with contextlib.suppress(Exception):
+                await self._transport_cm.__aexit__(None, None, None)
             self._transport_cm = None
         if self._http is not None:
-            await self._http.aclose()
+            with contextlib.suppress(Exception):
+                await self._http.aclose()
             self._http = None
+
+    async def close(self) -> None:
+        await self.reset()
         self._schemas.clear()
         self._tool_names.clear()
 
 
 class McpHub:
-    """Process-wide MCP tool registry. Lazy-connects on first use.
+    """进程级 MCP 工具表。第一次用到时才连接。
 
-    MCP sessions are tied to one event loop, so we keep a daemon thread with a
-    long-lived loop and schedule work onto it (plain asyncio.run per call would
-    close the connection after list_tools).
+    MCP 会话绑在一个事件循环上，所以用守护线程留一个长生命周期的循环，再把工作投递过去。
+    每次调用都 asyncio.run 的话，list_tools 之后连接就关了。
     """
 
     def __init__(self, configs: dict[str, dict[str, Any]] | None = None, *, start_timeout: float = 30.0):
@@ -225,15 +272,16 @@ class McpHub:
         self._servers: dict[str, _McpServer] = {}
         self._by_tool: dict[str, _McpServer] = {}
         self._ready = False
-        self._failed: str | None = None
+        self._failures: dict[str, tuple[BaseException, float]] = {}
+        self._cooldown = _START_COOLDOWN_SECONDS
         self._start_timeout = start_timeout
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
-        # One loop for this process. Two callers must not each start a thread.
+        # 这个进程只有一个循环。两个调用方不能各起一个线程。
         self._loop_lock = threading.Lock()
 
     def _ensure_loop(self) -> asyncio.AbstractEventLoop:
-        """Return the dedicated loop. Callers submit with `run_coroutine_threadsafe`."""
+        """返回专用循环。调用方用 `run_coroutine_threadsafe` 提交。"""
         with self._loop_lock:
             if self._loop is not None and not self._loop.is_closed():
                 return self._loop
@@ -258,37 +306,63 @@ class McpHub:
     def _run(self, coro: Any, *, timeout: float | None = None) -> Any:
         loop = self._ensure_loop()
         fut = asyncio.run_coroutine_threadsafe(coro, loop)
-        return fut.result(timeout=timeout if timeout is not None else max(60.0, self._start_timeout + 30))
+        try:
+            return fut.result(timeout=timeout if timeout is not None else max(60.0, self._start_timeout + 30))
+        except (TimeoutError, concurrent.futures.TimeoutError) as err:
+            fut.cancel()
+            observe_error(err, boundary="mcp", operation="mcp.wait")
+            raise
+
+    def _configured(self, cfg: dict[str, Any]) -> bool:
+        transport = str(cfg.get("transport") or "stdio").lower()
+        if transport in ("http", "streamable_http", "sse"):
+            return bool(cfg.get("url"))
+        return bool(cfg.get("command"))
+
+    def _due(self, now: float | None = None) -> list[str]:
+        """还没连上、并且冷却已过的 server。已有会话的不再启动。"""
+        now = time.monotonic() if now is None else now
+        due: list[str] = []
+        for name, cfg in self._configs.items():
+            if not self._configured(cfg):
+                continue
+            server = self._servers.get(name)
+            if server is not None and server._session is not None:
+                continue
+            failed = self._failures.get(name)
+            if failed is not None and now < failed[1]:
+                continue
+            due.append(name)
+        return due
 
     async def _ensure_async(self) -> None:
-        if self._ready:
-            return
-        if self._failed:
-            raise RuntimeError(self._failed)
         if not mcp_enabled():
             self._ready = True
             return
-        for name, cfg in self._configs.items():
-            transport = str(cfg.get("transport") or "stdio").lower()
-            if transport in ("http", "streamable_http", "sse"):
-                if not cfg.get("url"):
-                    continue
-            elif not cfg.get("command"):
-                continue
-            server = _McpServer(name, cfg)
+        for name in self._due():
+            cfg = self._configs[name]
+            server = self._servers.get(name) or _McpServer(name, cfg)
             try:
                 await asyncio.wait_for(server.start(), timeout=self._start_timeout)
             except Exception as err:
-                self._failed = f"MCP {name!r} failed to start: {err}"
-                await server.close()
-                raise RuntimeError(self._failed) from err
+                failed = _translate_mcp(err, server=name)
+                self._failures[name] = (failed, time.monotonic() + self._cooldown)
+                with contextlib.suppress(Exception):
+                    await server.reset()
+                log.warning("MCP %s failed to start: %s", name, failed)
+                continue
+            self._failures.pop(name, None)
             self._servers[name] = server
             for tool_name in server._tool_names:
                 self._by_tool[tool_name] = server
         self._ready = True
 
     def ensure(self) -> None:
-        if not self._ready and self._failed is None:
+        if not mcp_enabled():
+            if not self._ready:
+                self._run(self._ensure_async(), timeout=self._start_timeout + 15)
+            return
+        if self._due():
             self._run(self._ensure_async(), timeout=self._start_timeout + 15)
 
     @property
@@ -310,11 +384,22 @@ class McpHub:
         return name in self._by_tool
 
     def call(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-        self.ensure()
+        try:
+            self.ensure()
+        except Exception as err:
+            return tool_error_result(err, code=_tool_code(err))
         server = self._by_tool.get(name)
         if server is None:
-            return {"ok": False, "data": None, "error": f"unknown MCP tool {name}"}
-        return self._run(server.call(name, arguments))
+            # 唯一的 server 还在冷却里时，调用方看到的是启动失败，不是「没有这个工具」。
+            if not self._by_tool and self._failures:
+                err = next(iter(self._failures.values()))[0]
+                return tool_error_result(err, code=_tool_code(err))
+            missing = ClassifiedError("bad_request", f"unknown MCP tool {name}", code="MCP_BAD_REQUEST")
+            return tool_error_result(missing, code=str(ToolErrorCode.VALIDATION))
+        try:
+            return self._run(server.call(name, arguments))
+        except Exception as err:
+            return tool_error_result(err, code=_tool_code(err))
 
     def close(self) -> None:
         async def _close_all() -> None:
@@ -324,7 +409,7 @@ class McpHub:
             self._servers.clear()
             self._by_tool.clear()
             self._ready = False
-            self._failed = None
+            self._failures.clear()
 
         with self._loop_lock:
             loop = self._loop

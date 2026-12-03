@@ -1,27 +1,31 @@
-"""One planned task, one child run. The handler returns; the parent answers."""
+"""一项计划对应一个子 run，处理器执行工具，父任务汇总回答。"""
 
 from __future__ import annotations
 
 import asyncio
 import base64
-import inspect
 import logging
+from dataclasses import replace
 from typing import Any
 
 from ..db import Database
-from ..llm.calls import ModelBudgetExceeded
+from ..llm.context import bind_call_context
 from ..orchestrator.gather import checkpoint_state, finish_child, load_state
 from ..orchestrator.plan import PlanTask, tool_name_for
 from ..repositories.run_repository import latest_checkpoint
-from ..resilience import classify, hands_off_to_worker
+from ..resilience import classify, to_error_json
+from ..resilience.decision import RecoveryContext, decide
+from ..run_policy import RunStopped
 from ..services.run_names import StepStatus, StepType, ToolCallStatus, step_name, tool_error
 from ..services.session_tools import tools as turn_tools
+from .run_execution import check_run_control
+from .tool_execution import execute_tool
 
 log = logging.getLogger(__name__)
 
 
 async def execute_task(db: Database, llm: Any, run: dict[str, Any]) -> dict[str, Any]:
-    """Run the planned tool on this child. Results go to the wave box, not history."""
+    """在子任务中执行计划工具，结果写波次记录，用户对话由父任务生成。"""
     payload = run.get("input_json") if isinstance(run.get("input_json"), dict) else {}
     session_id = str(payload.get("session_id") or "")
     session = db.session(session_id)
@@ -48,9 +52,12 @@ async def execute_task(db: Database, llm: Any, run: dict[str, Any]) -> dict[str,
     if name == "report.draft":
         from ..orchestrator.report import execute_report
 
-        # Optional chart and insight failures degrade inside the report. Anything
-        # that escapes, including the outline and a spent quota, fails this run.
-        return await execute_report(db, llm, run, session)
+        # 报告自行记录阶段和父结果，但调用仍经过同一个超时与错误边界。
+        async def report_handler(_args, context):
+            return await execute_report(db, llm, run, session)
+
+        report_tool = replace(registry.get(name), fn=report_handler)
+        return await execute_tool(report_tool, {}, {}, required=True)
     tool = registry.find(name)
     args = _arguments_for(payload, list(session.get("history") or []))
     step = db.insert_step(run["id"], StepType.TOOL, step_name(StepType.TOOL, name), args)
@@ -61,9 +68,7 @@ async def execute_task(db: Database, llm: Any, run: dict[str, Any]) -> dict[str,
             db.finish_step(step_id, StepStatus.FAILED, None, {"message": result["error"]})
         return await _settle(db, run, result)
 
-    # Planned side effects reserve their idempotency seat here, not in the test harness.
-    # idempotency seat before entering the handler, so a lease retry can tell
-    # "the call may have escaped" from "the process died before the call".
+    # 执行副作用前先认领幂等记录，让租约恢复能区分调用前崩溃与外部结果不确定。
     claimed_id: str | None = None
     if tool.side_effect and tool.idempotency_required and step_id:
         key = _planned_idempotency_key(name, run, payload, step_id)
@@ -82,12 +87,12 @@ async def execute_task(db: Database, llm: Any, run: dict[str, Any]) -> dict[str,
         claimed_id = str(row["id"])
 
     try:
-        raw = tool.fn(args, context={
-            "run_id": run["id"], "step_id": step_id,
-            "history": session.get("history") or [],
-        })
-        if inspect.isawaitable(raw):
-            raw = await raw
+        check_run_control(db.find_agent_run_by_id(str(run["id"])) or {"status": "cancelled"})
+        with bind_call_context(db=db, run_id=str(run["id"]), step_id=step_id, purpose=name):
+            raw = await execute_tool(tool, args, {
+                "run_id": run["id"], "step_id": step_id,
+                "history": session.get("history") or [],
+            })
         if not isinstance(raw, dict):
             raw = {"ok": True, "data": raw}
         ok = raw.get("ok", True) is not False and not raw.get("error")
@@ -100,22 +105,26 @@ async def execute_task(db: Database, llm: Any, run: dict[str, Any]) -> dict[str,
             "payload": raw,
         }
         if claimed_id:
-            _complete_planned_call(db, claimed_id, result, raw if ok else None)
+            _complete_planned_call(db, claimed_id, result, raw)
         else:
-            _record_tool(db, run, step_id, name, args, result, raw if ok else None)
+            _record_tool(db, run, step_id, name, args, result, raw)
+    except RunStopped:
+        raise
     except Exception as exc:
         kind = classify(exc)
-        if hands_off_to_worker(kind):
-            raise
-        if kind.name == "budget":
-            result = _budget_result(payload, exc, name=name)
-        else:
-            log.exception("child tool %s failed", name)
-            result = _failed(payload, str(exc), name=name)
+        failure = to_error_json(exc)
+        decision = decide(failure, RecoveryContext(layer="tool", side_effect=tool.side_effect,
+                                                   uncertain=tool.side_effect))
+        db.record_recovery_action(str(run["id"]), failure, decision.record(remaining=0))
+        result = _failed(payload, failure["message"], name=name)
+        result["payload"] = {"error_json": failure}
         if claimed_id:
-            _complete_planned_call(db, claimed_id, result, None)
+            _complete_planned_call(db, claimed_id, result, result["payload"])
         else:
-            _record_tool(db, run, step_id, name, args, result, None)
+            _record_tool(db, run, step_id, name, args, result, result["payload"])
+        if not tool.side_effect or kind.name == "budget":
+            raise
+        log.exception("child tool %s failed", name)
     return await _settle(db, run, result)
 
 
@@ -126,7 +135,7 @@ def _tool_checkpoint(result: dict[str, Any]) -> dict[str, Any] | None:
 
 
 async def _settle(db: Database, run: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
-    """The tool row already stored the checkpoint. Wake the parent off the event loop."""
+    """工具记录已持久化 checkpoint，在事件循环外唤醒父任务。"""
     await asyncio.to_thread(finish_child, db, run, result)
     return result
 
@@ -159,7 +168,7 @@ def _saved_result(
 def _planned_idempotency_key(
     name: str, run: dict[str, Any], payload: dict[str, Any], step_id: str,
 ) -> str:
-    """Use the owning plan and task identity for planned side effects."""
+    """计划副作用的幂等键由调度者与任务标识共同确定。"""
     task_id = str(payload.get("task_id") or step_id)
     owner_id = str(run.get("owner_run_id") or payload.get("owner_run_id") or run["id"])
     return f"{name}:{owner_id}:{task_id}"
@@ -172,7 +181,7 @@ def _reused_planned_call(
     name: str,
     row: dict[str, Any],
 ) -> dict[str, Any]:
-    """Settle a retry from the durable side-effect row without calling the handler."""
+    """恢复时复用持久化的副作用结果，不能再次调用处理器。"""
     status = str(row.get("status") or ToolCallStatus.FAILED)
     if status == ToolCallStatus.RUNNING:
         error = tool_error(
@@ -184,6 +193,7 @@ def _reused_planned_call(
             step_status=StepStatus.FAILED, step_output={}, step_error=error,
         )
         result = _failed(payload, error["message"], name=name)
+        result["payload"] = {"error_json": error}
         db.finish_step(step_id, StepStatus.FAILED, {}, error)
         return result
 
@@ -197,7 +207,7 @@ def _reused_planned_call(
         }
         db.finish_step(
             step_id, StepStatus.SUCCEEDED if ok else StepStatus.FAILED, raw,
-            None if ok else {"message": result["error"]},
+            _stored_tool_error(result),
             _tool_checkpoint(result),
         )
         return result
@@ -205,6 +215,7 @@ def _reused_planned_call(
     stored_error = row.get("error_json") if isinstance(row.get("error_json"), dict) else {}
     message = str(stored_error.get("message") or "tool failed")
     result = _failed(payload, message, name=name)
+    result["payload"] = {"error_json": stored_error or {"message": message}}
     db.finish_step(step_id, StepStatus.FAILED, {}, stored_error or {"message": message})
     return result
 
@@ -214,6 +225,8 @@ def _stored_tool_error(result: dict[str, Any]) -> dict[str, Any] | None:
         return None
     error: dict[str, Any] = {"message": result.get("error") or "tool failed"}
     payload = result.get("payload")
+    if isinstance(payload, dict) and isinstance(payload.get("error_json"), dict):
+        return dict(payload["error_json"])
     if isinstance(payload, dict) and payload.get("code"):
         error["code"] = str(payload["code"])
     return error
@@ -225,17 +238,20 @@ def _complete_planned_call(
     result: dict[str, Any],
     output: dict[str, Any] | None,
 ) -> None:
-    """Close a pre-claimed planned side effect and its current step atomically."""
+    """在同一事务结束已认领的副作用与当前步骤。"""
     ok = bool(result.get("ok"))
     status = ToolCallStatus.SUCCEEDED if ok else ToolCallStatus.FAILED
     error = _stored_tool_error(result)
+    manual_review = bool(error and error.get("manual_review"))
+    if manual_review:
+        status = ToolCallStatus.RESPONSE_LOST
     db.complete_tool_call(
         tool_call_id,
         result=output or {},
         status=status,
         latency_ms=0,
         error=error,
-        audit=True,
+        audit=True, manual_review=manual_review,
         step_status=StepStatus.SUCCEEDED if ok else StepStatus.FAILED,
         step_output=output if ok else {},
         step_error=error,
@@ -247,7 +263,7 @@ def _record_tool(
     db: Database, run: dict[str, Any], step_id: str | None, name: str,
     args: dict[str, Any], result: dict[str, Any], output: dict[str, Any] | None,
 ) -> None:
-    """Keep the tool_calls row and close the step. Redis is not the record."""
+    """工具记录和步骤一起落库，不能只保留 Redis 缓存。"""
     if not step_id:
         return
     ok = bool(result.get("ok"))
@@ -308,7 +324,7 @@ _TOPIC_FILLER = (
 
 
 def _names_a_topic(text: str) -> bool:
-    """False when the line only agrees to search and does not say what to search."""
+    """只表达同意搜索而没有明确主题时返回 False。"""
     left = text.casefold()
     for token in _TOPIC_FILLER:
         left = left.replace(token, "")
@@ -317,7 +333,7 @@ def _names_a_topic(text: str) -> bool:
 
 
 def _web_query(args: dict[str, Any], current: str, history: list[dict[str, Any]]) -> str:
-    """Use the planner's query when it names a subject. Otherwise the previous turn does."""
+    """计划器的查询有明确主题时使用它，否则从上一轮补齐主题。"""
     query = " ".join(str(args.get("query") or "").split())
     spoken = " ".join(current.split())
     if query and _names_a_topic(query):
@@ -369,18 +385,6 @@ def _upstream_text(prior: list[dict[str, Any]]) -> str:
         elif isinstance(data, str):
             parts.append(data)
     return "\n\n".join(parts)
-
-
-def _budget_result(payload: dict[str, Any], exc: ModelBudgetExceeded, *, name: str | None = None) -> dict[str, Any]:
-    """A purpose token cap is a missing section. A run or org cap is quota.
-
-    The text handed to ANSWER never contains the internal code. The quota flag
-    is for the parent run and the desk, not for the model to repeat.
-    """
-    result = _failed(payload, "没有生成", name=name)
-    if exc.scope in ("org", "run"):
-        result["quota_exhausted"] = exc.scope
-    return result
 
 
 def _failed(payload: dict[str, Any], error: str, *, name: str | None = None) -> dict[str, Any]:

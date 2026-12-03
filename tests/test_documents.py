@@ -172,7 +172,7 @@ def test_ocr_budget_prevents_request_and_does_not_create_a_model_call(db, monkey
     assert [row["status"] for row in trace["tool_calls"]] == ["succeeded", "failed"]
 
 
-def test_ocr_transport_failure_is_unknown_and_repeated_filenames_are_distinct(db, monkeypatch):
+def test_ocr_transport_failure_preserves_native_type_and_repeated_filenames_are_distinct(db, monkeypatch):
     monkeypatch.setenv("GLM_API_KEY", "test-key")
     monkeypatch.setenv("GLM_BASE_URL", "https://ocr.example/layout_parsing")
     run = db.create_inline_contract_run("dist-1", "u-a", "agreement.pdf")
@@ -182,7 +182,7 @@ def test_ocr_transport_failure_is_unknown_and_repeated_filenames_are_distinct(db
 
     _ocr(monkeypatch, fail)
     for _ in range(2):
-        with pytest.raises(ValueError, match="connection lost"):
+        with pytest.raises(httpx.ConnectError, match="connection lost"):
             _pages("agreement.pdf", b"%PDF", db=db, run_id=run["id"])
     trace = db.run_trace("dist-1", run["id"])
     assert len(trace["tool_calls"]) == len(trace["model_calls"]) == 2

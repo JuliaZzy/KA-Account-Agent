@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import type { Activity } from "./format";
+import { EMPTY_TIMELINE, type Timeline } from "./activity";
 
 /** One chat's composer and the reply that is still coming in. Other chats keep their own. */
 export type Flight = {
@@ -19,8 +19,10 @@ export type Flight = {
   tasks: ("po" | "report" | "contract")[];
   /** Tool name while the run is parked for confirm or skip. */
   approvalTool: string | null;
-  /** This reply's activity rows. A second chat's poll must not replace them. */
-  steps: Activity[];
+  /** 这一轮回复的时间线。另一个会话的轮询不能把它换掉。 */
+  steps: Timeline;
+  /** 排队文案。只在顶部摘要里，不进树。 */
+  queue: string | null;
 };
 
 const EMPTY: Flight = {
@@ -35,7 +37,8 @@ const EMPTY: Flight = {
   task: null,
   tasks: [],
   approvalTool: null,
-  steps: [],
+  steps: EMPTY_TIMELINE,
+  queue: null,
 };
 
 const flights = new Map<string, Flight>();
@@ -136,6 +139,26 @@ export function liveFromRun(
     return { live: partial };
   }
   return {};
+}
+
+/** 正文只有一条通道：output_json 管 generation（含清空），同一代里取更长的累计全文。 */
+export function liveReply(
+  flight: Flight,
+  output: { text?: string; generation_id?: string } | null | undefined,
+  events: { event_type: string; payload_json?: { text?: string; generation_id?: string } }[],
+): Partial<Flight> {
+  const fromRun = liveFromRun(flight, output);
+  const event = [...events].reverse().find((item) => item.event_type === "run.reply_updated");
+  const payload = event?.payload_json;
+  const eventText = typeof payload?.text === "string" ? payload.text : null;
+  if (eventText === null) return fromRun;
+  const runGeneration = fromRun.generationId ?? flight.generationId;
+  const eventGeneration = payload?.generation_id ?? null;
+  if (runGeneration && eventGeneration && runGeneration !== eventGeneration) return fromRun;
+  const runText = typeof fromRun.live === "string" ? fromRun.live : "";
+  const live = eventText.length >= runText.length ? eventText : runText;
+  const generationId = runGeneration ?? eventGeneration ?? flight.generationId;
+  return generationId ? { generationId, live } : { live };
 }
 
 /** Read the latest durable reply event. This makes the SSE path as fast as the run poll. */

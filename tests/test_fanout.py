@@ -85,7 +85,8 @@ def test_one_reply_covers_contract_and_data(db, monkeypatch):
     parent = db.find_agent_run_by_id(events[0]["run_id"])
     assert parent["parent_run_id"] is None
     children = db.find_runs_by_owner(parent["id"])
-    assert {child["run_type"] for child in children} == {"contract", "data", "open"}
+    assert {child["run_type"] for child in children} == {"contract", "data"}
+    assert {row["run_type"] for row in db.find_runs_by_parent(parent["id"])} == {"open"}
     assert all(child["owner_run_id"] == parent["id"] for child in children)
     assert all(child["parent_run_id"] is None for child in children)
 
@@ -194,7 +195,7 @@ def test_sweep_wakes_a_parent_after_children_finish(db):
         "dist-1", "u-a", "chat", "owner-wait", {"session_id": "sess-sweep", "message": "hi"},
     )
     assert db.claim_chat_turn(parent["id"], "w1", utcnow() + timedelta(minutes=5)) is not None
-    assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "w1"}) is not None
+    assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "w1"}, lease_owner=db.find_agent_run_by_id(parent["id"])["lease_owner"]) is not None
     child, _created = db.create_agent_run(
         "dist-1", "u-a", "data", "child-done", {"session_id": "sess-sweep"},
         owner_run_id=parent["id"],
@@ -216,7 +217,7 @@ def test_sweep_leaves_a_parent_while_a_child_is_still_running(db):
         "dist-1", "u-a", "chat", "owner-busy", {"session_id": "sess-busy", "message": "hi"},
     )
     assert db.claim_chat_turn(parent["id"], "w1", utcnow() + timedelta(minutes=5)) is not None
-    assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "w1"}) is not None
+    assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "w1"}, lease_owner=db.find_agent_run_by_id(parent["id"])["lease_owner"]) is not None
     child, _created = db.create_agent_run(
         "dist-1", "u-a", "data", "child-run", {"session_id": "sess-busy"},
         owner_run_id=parent["id"],
@@ -264,7 +265,7 @@ def test_task_wave_commits_children_checkpoint_and_park_together(db):
     parked = db.commit_task_wave(parent["id"], [
         _wave_child("child-a", "a"),
         _wave_child("child-b", "b"),
-    ], _wave_checkpoint(), {"wave_id": "wave-1", "task_ids": ["a", "b"]})
+    ], _wave_checkpoint(), {"wave_id": "wave-1", "task_ids": ["a", "b"]}, lease_owner=db.find_agent_run_by_id(parent["id"])["lease_owner"])
     assert parked is not None and parked["status"] == "waiting_for_tasks"
     children = db.find_runs_by_owner(parent["id"])
     assert {child["idempotency_key"] for child in children} == {"child-a", "child-b"}
@@ -277,7 +278,7 @@ def test_task_wave_commits_children_checkpoint_and_park_together(db):
     assert db.commit_task_wave(parent["id"], [
         _wave_child("child-a", "a"),
         _wave_child("child-b", "b"),
-    ], _wave_checkpoint(), {"wave_id": "wave-1"}) is None
+    ], _wave_checkpoint(), {"wave_id": "wave-1"}, lease_owner=db.find_agent_run_by_id(parent["id"])["lease_owner"]) is None
     assert len(db.find_runs_by_owner(parent["id"])) == 2
     assert len(db.find_pending_outbox_jobs()) == 3
 
@@ -291,7 +292,7 @@ def test_task_wave_reuses_an_existing_child_without_a_second_outbox(db):
     parked = db.commit_task_wave(parent["id"], [
         _wave_child("child-a", "a"),
         _wave_child("child-b", "b"),
-    ], _wave_checkpoint(), {"wave_id": "wave-1"})
+    ], _wave_checkpoint(), {"wave_id": "wave-1"}, lease_owner=db.find_agent_run_by_id(parent["id"])["lease_owner"])
     assert parked is not None
     children = db.find_runs_by_owner(parent["id"])
     assert len(children) == 2
@@ -307,7 +308,7 @@ def test_task_wave_rolls_back_when_a_child_insert_fails(db):
         db.commit_task_wave(parent["id"], [
             _wave_child("child-ok", "a"),
             _wave_child("x" * 201, "b"),
-        ], _wave_checkpoint(), {"wave_id": "wave-1"})
+        ], _wave_checkpoint(), {"wave_id": "wave-1"}, lease_owner=db.find_agent_run_by_id(parent["id"])["lease_owner"])
     except SQLAlchemyError:
         pass
     else:
@@ -322,7 +323,7 @@ def test_task_wave_rolls_back_when_a_child_insert_fails(db):
 def test_task_wave_leaves_a_running_owner_when_the_checkpoint_is_invalid(db):
     parent = _running_owner(db, "owner-bad-checkpoint")
     try:
-        db.commit_task_wave(parent["id"], [_wave_child("child-ok", "a")], {"nope": True})
+        db.commit_task_wave(parent["id"], [_wave_child("child-ok", "a")], {"nope": True}, lease_owner=db.find_agent_run_by_id(parent["id"])["lease_owner"])
     except ValueError:
         pass
     else:
@@ -413,7 +414,7 @@ def test_sweep_records_a_failed_child_before_waking_the_owner(db):
         "dist-1", "u-a", "chat", "owner-missed", {"session_id": "sess-missed", "message": "月报"},
     )
     assert db.claim_chat_turn(parent["id"], "w1", utcnow() + timedelta(minutes=5)) is not None
-    assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "wave-old"}) is not None
+    assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "wave-old"}, lease_owner=db.find_agent_run_by_id(parent["id"])["lease_owner"]) is not None
     db.append_checkpoint(parent["id"], {
         "context": [], "completed_tool_calls": [], "last": "user",
         "orchestrator": {
@@ -457,7 +458,7 @@ def test_sweep_forces_an_answer_after_three_empty_wakes(db):
     woke = []
     for _ in range(3):
         assert db.claim_chat_turn(parent["id"], "w", utcnow() + timedelta(minutes=5)) is not None
-        assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "wave-spin"}) is not None
+        assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "wave-spin"}, lease_owner=db.find_agent_run_by_id(parent["id"])["lease_owner"]) is not None
         if db.latest_checkpoint(parent["id"]) is None:
             db.append_checkpoint(parent["id"], checkpoint)
         woke.append(sweep_waiting_for_tasks(db, stale_after=timedelta(0)))
@@ -503,6 +504,6 @@ def test_task_wave_does_not_park_after_cancel_was_requested(db):
     assert db.request_run_cancel("dist-1", parent["id"], "stop") is not None
     assert db.commit_task_wave(
         parent["id"], [_wave_child("child-a", "a")], _wave_checkpoint(), {"wave_id": "wave-1"},
-    ) is None
+     lease_owner=db.find_agent_run_by_id(parent["id"])["lease_owner"]) is None
     assert db.find_agent_run_by_id(parent["id"])["status"] == "running"
     assert db.find_runs_by_owner(parent["id"]) == []

@@ -180,6 +180,42 @@ else
   pass "I-4 没有旧的路由字面量"
 fi
 
+# I-4. 边界模块之外，except 块里不得新建 RuntimeError / Exception / ProviderError / ClassifiedError 去包别的错误。
+# 行尾写 `# invariant-ok: 原因` 可放行。
+boundary_files=$(section_paths "boundary_modules")
+wrap_hits=$(BOUNDARY_FILES="$boundary_files" python3 - <<'PY' | sort -u
+import ast, os
+from pathlib import Path
+
+boundary = set(filter(None, os.environ["BOUNDARY_FILES"].split("\n")))
+wrapped = {"RuntimeError", "Exception", "ProviderError", "ClassifiedError"}
+for path in sorted(Path("backend").rglob("*.py")):
+    rel = path.as_posix()
+    if rel in boundary:
+        continue
+    source = path.read_text()
+    lines = source.splitlines()
+    for handler in ast.walk(ast.parse(source)):
+        if not isinstance(handler, ast.ExceptHandler):
+            continue
+        for node in ast.walk(handler):
+            if not isinstance(node, ast.Raise) or not isinstance(node.exc, ast.Call):
+                continue
+            func = node.exc.func
+            name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
+            if name in wrapped and "invariant-ok" not in lines[node.lineno - 1]:
+                print(f"{rel}:{node.lineno}: except 块里 raise {name}(...)")
+PY
+)
+if [[ -n "$wrap_hits" ]]; then
+  fail "I-4 边界模块之外 except 块里不得新建异常去包别的错误" "$wrap_hits"
+else
+  pass "I-4 边界模块之外没有包外部错误"
+fi
+
+check_empty "I-4" "PROVIDER_INTERNAL"
+check_empty "I-4" "EVENT_LOOP_REENTERED"
+
 # I-5. Optional chart and insight work must not join a TaskGroup.
 # The one allowed use is the required body sections, and that file may contain it once.
 task_hits=$(grep -rn "TaskGroup" backend/report | strip_comments || true)

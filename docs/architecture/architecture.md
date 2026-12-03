@@ -45,7 +45,7 @@ flowchart LR
 ### 调度和执行层
 
 - `backend/services/chat_run.py` 创建父 chat Run 和可选的 OPEN Run。
-- `backend/orchestrator/parent.py` 执行 PLAN、按依赖分波、等待子 Run、收集结果并 ANSWER。
+- `backend/orchestrator/parent.py` 执行 PLAN、公司鉴权、按依赖分波、等待子 Run、收集结果并 ANSWER。鉴权拒绝时不派发，也不调 ANSWER。
 - `backend/orchestrator/gather.py` 创建子 Run、维护波次结果和重新唤醒 owner。
 - `backend/services/task_run.py` 执行一条计划任务。
 - `backend/services/run_loop.py` 负责单条 Run 的模型调用、工具调用、确认、checkpoint、幂等和错误处理。
@@ -62,7 +62,8 @@ POST /api/sessions/{session_id}/message
   → Redis/Celery
   → run_worker.work_once
   → orchestrator.parent.execute_parent
-  → PLAN 生成 tasks[]
+  → PLAN 生成 tasks[]，并抽出 company_mentions
+  → auth_gate：拒绝则固定话术结束；放行才继续
   → gather.dispatch_wave 创建子 Run
   → 子 Run 执行领域流程或工具
   → checkpoint.results + Redis wave box
@@ -76,7 +77,7 @@ GET /api/runs/{run_id}/events/stream?after={sequence}
   → 断线后按 sequence 续传
 ```
 
-空计划会跳过子 Run，直接执行 ANSWER。需要用户确认的操作停在 `waiting_for_user`，确认端点只消费 token 和执行确定性确认流程，不重新让模型决定是否建单。
+空计划在鉴权放行后跳过子 Run，直接执行 ANSWER。鉴权拒绝也跳过子 Run 和 ANSWER，用固定话术 `save_reply`。需要用户确认的操作停在 `waiting_for_user`，确认端点只消费 token 和执行确定性确认流程，不重新让模型决定是否建单。
 
 ## 4. 领域边界
 
@@ -109,7 +110,7 @@ Redis 不作为唯一事实来源：
 
 父 Run 和子 Run 的结果信封是 `id`、`kind`、`name`、`status`（`succeeded` / `failed` / `skipped`）、`ok`、`error`、`payload`。不在 `AGENT_NAMES` 里的 agent 会被丢掉，次数记在 PLAN 步骤的 `dropped.unknown_agent` 上；留下来的任务如果还依赖这个 id，或者 `depends_on` 指向不存在的任务，或者成环，PLAN 步骤失败，错误码分别是 `plan_depends_on_unknown_agent`、`plan_unknown_dependency`、`plan_cycle`，不写 `planned` checkpoint，也不派发。`/monitor` 用 PLAN 步骤数做分母显示这些比例。报表把自己的 data 任务收进草稿时，会同时拿掉那条依赖。同一 `task_id` 的结果以第一次写入为准。checkpoint 整行丢失时，从成功的 PLAN 步骤和子 Run 的 `output_json` 恢复，不重新 PLAN。ANSWER 收到全部结果，包括失败和跳过。契约在 `tests/test_orchestrator_contract.py`。
 
-`/monitor` 的完成时间和排队时长是分桶直方图，柱上标出 P50、P95 和 P99 落在哪一桶。完成时间只统计成功的 run，失败另有计数；排队只统计已经开始的 run。SLO 是服务等级目标，就是页面上的「目标 / 阈值 / 现在」表。完成时间 P95 < 60 秒，P99 < 120 秒；排队 P95 < 10 秒，P99 < 30 秒。阶段耗时从现有时间戳计算：排队、claim、PLAN、子任务、模型、工具、ANSWER、写 history。入队时刻是 `agent_runs.created_at`，请求进到这一行之前没有单独的耗时。Prometheus 现在是 16 个名字（新增 `agent_oldest_queued_age_seconds`，最老 queued Run 的等待秒数），直方图标签只有 `le`。完成时间的桶到 300 秒，并覆盖 180 秒超时；模型调用的桶到 30 秒。
+`/monitor` 的完成时间和排队时长是分桶直方图，柱上标出 P50、P95 和 P99 落在哪一桶。完成时间只统计成功的 run，失败另有计数；排队只统计已经开始的 run。SLO 是服务等级目标，就是页面上的「目标 / 阈值 / 现在」表。完成时间 P95 < 60 秒，P99 < 120 秒；排队 P95 < 10 秒，P99 < 30 秒。阶段耗时从现有时间戳计算：排队、claim、PLAN、子任务、模型、工具、ANSWER、写 history。入队时刻是 `agent_runs.created_at`，请求进到这一行之前没有单独的耗时。Prometheus 同时暴露最老 queued 等待时长、分项恢复计数和待处置死信，直方图标签只有 `le`。完成时间的桶到 300 秒，并覆盖 180 秒超时；模型调用的桶到 30 秒。
 
 ### 当前运行标准
 
@@ -150,10 +151,10 @@ Redis 不作为唯一事实来源：
 | Qwen 单次调用（总时长 / chunk 间静默） | 30s / 10s | `KA_ACCOUNT_QWEN_TIMEOUT_SECONDS`、`KA_ACCOUNT_QWEN_CHUNK_IDLE_SECONDS` |
 | Run 租约 | 5 分钟，执行中每 1 分钟续期 | `LEASE_FOR` / `LEASE_BEAT` |
 | `waiting_for_tasks` 无在途子女 | 15 分钟后清扫 | sweeper |
-| `queued` 已投递仍未领 | 120 秒宽限期后、且该队列在 Redis 里为空时，按 `queued_at` 过滤并补投，10 分钟记 `run.queue_stale` | 最多补投 3 次；仍未领取则失败并死信；排队超 1 小时直接失败 |
+| `queued` 已投递仍未领 | 按该 run 的派发时间和心跳判断宽限期，补投不依赖整条 Redis 队列是否为空 | 补投不单独设次数上限；绝对截止时间与排队静默超龄共同限制 |
 | 已派发 outbox | 终态 Run 保留 7 天 | sweeper 每轮分批清理，仍 queued 的行保留 |
 | `waiting_for_user` | 1 天记提醒 | 不自动确认 |
-| `max_duration_seconds` | 默认空，不封顶 | 有值时领到或清扫超时记 `COST_BUDGET_EXCEEDED` |
+| `deadline_at` | 所有 run 创建时按 `backend/run_policy.py` 写入有限期限 | 包含排队与重排；子任务不得晚于父任务；worker 和 sweeper 共用，父结束时取消后代 |
 | Retry-After 上限 | 300s | 厂商 429 |
 | 无 Retry-After 的基础设施退避 | 1s 起，封顶 60s | 本地槽满从 5s 起 |
 | 熔断冷却 | 30s | `KA_ACCOUNT_CIRCUIT_COOLDOWN_SECONDS` |
@@ -166,7 +167,7 @@ Redis 不作为唯一事实来源：
 |---|---|---|
 | `qwen`（`qwen3.7-flash`，华北 2） | 30_000 RPM，5_000_000 TPM | PLAN、ANSWER、标题、翻译等短文本。高于 worker 5，本地闸门碰不到 |
 | `deepseek`（官方 `deepseek-flash`） | 账户级并发 2500 | 结构化 JSON、工具、识图、报表。高于 worker 5，本地闸门碰不到 |
-| GLM-OCR | MaaS `connection_pool_size=16`，自部署 `max_workers=16`；429/5xx/504 有限重试 | 这是他们 SDK 的连接池，不是聊天 RPM。我们 OCR 走 urllib，超时 180 秒，没有接这套池子 |
+| GLM-OCR | MaaS `connection_pool_size=16`，自部署 `max_workers=16`；429/5xx/504 有限重试 | 这是他们 SDK 的连接池，不是聊天 RPM。我们 OCR 走异步 httpx，超时 180 秒，没有接这套池子 |
 
 `KA_ACCOUNT_GATE_MODEL` 现在所有 brand 共用一个数字 32。官方额度远高于 worker 5，暂时够用。
 
@@ -189,27 +190,27 @@ Redis 不作为唯一事实来源：
 
 #### 限流、熔断、降级、重试（以及超时、隔离、预热）
 
-有退避。不是一层 sleep，是 outbox 的 `next_attempt_at`。厂商 429 优先听 `Retry-After`（扰动 0.9–1.1，上限 300 秒）；没有这个头则 full jitter 指数退避，1、2、4…封顶 60 秒。本地模型槽满从 5 秒起。SDK `max_retries=0`，避免客户端再叠一层。
+有退避。不是一层 sleep，是 outbox 的 `next_attempt_at`。厂商 429 优先听 `Retry-After`（原值为硬下限，只向后增加抖动，跨任务期限则结束）；没有这个头则 full jitter 指数退避，1、2、4…封顶 60 秒。本地模型槽满从 5 秒起。SDK `max_retries=0`，避免客户端再叠一层。
 
 | 能力 | 有没有 | 现在怎么做 |
 |---|---|---|
 | 限流 | 有 | HTTP 按分钟计数；Run / 工具 / 模型用 Redis 闸门 |
-| 熔断 | 有 | 按 brand 连续 5 次 429/5xx/timeout/network，冷却 30 秒，允许一次半开探测 |
-| 重试 | 有 | 见下一表。厂商错误走短退避；业务错误现在是 1 / 5 / 15 分钟 |
+| 熔断 | 有 | 按 brand 连续 5 次 429/5xx/timeout/network，冷却 30 秒，唯一 token 与 epoch 保护一次半开探测 |
+| 重试 | 有 | 见下一表。厂商错误走短退避；业务重排等待 5 / 15 秒，第三次失败结束 |
 | 超时 | 有 | 模型、工具、数据库、压测、租约各有上限，见上面「超时」 |
 | 隔离 | 部分有 | API / worker / sweeper 分进程；org、用户、模型、工具分闸门。worker 进程不按 brand 拆开 |
 | 降级 | 基本没有 | 可以关掉发信、MCP、领新任务。没有备用模型，熔断后不会改口回一句占位，采购抽槽失败会留下一版旧草稿 |
 | 预热 | 没有 | 没有连接预热、缓存预热、流量爬坡 |
 
-业务重试（JSON 解析失败、未归类的异常）间隔是 **1 分钟、5 分钟、15 分钟**，共 3 次，然后死信。HTTP 已经返回 `run_id`，前端 SSE 还在等，所以这 5 分钟用户看得到。对话不该用这一档。短重试给到用户（5 秒、30 秒，再失败就结束并说明）；长退避只留给没有人盯着的后台，并且要先写一句占位。现在没有「占位回复 + 5 分钟后再跑」这条路径，5 分钟和 15 分钟不该用在 chat 上。厂商 429 已经是短退避，不走 1/5/15 分钟。
+业务失败（JSON 解析失败）与基础设施失败共用 **3 次总尝试**，即首次加两次重试；业务重排间隔 **5 秒、15 秒**，第三次失败进入死信。`schedule_retry` 把等待写在 outbox 的 `next_attempt_at`，dispatcher 每 0.5 秒取到期的行。厂商 429 仍是短退避，不走这三档。
 
 | 规则 | 现在的值 | 对话建议 |
 |---|---|---|
 | 模型 SDK 内部重试 | 0 | 保持 0 |
 | 厂商 429 / 5xx / 超时 | Retry-After 或 1～60 秒 jitter | 保持短退避 |
 | 本地模型槽满 | 从 5 秒起 | 保持 |
-| 业务 outbox | 1 分钟、5 分钟、15 分钟，3 次后死信 | 改成 5 秒、30 秒，再失败就结束 |
-| worker 丢失再投 | 3 | 保持 |
+| 执行失败 | 共 3 次尝试；业务等待 5 秒、15 秒 | 首次加两次重试 |
+| worker 丢失恢复 | 首次加两次重投执行 | 第三次丢失通知直接终止 |
 | 读工具同一行再试 | 最多 2 次 | 保持 |
 | 副作用自动重试 | 0 | 保持 |
 | 熔断 | 5 次 / 30 秒 | 日常若是配额不够而不是宕机，阈值可调到 10～20 |
@@ -268,7 +269,7 @@ Redis 不作为唯一事实来源：
 
 账本上的精确分位是 P50、P95、P99（`percentile_cont`）。没有样本时是 null，不是 0。阶段从现有时间戳计算：排队、claim、PLAN、子任务、模型、工具、ANSWER、写 history。完成时间、模型和工具的百分位只含成功样本；失败和超时另有计数。排队只含已经开始的 run。HTTP 收到请求到写入 `agent_runs` 之前仍没有单独的耗时。
 
-Prometheus 现在是 16 个名字（新增 `agent_oldest_queued_age_seconds`）。直方图标签只有 `le`，不带 `run_id`、`session_id` 或用户 ID。完成时间的桶延伸到 300 秒，并在 1 到 180 秒之间加密。模型调用的桶到 30 秒，比端到端短。超过最大桶的值只记成大于最大桶。
+Prometheus 的指标由 services/monitor.py 定义，包含 agent_oldest_queued_age_seconds、分项恢复计数与待处置死信。直方图标签只有 `le`，不带 `run_id`、`session_id` 或用户 ID。完成时间的桶延伸到 300 秒，并在 1 到 180 秒之间加密。模型调用的桶到 30 秒，比端到端短。超过最大桶的值只记成大于最大桶。
 
 压测按样本量分开报。成功样本不足 300 时只报 P50 和 P95，P99 留空：100 条压测里每一类 agent 大约二十条，这个切片上的 P99 就是最慢的那一条。300 条及以上的汇总才报 P95 和 P99。超时计入 timeouts，不进入成功样本。这两档在 `tests/test_performance_metrics.py`，不调模型。`/monitor` 是长期账本，三档都给，旁边有样本数。
 
@@ -292,7 +293,7 @@ Prometheus 现在是 16 个名字（新增 `agent_oldest_queued_age_seconds`）�
 - `/monitor` 的运行指标增加 `route_selected`、`route_fallback` 和 `route_quality_gate_failed`，可观察路由使用量和质量门槛失败量。
 - 现有接口 `GET /api/runs/{run_id}/trace` 会直接返回这些事件；读取实现为 `backend/db/database/run.py::run_trace`，路由为 `backend/routes/runs.py`。
 - 新增 `tests/test_model_routing.py`，覆盖策略元数据、兼容 purpose、ProviderError fallback、trace 事件、质量门槛失败和 fallback。
-- `max_model_calls` 和 `max_tokens` 现在按同一 Run、同一 purpose 从已有 `model.completed` trace 统计并拦截；Run 级预算仍由 `agent_runs.max_tokens`、`agent_runs.max_model_calls` 和 `backend/llm/calls.py::_budget` 执行。两层预算都不会把失败的 Provider 调用当成成功业务调用。
+- `max_model_calls` 和 `max_tokens` 现在按同一 Run、同一 purpose 从已有 `model.completed` trace 统计并拦截；Run 级预算仍由 `agent_runs.max_tokens`、`agent_runs.max_model_calls` 和 `backend/llm/calls.py::_budget` 执行。路由局部预算统计完成调用；run 级模型调用数统计包含失败的 model_calls，截止时间进一步限制持续传输失败。
 
 后续实现顺序：
 
@@ -313,7 +314,7 @@ Prometheus 现在是 16 个名字（新增 `agent_oldest_queued_age_seconds`）�
 契约在 `tests/test_execution_contract.py`。同一条发信计划分别走 `work_chat` 和生产形驱动（sweeper，再按待投递 outbox 逐条 `work_once`）。pytest 里 dispatcher 不连 Celery，驱动把已派发且仍是 `queued` 的 run 当成 Celery 会收到的那一次投递。两边核对的是同一份账本：
 
 - 父 run、子 run 的终态和状态事件（含 `run.waiting_for_tasks`、`run.requeued_by_sweeper`、`run.completed`）；
-- checkpoint 的 phase 顺序（`planned` 到 `answer_done`；成功的子任务还有 `tool_done`）；
+- checkpoint 的 phase 顺序（`planned`，然后 `auth_allowed` 或 `auth_blocked`，放行后的波次，再到 `answer_done`；成功的子任务还有 `tool_done`）；
 - 副作用幂等键和 `tool_calls.status`。
 
 worker 在 `send_email` 已经 claim、处理函数还没写完结果时丢失：两条路径都只进入一次处理函数。清扫重新入队后，原来的 `running` 幂等行变成 `response_lost`，不再发信。父 run 沿 checkpoint 做 ANSWER，不重新 PLAN。`waiting_for_tasks` 超过 15 分钟、Redis 唤醒丢失的情况仍只由 sweeper 处理，drain 不会把这个窗口缩短。

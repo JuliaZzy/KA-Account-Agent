@@ -6,7 +6,7 @@ import json
 from collections.abc import Iterable
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, literal, or_, select
 from sqlalchemy.dialects.postgresql import JSONB
 
 from ...schemas import AgentSettings, CommercialRule, Partnership, Product, User
@@ -101,6 +101,63 @@ class BrandMixin:
     def partnerships(self) -> list[Partnership]:
         with self.tx() as s:
             return [self._partnership(r) for r in s.scalars(select(orm.Partnership).order_by(orm.Partnership.id)).all()]
+
+    def auth_related_brands(self, distributor_id: str) -> dict[str, str]:
+        """这个经销商合作过的品牌。id → 页面上显示的名字。"""
+        with self.tx() as s:
+            rows = s.execute(
+                select(orm.Brand.id, orm.Brand.name)
+                .join(orm.Partnership, orm.Partnership.brand_id == orm.Brand.id)
+                .where(orm.Partnership.distributor_id == distributor_id)
+            ).all()
+        return {str(brand_id): str(name) for brand_id, name in rows}
+
+    def auth_distributors(self) -> list[dict[str, str]]:
+        with self.tx() as s:
+            rows = s.execute(select(orm.Distributor.id, orm.Distributor.name).order_by(orm.Distributor.id)).all()
+        return [{"id": str(row_id), "name": str(name)} for row_id, name in rows if name]
+
+    def auth_brands_in_text(self, text: str) -> list[dict[str, str]]:
+        """原文里能对上品牌名的行。先用 SQL 缩小，词边界由调用方再滤一次。"""
+        folded = " ".join((text or "").split())
+        if len(folded) < 2:
+            return []
+        with self.tx() as s:
+            rows = s.execute(
+                select(orm.Brand.id, orm.Brand.name).where(
+                    func.char_length(orm.Brand.name) >= 2,
+                    func.strpos(func.lower(literal(folded)), func.lower(orm.Brand.name)) > 0,
+                )
+            ).all()
+        return [{"id": str(brand_id), "name": str(name)} for brand_id, name in rows]
+
+    def auth_brand_candidates(self, mention: str) -> list[dict[str, Any]]:
+        """一个名字的精确命中，外加 pg_trgm 相似度最高的几条。判定仍在调用方。"""
+        folded = " ".join((mention or "").split())
+        if len(folded) < 2:
+            return []
+        score = func.similarity(orm.Brand.name, folded)
+        squashed = "".join(folded.casefold().split())
+        compact = func.regexp_replace(func.lower(orm.Brand.name), r"\s+", "", "g")
+        with self.tx() as s:
+            rows = s.execute(
+                select(orm.Brand.id, orm.Brand.name, score.label("score"))
+                .where(or_(
+                    func.lower(orm.Brand.name) == folded.casefold(),
+                    compact == squashed,
+                    score >= 0.45,
+                ))
+                .order_by(score.desc())
+                .limit(5)
+            ).all()
+        found: list[dict[str, Any]] = []
+        for brand_id, name, value in rows:
+            try:
+                numeric = float(value or 0)
+            except (TypeError, ValueError):
+                numeric = 0.0
+            found.append({"id": str(brand_id), "name": str(name), "score": numeric})
+        return found
 
     def user(self, id: str) -> User | None:
         with self.tx() as s:

@@ -128,6 +128,13 @@ def test_kind_is_derived_from_the_name_and_never_asked_of_the_model():
     ]})
     assert [(task.kind, task.name) for task in stale] == [("agent", "data"), ("agent", "po")]
     assert "kind" not in plan_schema()["schema"]["properties"]["tasks"]["items"]["properties"]
+    titled = parse_tasks({"tasks": [
+        {"id": "r", "name": "report_agent", "title": "生成10月月报", "input": {}, "depends_on": []},
+        {"id": "d", "name": "data_agent", "title": "data.query", "input": {}, "depends_on": []},
+    ]})
+    assert titled[0].title == "生成10月月报"
+    assert titled[1].title == ""
+    assert "title" in plan_schema()["schema"]["properties"]["tasks"]["items"]["required"]
 
 
 def test_an_unknown_agent_name_is_dropped_not_dispatched_as_a_tool():
@@ -176,17 +183,17 @@ def test_an_unknown_agent_is_counted_when_the_plan_still_succeeds(db):
     ))
     assert [task.name for task in draft.tasks] == ["po"]
     assert draft.rejected[0]["error"] == "工具或代理不存在"
-    assert len(llm.calls) == 6
+    assert len(llm.calls) == 4
     repair = llm.calls[1]["messages"][-1]["content"]
     assert "missing" in repair and "上一次输出" in repair
-    assert "降级" in llm.calls[3]["messages"][-1]["content"]
+    assert "降级" in llm.calls[2]["messages"][-1]["content"]
     step = next(
         item for item in db.run_trace("dist-1", run["id"])["steps"]
         if (item.get("input_json") or {}).get("purpose") == "orchestrator.plan"
     )
     assert step["status"] == "succeeded"
     assert step["output_json"]["dropped"]["unknown_agent"] == 1
-    assert step["output_json"]["repairs"] == 5
+    assert step["output_json"]["repairs"] == 3
     quality = db.monitor_facts("dist-1")["plan"]
     assert quality["calls"] == 1
     assert quality["failed"] == 0
@@ -369,8 +376,9 @@ def test_a_cut_off_reply_is_counted_and_asks_for_a_shorter_plan(db):
     assert draft.unusable is True
     assert draft.tasks == []
     assert "请精简" in llm.calls[1]["messages"][-1]["content"]
-    assert db.monitor_facts("dist-1")["plan_truncated"] == 6
-    assert "agent_plan_truncated_total 6" in metrics_text(db, "dist-1")
+    assert len(llm.calls) == 4
+    assert db.monitor_facts("dist-1")["plan_truncated"] == 4
+    assert "agent_plan_truncated_total 4" in metrics_text(db, "dist-1")
     events = db.list_run_events("dist-1", run["id"])
     assert any(event["event_type"] == "model.output_truncated" for event in events)
 

@@ -28,9 +28,10 @@ from ..codefix import format_failures
 from ..codefix.fix import with_reflection_async
 from ..db import Database, utcnow
 from ..llm import calls as model_calls
-from ..llm.calls import ModelBudgetExceeded, tool_limit
+from ..llm.calls import tool_limit
 from ..memory import actor_id, attach, prompt_turns
 from ..resilience import classify, hands_off_to_worker
+from ..resilience.decision import optional_failure
 from ..text2sql import QueryResult
 from ..text2sql.table_metadata import catalog_text, scope_views
 from ..text2sql.text2sql import _json_rows, llm_result_view, prompt_view
@@ -862,6 +863,8 @@ def _hydrate_full_rows(
 def _note_degraded(
     bucket: list[dict[str, str]] | None, section: str, step: str, exc: BaseException,
 ) -> None:
+    if optional_failure(exc).action != "degrade":
+        raise exc
     if bucket is None:
         return
     bucket.append({"section": section, "step": step, "code": classify(exc).code})
@@ -874,11 +877,11 @@ def _degrade(result: Any, *, step: str, sections: list[str], empty: Any) -> tupl
     signals propagate. Everything else becomes an empty result plus one record
     per section.
     """
-    if isinstance(result, ModelBudgetExceeded):
-        raise result
     if isinstance(result, BaseException) and not isinstance(result, Exception):
         raise result
     if isinstance(result, Exception):
+        if optional_failure(result).action != "degrade":
+            raise result
         code = classify(result).code
         rows = [{"section": section, "step": step, "code": code} for section in sections]
         if not rows:

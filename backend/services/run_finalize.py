@@ -1,9 +1,6 @@
-"""Close a run from the service layer.
+"""服务层统一收尾：数据库写入终态后，再按真实结果执行通知与后置操作。
 
-The status write is one transaction (`finalize_run_row`). Title scheduling,
-parent notification, and the failed-chat transcript are side effects after
-that commit. Reconciliation calls `notify_parent` alone so it does not
-schedule another title or append another transcript row.
+标题、父任务通知和失败对话在事务外执行；对账单独通知父任务，不重复安排其他后置动作。
 """
 
 from __future__ import annotations
@@ -95,5 +92,5 @@ def finalize_run(
     row = db.finalize_run_row(run_id, outcome, lease_owner=lease_owner)
     if row is None:
         return False
-    after_terminal(db, run_id, outcome)
+    after_terminal_row(db, run_id)
     return True

@@ -4,18 +4,90 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from collections.abc import Callable
 from typing import Any
 
 from ..db import Database
 from ..llm import calls as model_calls
 from ..memory import attach, prompt_context, prompt_turns, standing_block, summary_block
-from ..repositories.run_repository import latest_checkpoint, note_running_reply
+from ..repositories.run_repository import (
+    append_checkpoint,
+    find_runs_by_owner,
+    latest_checkpoint,
+    note_running_reply,
+)
 from ..services.run_names import StepStatus, StepType, step_name
 from ..text2sql.text2sql import prompt_view
+from .auth_gate import authorize
 from .gather import checkpoint_state, collect_wave, dispatch_wave, load_state, recovered_plan
-from .plan import PLAN_FAILURE_MESSAGE, PLAN_UNUSABLE_NOTE, InvalidPlan, make_plan, parse_tasks, reject_plan
+from .plan import (
+    PLAN_FAILURE_MESSAGE,
+    PLAN_UNUSABLE_NOTE,
+    InvalidPlan,
+    company_mentions_from,
+    make_plan,
+    parse_tasks,
+    reject_plan,
+)
 from .prompt import ANSWER
+from .reply_pace import ReplyPace
+
+
+def _blocked_message(state: dict[str, Any] | None) -> str | None:
+    if not isinstance(state, dict) or state.get("phase") != "auth_blocked":
+        return None
+    message = state.get("auth_message")
+    if isinstance(message, str) and message.strip():
+        return message
+    return None
+
+
+def _needs_gate(state: dict[str, Any] | None, *, unusable: bool, already_ran: bool) -> bool:
+    """计划已经派发过，或这份 checkpoint 已经记过鉴权，就不再判一次。"""
+    if unusable or already_ran:
+        return False
+    if not isinstance(state, dict):
+        return True
+    if state.get("phase") in {"auth_allowed", "auth_blocked", "answer_done"}:
+        return False
+    return not state.get("wave_id")
+
+
+def _mentions_from_plan_step(db: Database, run: dict[str, Any]) -> list[str]:
+    org_id = str(run.get("org_id") or "")
+    if not org_id:
+        return []
+    trace = db.run_trace(org_id, run["id"]) or {}
+    for step in trace.get("steps") or []:
+        step_input = step.get("input_json") if isinstance(step.get("input_json"), dict) else {}
+        if step_input.get("purpose") != "orchestrator.plan" or step.get("status") != StepStatus.SUCCEEDED:
+            continue
+        output = step.get("output_json") if isinstance(step.get("output_json"), dict) else {}
+        return company_mentions_from(output)
+    return []
+
+
+def _record_auth(
+    db: Database,
+    run_id: str,
+    tasks: list[Any],
+    finished: list[str],
+    results: dict[str, dict[str, Any]],
+    decision: Any,
+    plan_note: str | None,
+) -> None:
+    extra: dict[str, Any] = {
+        "phase": "auth_blocked" if decision.blocked else "auth_allowed",
+        "auth_outcome": decision.outcome,
+    }
+    if decision.message:
+        extra["auth_message"] = decision.message
+    if plan_note:
+        extra["plan_note"] = plan_note
+    saved = append_checkpoint(db, run_id, checkpoint_state(tasks, finished, results, extra=extra))
+    if saved is None:
+        raise RuntimeError("auth checkpoint was not written")
 
 
 async def execute_parent(db: Database, llm: Any, run: dict[str, Any], session: dict[str, Any]) -> dict[str, Any] | None:
@@ -28,14 +100,22 @@ async def execute_parent(db: Database, llm: Any, run: dict[str, Any], session: d
         saved = _answer_from_step(db, run)
     if saved is not None:
         return {"text": saved}
+    blocked = _blocked_message(state)
+    if blocked is not None:
+        note_running_reply(db, run["id"], blocked)
+        return {"text": blocked}
 
     plan_note: str | None = None
+    mentions: list[str] = []
+    unusable = False
+    already_ran = False
     if state is None:
         recovered = recovered_plan(db, run)
         if recovered is None:
             noted = _unusable_plan(db, run)
             if noted is not None:
                 tasks, finished, results, plan_note = [], [], {}, noted
+                unusable = True
             else:
                 draft = await make_plan(
                     llm, message=text,
@@ -56,14 +136,21 @@ async def execute_parent(db: Database, llm: Any, run: dict[str, Any], session: d
                 finished = [str(item["id"]) for item in draft.rejected if item.get("id")]
                 results = {str(item["id"]): item for item in draft.rejected if item.get("id")}
                 plan_note = draft.note
+                mentions = list(draft.company_mentions)
+                unusable = draft.unusable
         else:
             tasks, finished, results = recovered
+            mentions = _mentions_from_plan_step(db, run)
+            already_ran = bool(find_runs_by_owner(db, str(run["id"])))
     else:
         tasks = parse_tasks({"tasks": state.get("tasks") or []})
         finished = [str(item) for item in (state.get("finished") or []) if item]
         results = dict(state.get("results") or {})
         if isinstance(state.get("plan_note"), str):
             plan_note = state["plan_note"]
+        if plan_note == PLAN_UNUSABLE_NOTE:
+            unusable = True
+        mentions = _mentions_from_plan_step(db, run)
         wave_id = state.get("wave_id")
         session_id = str(session["id"])
         if isinstance(wave_id, str) and wave_id:
@@ -72,6 +159,13 @@ async def execute_parent(db: Database, llm: Any, run: dict[str, Any], session: d
                 results[task_id] = item
                 if task_id not in finished:
                     finished.append(task_id)
+
+    if _needs_gate(state, unusable=unusable, already_ran=already_ran):
+        decision = authorize(db, session, text, mentions)
+        _record_auth(db, run["id"], tasks, finished, results, decision, plan_note)
+        if decision.blocked and decision.message:
+            note_running_reply(db, run["id"], decision.message)
+            return {"text": decision.message}
 
     rejected = reject_plan(tasks, set())
     if rejected is not None:
@@ -165,15 +259,42 @@ async def compose_answer(
     step = db.insert_step(run_id, StepType.MODEL, step_name(StepType.MODEL, None), {"purpose": "orchestrator.answer"})
     step_id = None if step is None else step["id"]
 
+    pace = ReplyPace()
+    last: dict[str, Any] = {}
+
+    def publish(
+        text: str,
+        generation_id: str | None,
+        reasoning: str | None,
+        *,
+        force: bool = False,
+    ) -> None:
+        """节流写正文。force 是完成时的最后一次，全文没变就不再追加一行。"""
+        kwargs: dict[str, Any] = {"generation_id": generation_id}
+        if reasoning:
+            kwargs["reasoning"] = reasoning
+        if not text:
+            note_running_reply(db, run_id, text, **kwargs)
+            pace.cleared(generation_id)
+            return
+        now = time.monotonic()
+        if force:
+            if pace.already(text, generation_id):
+                return
+        elif not pace.allow(text, generation_id, now):
+            return
+        note_running_reply(db, run_id, text, **kwargs)
+        pace.mark(text, generation_id, now)
+
     def on_text(
         growing: str,
         generation_id: str | None = None,
         reasoning: str | None = None,
     ) -> None:
-        kwargs: dict[str, Any] = {"generation_id": generation_id}
-        if reasoning:
-            kwargs["reasoning"] = reasoning
-        note_running_reply(db, run_id, growing, **kwargs)
+        last["text"] = growing
+        last["generation_id"] = generation_id
+        last["reasoning"] = reasoning
+        publish(growing, generation_id, reasoning)
 
     caught: Exception | None = None
     reply = ""
@@ -188,6 +309,11 @@ async def compose_answer(
         caught = err
         raise
     finally:
+        # 开口改写发生在流结束之后，最后一次必须写下改过的全文。失败则补上被节流挡住的半截。
+        if caught is None:
+            publish(reply, last.get("generation_id"), last.get("reasoning"), force=True)
+        elif last.get("text"):
+            publish(str(last["text"]), last.get("generation_id"), last.get("reasoning"), force=True)
         if step_id:
             db.finish_step(
                 step_id,

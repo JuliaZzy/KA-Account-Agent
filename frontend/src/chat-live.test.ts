@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { chatPresence, flightOf, forgetChat, isChatBusy, isForgotten, liveFromEvents, liveFromRun, patchFlight, resetChatLive, setActiveChat } from "./chat-live";
+import { EMPTY_TIMELINE, type Timeline } from "./activity";
+import { chatPresence, flightOf, forgetChat, isChatBusy, isForgotten, liveFromEvents, liveFromRun, liveReply, patchFlight, resetChatLive, setActiveChat } from "./chat-live";
 
 describe("per-chat live state", () => {
   beforeEach(() => resetChatLive());
@@ -28,11 +29,8 @@ describe("per-chat live state", () => {
   });
 
   it("keeps each chat's activity list", () => {
-    const shorter = [{ id: "1", title: "已开始", detail: "", state: "done" as const }];
-    const longer = [
-      { id: "1", title: "已开始", detail: "", state: "done" as const },
-      { id: "2", title: "正在思考", detail: "", state: "running" as const },
-    ];
+    const shorter: Timeline = { ...EMPTY_TIMELINE, current: "已开始" };
+    const longer: Timeline = { ...EMPTY_TIMELINE, current: "正在查询" };
     patchFlight("a", { streaming: true, steps: shorter });
     patchFlight("b", { streaming: true, steps: longer });
     patchFlight("a", { steps: shorter });
@@ -47,6 +45,20 @@ describe("per-chat live state", () => {
     patchFlight("a", cleared);
     const next = liveFromRun(flightOf("a"), { text: "你好", generation_id: "gen-2" });
     expect(next).toEqual({ live: "你好" });
+  });
+
+  it("a new generation from the run drops an older reply event", () => {
+    patchFlight("a", { generationId: "gen-1", live: "Hel" });
+    expect(liveReply(flightOf("a"), { text: "", generation_id: "gen-2" }, [
+      { event_type: "run.reply_updated", payload_json: { text: "Hel", generation_id: "gen-1" } },
+    ])).toEqual({ generationId: "gen-2", live: "" });
+  });
+
+  it("the same generation keeps the longer cumulative text", () => {
+    patchFlight("a", { generationId: "gen-1", live: "He" });
+    expect(liveReply(flightOf("a"), { text: "He", generation_id: "gen-1" }, [
+      { event_type: "run.reply_updated", payload_json: { text: "Hello", generation_id: "gen-1" } },
+    ])).toEqual({ generationId: "gen-1", live: "Hello" });
   });
 
   it("reads the latest reply from durable SSE events", () => {

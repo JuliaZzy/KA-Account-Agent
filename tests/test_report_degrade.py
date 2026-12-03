@@ -187,7 +187,7 @@ def test_a_failed_outline_fails_the_report_and_the_parent_answers(db, monkeypatc
         "dist-1", "u-a", "chat", "outline-parent", {"session_id": sid, "message": "月报"},
     )
     assert db.claim_chat_turn(parent["id"], "w", utcnow() + timedelta(minutes=5)) is not None
-    assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "wave-1"}) is not None
+    assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "wave-1"}, lease_owner=db.find_agent_run_by_id(parent["id"])["lease_owner"]) is not None
     db.append_checkpoint(parent["id"], {
         "context": [], "completed_tool_calls": [], "last": "user",
         "orchestrator": {

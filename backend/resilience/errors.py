@@ -1,26 +1,21 @@
-"""Errors raised by model transport, capacity guards, and the provider adapter.
+"""原始异常的观测、统一分类与脱敏记录；补偿动作由 policy 决定。
 
-Three different "slow down" conditions must not share one code:
-
-- HTTP 429 at our own API door is `AppError` / `EntryErrorCode.RATE_LIMITED`.
-- A full local `acquire_model` seat is `ModelCapacityExceeded`.
-- A vendor HTTP 429 / 5xx / timeout is `ProviderError`.
+已有原异常只添加来源上下文。ClassifiedError 保留给本系统主动产生的领域错误。
 """
 
 from __future__ import annotations
 
+import json
+import math
+import re
+import traceback
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
 
-# Vendor failures only. `circuit_open` is not here: the cooldown gates the next
-# probe, and this request falls back or fails immediately. `internal` is a local
-# bug, so it is not retried and does not open the vendor breaker.
-RETRYABLE_KINDS = frozenset({
-    "rate_limited", "server_error", "timeout", "network",
-})
-BREAKER_KINDS = frozenset({"rate_limited", "server_error", "timeout", "network"})
+from .policy import POLICIES, kind_policy
+from .registry import identify
 
 _PROVIDER_CODES = {
     "rate_limited": "PROVIDER_RATE_LIMITED",
@@ -29,54 +24,84 @@ _PROVIDER_CODES = {
     "network": "PROVIDER_NETWORK",
     "bad_request": "PROVIDER_BAD_REQUEST",
     "authentication": "PROVIDER_AUTHENTICATION",
+    "quota": "PROVIDER_QUOTA",
+    "content_filter": "PROVIDER_CONTENT_FILTER",
     "bad_response": "PROVIDER_BAD_RESPONSE",
     "circuit_open": "PROVIDER_CIRCUIT_OPEN",
-    "internal": "PROVIDER_INTERNAL",
-    # Local asyncio misuse. Not a vendor failure, so it stays out of the breaker.
-    "event_loop": "EVENT_LOOP_REENTERED",
 }
 
-_TIMEOUT_NAMES = frozenset({
-    "Timeout", "ReadTimeout", "ConnectTimeout", "APITimeoutError", "TimeoutException",
-})
-_NETWORK_NAMES = frozenset({
-    "ConnectionError", "ConnectError", "APIConnectionError", "ConnectTimeoutError",
-})
+_REDACTIONS = (
+    re.compile(r"Bearer \S+"),
+    re.compile(r"sk-[\w-]{8,}"),
+    re.compile(r"://[^/\s:@]+:[^/\s@]+@"),
+    re.compile(r"(?i)([?&](?:api[_-]?key|key|token|access_token|secret)=)[^&\s#]+"),
+    re.compile(r"api[_-]?key=\S+", re.IGNORECASE),
+    re.compile(r"(?i)authorization\s*:\s*\S+"),
+)
 
 
-class ModelCapacityExceeded(Exception):
-    """No local concurrency seat was available for this model provider."""
+class ClassifiedError(Exception):
+    """边界在抛出时声明了 kind。`classify` 只读这个声明。"""
 
+    kind: str = "unknown"
+    code: str | None = None
+    # Run 上的码与模型行上的码不同时才设。`classify` 优先用它。
+    run_code: str | None = None
+    boundary: str = "declared"
+
+    def __init__(
+        self,
+        kind: str | None = None,
+        message: str = "",
+        *,
+        code: str | None = None,
+        run_code: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.kind = self.kind if kind is None else kind
+        if code is not None:
+            self.code = code
+        if run_code is not None:
+            self.run_code = run_code
+
+
+class ModelCapacityExceeded(ClassifiedError):
+    """本地并发槽满了，这次没有座位。"""
+
+    kind = "capacity"
     code = "MODEL_CAPACITY_EXCEEDED"
-    retryable = True
+    boundary = "capacity"
 
     def __init__(self, brand: str, model: str, message: str | None = None) -> None:
         self.brand = brand
         self.model = model
-        super().__init__(message or f"model capacity is full for {brand}")
+        super().__init__(message=message or f"model capacity is full for {brand}")
 
 
 @dataclass
-class ProviderError(Exception):
-    """One vendor HTTP / SDK failure. The adapter fills this; callers do not sleep."""
+class ProviderError(ClassifiedError):
+    """本系统主动产生的厂商领域错误；不用于转换已有 HTTP/SDK 异常。"""
 
+    boundary = "provider"
     provider: str
     model: str
     kind: str
     status_code: int | None = None
     retry_after_seconds: float | None = None
     request_id: str | None = None
-    retryable: bool = False
-    # Original SDK/HTTP exception, kept so logs and model_calls.error_json can show
-    # more than the flattened "network from qwen …" message.
+    # 原始 SDK/HTTP 异常，日志和 model_calls.error_json 能看到比一句摘要更多的内容。
     cause_type: str | None = None
     cause: str | None = None
+    # 响应体前 500 字，已经过 redact。没有响应体就是 None。
+    body: str | None = None
 
     def __post_init__(self) -> None:
-        # The kind is the policy. A caller cannot mark an internal error retryable
-        # or a vendor 429 permanent by passing the other flag.
-        self.retryable = self.kind in RETRYABLE_KINDS
         Exception.__init__(self, self._message())
+
+    @property
+    def retryable(self) -> bool:
+        """能不能等，只看策略表。构造时不能另传一个相反的旗标。"""
+        return kind_policy(self.kind).mode != "none"
 
     @property
     def code(self) -> str:
@@ -88,14 +113,15 @@ class ProviderError(Exception):
 
 
 def parse_retry_after(value: str | None) -> float | None:
-    """Seconds until the vendor wants another request. None when the header is missing or junk."""
+    """供应商要求等待的秒数；缺失或无效的头返回 None。"""
     if value is None:
         return None
     raw = str(value).strip()
     if not raw:
         return None
     try:
-        return max(0.0, float(raw))
+        seconds = float(raw)
+        return seconds if math.isfinite(seconds) and seconds >= 0 else None
     except ValueError:
         pass
     try:
@@ -107,91 +133,19 @@ def parse_retry_after(value: str | None) -> float | None:
     return max(0.0, (when - datetime.now(UTC)).total_seconds())
 
 
-def classify_status(status: int) -> tuple[str, bool]:
-    if status == 429:
-        return "rate_limited", True
-    if status == 408:
-        return "timeout", True
-    if status in {500, 502, 503, 504} or status >= 500:
-        return "server_error", True
-    if status in {401, 403}:
-        return "authentication", False
-    if 400 <= status < 500:
-        return "bad_request", False
-    return "server_error", True
+def redact(text: str) -> str:
+    """去掉响应体里的密钥、URL 用户信息、查询参数和 Authorization 头。"""
+    for pattern in _REDACTIONS:
+        text = pattern.sub("[redacted]", text)
+    return text
 
 
-def provider_error_from_http(response: Any, *, provider: str, model: str) -> ProviderError:
-    status = int(getattr(response, "status_code", 0) or 0)
-    headers = getattr(response, "headers", None) or {}
-    kind, retryable = classify_status(status or 500)
-    return ProviderError(
-        provider=provider,
-        model=model,
-        kind=kind,
-        status_code=status or None,
-        retry_after_seconds=parse_retry_after(_header(headers, "Retry-After")),
-        request_id=_header(headers, "X-Request-Id") or _header(headers, "x-request-id"),
-        retryable=retryable,
-    )
-
-
-def _cause_fields(exc: BaseException) -> dict[str, str]:
-    message = str(exc).strip() or repr(exc)
-    return {"cause_type": type(exc).__name__, "cause": message[:500]}
-
-
-def translate_provider_error(exc: BaseException, *, provider: str, model: str) -> ProviderError:
-    """Turn an SDK / HTTP exception into `ProviderError`. Already-wrapped errors pass through."""
-    if isinstance(exc, ProviderError):
-        return exc
-    headers = _headers_of(exc)
-    status = _status_of(exc)
-    retry_after = parse_retry_after(_header(headers, "Retry-After"))
-    request_id = _header(headers, "X-Request-Id") or _header(headers, "x-request-id") or _request_id_of(exc)
-    name = type(exc).__name__
-    cause = _cause_fields(exc)
-    if status is not None:
-        kind, retryable = classify_status(status)
-        return ProviderError(
-            provider, model, kind,
-            status_code=status, retry_after_seconds=retry_after,
-            request_id=request_id, retryable=retryable, **cause,
-        )
-    if name in _TIMEOUT_NAMES or isinstance(exc, TimeoutError):
-        return ProviderError(
-            provider, model, "timeout",
-            retry_after_seconds=retry_after, request_id=request_id, retryable=True, **cause,
-        )
-    if name in _NETWORK_NAMES:
-        return ProviderError(
-            provider, model, "network",
-            retry_after_seconds=retry_after, request_id=request_id, retryable=True, **cause,
-        )
-    if name in {"AuthenticationError", "PermissionDeniedError"}:
-        return ProviderError(
-            provider, model, "authentication",
-            status_code=status, request_id=request_id, retryable=False, **cause,
-        )
-    if name in {"BadRequestError", "UnprocessableEntityError"}:
-        return ProviderError(
-            provider, model, "bad_request",
-            status_code=status, request_id=request_id, retryable=False, **cause,
-        )
-    if name in {"RateLimitError"}:
-        return ProviderError(
-            provider, model, "rate_limited",
-            status_code=429, retry_after_seconds=retry_after, request_id=request_id, **cause,
-        )
-    # `asyncio.run` on a thread that already has a loop. A local bug, not the vendor.
-    if isinstance(exc, RuntimeError) and "already running" in str(exc).lower():
-        return ProviderError(provider, model, "event_loop", request_id=request_id, **cause)
-    # Anything we do not recognize is a local bug. Retrying it, counting it toward
-    # the vendor breaker, or falling back to another model hides the fault.
-    return ProviderError(
-        provider, model, "internal",
-        request_id=request_id, **cause,
-    )
+def safe_text(value: Any, limit: int = 500) -> str:
+    """先脱敏再截断。先截断会把密钥切成匹配不上规则的半截。"""
+    text = value if isinstance(value, str) else str(value)
+    if limit < 0:
+        limit = 0
+    return redact(text)[:limit]
 
 
 def _header(headers: Any, name: str) -> str | None:
@@ -201,12 +155,46 @@ def _header(headers: Any, name: str) -> str | None:
         value = headers.get(name)
         if value is None:
             value = headers.get(name.lower())
+        if value is None:
+            value = next((v for k, v in headers.items() if str(k).lower() == name.lower()), None)
     except Exception:
         return None
     if value is None:
         return None
     text = str(value).strip()
     return text or None
+
+
+def _response_body(response: Any) -> str | None:
+    if response is None:
+        return None
+    try:
+        text = response.text
+    except Exception:
+        return None
+    if not isinstance(text, str) or not text:
+        return None
+    return safe_text(text)
+
+
+def _body_of(exc: BaseException) -> str | None:
+    """读 `exc.response.text`。读不到就当没有响应体。"""
+    body = _response_body(getattr(exc, "response", None))
+    if body is not None:
+        return body
+    # urllib 的响应体是流；只读取一次并缓存脱敏摘要，避免多次记录丢失响应体。
+    import urllib.error
+
+    if isinstance(exc, urllib.error.HTTPError):
+        if hasattr(exc, "_error_body"):
+            return exc._error_body
+        try:
+            raw = exc.read()
+            body = safe_text(raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else raw)
+        except Exception:
+            body = None
+        exc._error_body = body
+    return body
 
 
 def _status_of(exc: BaseException) -> int | None:
@@ -222,73 +210,63 @@ def _status_of(exc: BaseException) -> int | None:
     return None
 
 
-# Route groups. `fallback_on` still lists these names, not each fine kind.
+# 路由 fallback_on 使用组名，不逐个列出细分错误。
 KIND_CAPACITY = "capacity"
 KIND_PROVIDER = "provider"
 KIND_INVALID_JSON = "invalid_json"
 UNKNOWN_CODE = "UNKNOWN"
 
+BUDGET_TURN = "这次的内容比较多，已经到了单次的上限，可以缩小范围后再问一次。"
+BUDGET_TEXT = {
+    "org": "今天的额度已经用完，请明天再试。",
+    "run": BUDGET_TURN,
+    "route": BUDGET_TURN,
+}
 
-class ClassifiedError(Exception):
-    """A failure whose kind was declared where it was raised.
 
-    `classify` reads `kind`. It does not look at the exception type to guess.
-    """
-
-    def __init__(self, kind: str, message: str = "", *, code: str | None = None) -> None:
-        super().__init__(message)
-        self.kind = kind
-        self.code = code
+def budget_text(scope: str | None) -> str:
+    """用户能看到的额度句子。只有 `org` 是日额度。"""
+    if scope in BUDGET_TEXT:
+        return BUDGET_TEXT[scope]
+    return BUDGET_TURN
 
 
 @dataclass(frozen=True)
 class ErrorKind:
-    """The declared kind and the code written on the run. Policy lives in `policy`."""
+    """声明好的 kind，以及写到 Run 上的码。策略在 `policy`。"""
 
     name: str
     code: str
 
     @property
     def retryable(self) -> bool:
-        from .policy import kind_policy
-
         return kind_policy(self.name).mode != "none"
 
 
+def observe_error(
+    exc: BaseException, *, boundary: str, provider: str | None = None,
+    model: str | None = None, operation: str | None = None,
+) -> BaseException:
+    """只给同一个原始异常添加来源上下文，不替换类型、消息、异常链或 traceback。"""
+    context = dict(getattr(exc, "_error_context", {}))
+    context.update({key: value for key, value in {
+        "boundary": boundary, "provider": provider, "model": model, "operation": operation,
+    }.items() if value is not None})
+    exc._error_context = context
+    return exc
+
+
 def classify(exc: BaseException) -> ErrorKind:
-    """Read the kind a boundary already declared. Undeclared exceptions are `unknown`.
-
-    `ProviderError.kind` of `internal` or `event_loop` is a local fault the
-    transport already wrapped. Those names are not in the policy table, so
-    they are `unknown`: no retry, no model switch, no breaker.
-    """
-    from .policy import POLICIES
-
-    if isinstance(exc, ModelCapacityExceeded):
-        return ErrorKind(KIND_CAPACITY, str(exc.code))
-    if isinstance(exc, ProviderError):
-        if exc.kind in POLICIES:
-            return ErrorKind(exc.kind, exc.code)
-        return ErrorKind("unknown", UNKNOWN_CODE)
+    """声明的领域错误直接读取；原始异常只通过识别表判定，未知仍为 unknown。"""
     if isinstance(exc, ClassifiedError):
         if exc.kind not in POLICIES:
             return ErrorKind("unknown", UNKNOWN_CODE)
-        return ErrorKind(exc.kind, str(exc.code or _code_for(exc.kind)))
-
-    from ..llm.calls import JsonRepairExhausted, ModelBudgetExceeded, ModelOutputError
-    from ..services.run_worker import PermanentRunError
-
-    if isinstance(exc, ModelBudgetExceeded):
-        # The model row uses `exc.code` (`COST_BUDGET_EXCEEDED`). The run row
-        # keeps the older quota code so a spent cap is distinct in `error_json`.
-        return ErrorKind("budget", "QUOTA_EXCEEDED")
-    if isinstance(exc, (JsonRepairExhausted, ModelOutputError)):
-        code = getattr(exc, "code", None) or "INVALID_JSON"
-        return ErrorKind(KIND_INVALID_JSON, str(code))
-    if isinstance(exc, PermanentRunError):
-        code = getattr(exc, "code", None) or "PERMANENT"
-        return ErrorKind("permanent", str(code))
-    return ErrorKind("unknown", UNKNOWN_CODE)
+        return ErrorKind(exc.kind, str(exc.run_code or exc.code or _code_for(exc.kind)))
+    found = identify(exc, getattr(exc, "_error_context", {}))
+    if found is None or found[0] not in POLICIES:
+        return ErrorKind("unknown", UNKNOWN_CODE)
+    name, code = found
+    return ErrorKind(name, code or _PROVIDER_CODES.get(name) or _code_for(name))
 
 
 def _code_for(kind: str) -> str:
@@ -305,14 +283,123 @@ def _code_for(kind: str) -> str:
     return kind.upper()
 
 
+def to_error_json(
+    exc: BaseException, *, provider: str | None = None, model: str | None = None,
+) -> dict[str, Any]:
+    """`model_calls` 和 `agent_runs` 共用这一份。`code` 只来自 `classify`。"""
+    stored = getattr(exc, "error_json", None)
+    if isinstance(stored, dict):
+        return dict(stored)
+    kind = classify(exc)
+    context = getattr(exc, "_error_context", {})
+    declared_provider = provider or context.get("provider") or _text_attr(exc, "provider") or _text_attr(exc, "brand")
+    declared_model = model or context.get("model") or _text_attr(exc, "model")
+    status = _status_of(exc)
+    if status is None and context:
+        value = getattr(exc, "code", None)
+        status = value if isinstance(value, int) and value >= 100 else None
+    body = getattr(exc, "body", None)
+    if not isinstance(body, str):
+        body = _body_of(exc)
+    body = safe_text(body) if body is not None else None
+    cause = exc.__cause__ or exc.__context__ or getattr(exc, "reason", None)
+    payload: dict[str, Any] = {
+        "code": kind.code,
+        "kind": kind.name,
+        "boundary": _boundary(exc),
+        "provider": declared_provider,
+        "model": declared_model,
+        "status": status if isinstance(status, int) else None,
+        "provider_code": _provider_code(body if isinstance(body, str) else None),
+        "upstream_code": getattr(exc, "code", None) if isinstance(getattr(exc, "code", None), (str, int)) else None,
+        "retryable": kind.retryable,
+        "message": safe_text(exc),
+        "body": body if isinstance(body, str) else None,
+        "request_id": _request_id_of(exc) or _header(_headers_of(exc), "x-request-id"),
+        "retry_after_seconds": _retry_after_of(exc),
+        "operation": context.get("operation"),
+        "smtp_code": getattr(exc, "smtp_code", None),
+        "smtp_response": safe_text(exc.smtp_error) if hasattr(exc, "smtp_error") else None,
+        "cause_type": _text_attr(exc, "cause_type") or (type(cause).__name__ if cause is not None else None),
+        "cause": _safe_attr(exc, "cause") or (safe_text(cause) if cause is not None else None),
+    }
+    payload["exc_type"] = type(exc).__name__
+    payload["exc_module"] = type(exc).__module__
+    payload["exception"] = f"{type(exc).__module__}.{type(exc).__qualname__}"
+    payload["traceback"] = redact("".join(traceback.format_exception(exc)))[-4000:]
+    chain, seen = [], set()
+    cause = exc.__cause__ or exc.__context__
+    while cause is not None and id(cause) not in seen and len(chain) < 8:
+        seen.add(id(cause))
+        chain.append({"type": f"{type(cause).__module__}.{type(cause).__qualname__}", "message": safe_text(cause)})
+        cause = cause.__cause__ or cause.__context__
+    payload["cause_chain"] = chain
+    return payload
+
+
+def _provider_code(body: str | None) -> str | None:
+    """只为记录取响应体里的厂商码。不参与分类。"""
+    if not isinstance(body, str) or not body.lstrip().startswith("{"):
+        return None
+    try:
+        payload = json.loads(body)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    error = payload.get("error")
+    if isinstance(error, dict):
+        nested = error.get("code")
+        if isinstance(nested, (str, int)) and str(nested).strip():
+            return str(nested).strip()[:80]
+    top = payload.get("code")
+    if isinstance(top, (str, int)) and str(top).strip():
+        return str(top).strip()[:80]
+    if isinstance(error, dict):
+        kind = error.get("type")
+        if isinstance(kind, str) and kind.strip():
+            return kind.strip()[:80]
+    return None
+
+
+def _safe_attr(exc: BaseException, name: str) -> str | None:
+    text = _text_attr(exc, name)
+    if text is None:
+        return None
+    return safe_text(text)
+
+
+def _text_attr(exc: BaseException, name: str) -> str | None:
+    value = getattr(exc, name, None)
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    return text or None
+
+
+def _boundary(exc: BaseException) -> str:
+    """kind 是在哪一层声明的。没声明就是 `unknown`。"""
+    if isinstance(exc, ClassifiedError):
+        return exc.boundary
+    return str(getattr(exc, "_error_context", {}).get("boundary") or "unknown")
+
+
+def tool_error_result(err: BaseException, *, code: str | None = None) -> dict[str, Any]:
+    """工具失败的统一形状。`code` 缺省用 `classify`；MCP 仍传自己的 ToolErrorCode（D2）。"""
+    return {
+        "ok": False,
+        "data": None,
+        "error": safe_text(err),
+        "code": code if code is not None else classify(err).code,
+        "error_json": to_error_json(err),
+    }
+
+
 def hands_off_to_worker(kind: ErrorKind) -> bool:
-    """Infrastructure failures leave the handler and requeue. Business retries do not.
+    """基础设施失败离开这次执行，重新入队。业务重试不走这里。
 
-    A child tool turns `invalid_json` into `{ok: false}` for the parent. The
-    same exception fails and business-retries only when nothing caught it.
+    子工具把 `invalid_json` 收成 `{ok: false}` 交给父 run。没有人接住时，Worker 才按业务重试扣次数。
     """
-    from .policy import kind_policy
-
     return kind_policy(kind.name).mode == "infrastructure"
 
 
@@ -331,3 +418,10 @@ def _request_id_of(exc: BaseException) -> str | None:
         return None
     text = str(value).strip()
     return text or None
+
+
+def _retry_after_of(exc: BaseException) -> float | None:
+    value = getattr(exc, "retry_after_seconds", None)
+    if value is not None:
+        return parse_retry_after(str(value))
+    return parse_retry_after(_header(_headers_of(exc), "Retry-After"))

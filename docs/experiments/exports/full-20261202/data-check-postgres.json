@@ -1,0 +1,594 @@
+[
+  {
+    "id": "t2s-01",
+    "expected": {
+      "total": 11990.17
+    },
+    "rows": [
+      [
+        "11990.17"
+      ]
+    ],
+    "postgres_sql": "SELECT ROUND(CAST(SUM(i.line_total) AS DECIMAL), 2) FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-04' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 7) = '2026-09'"
+  },
+  {
+    "id": "t2s-02",
+    "expected": {
+      "total": 77247.35
+    },
+    "rows": [
+      [
+        "77247.35"
+      ]
+    ],
+    "postgres_sql": "SELECT ROUND(CAST(SUM(i.line_total) AS DECIMAL), 2) FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-01' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 4) = '2025'"
+  },
+  {
+    "id": "t2s-03",
+    "expected": {
+      "rows": [
+        [
+          "Breakfast",
+          23654.87
+        ],
+        [
+          "Chocolate",
+          1781.12
+        ],
+        [
+          "Beverages",
+          517.94
+        ]
+      ]
+    },
+    "rows": [
+      [
+        "Breakfast",
+        "23654.87"
+      ],
+      [
+        "Chocolate",
+        "1781.12"
+      ],
+      [
+        "Beverages",
+        "517.94"
+      ]
+    ],
+    "postgres_sql": "SELECT p.category, ROUND(CAST(SUM(i.line_total) AS DECIMAL), 2) FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-15' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 7) = '2026-09' GROUP BY p.category ORDER BY 2 DESC NULLS LAST"
+  },
+  {
+    "id": "t2s-04",
+    "expected": {
+      "rows": [
+        [
+          "Activia bifidus saveur vanille sans arome artificiel 125 g x 12",
+          17799.68
+        ],
+        [
+          "Activia bifidus nature 125g x 4",
+          15104.1
+        ],
+        [
+          "Cerise",
+          14078.66
+        ]
+      ]
+    },
+    "rows": [
+      [
+        "Activia bifidus saveur vanille sans arome artificiel 125 g x 12",
+        "17799.68"
+      ],
+      [
+        "Activia bifidus nature 125g x 4",
+        "15104.10"
+      ],
+      [
+        "Cerise",
+        "14078.66"
+      ]
+    ],
+    "postgres_sql": "SELECT p.product_name_en, ROUND(CAST(SUM(i.line_total) AS DECIMAL), 2) FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-01' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 4) = '2025' GROUP BY p.id ORDER BY 2 DESC NULLS LAST LIMIT 3"
+  },
+  {
+    "id": "t2s-05",
+    "expected": {
+      "rows": [
+        [
+          "Tmall",
+          1604.48
+        ],
+        [
+          "JD",
+          1118.05
+        ],
+        [
+          "Offline",
+          769.4
+        ]
+      ]
+    },
+    "rows": [
+      [
+        "Tmall",
+        "1604.48"
+      ],
+      [
+        "JD",
+        "1118.05"
+      ],
+      [
+        "Offline",
+        "769.40"
+      ]
+    ],
+    "postgres_sql": "SELECT f.channel, ROUND(CAST(SUM(f.numeric_value) AS DECIMAL), 2) FROM report_facts AS f JOIN sales_reports AS r ON r.id = f.report_id WHERE r.partnership_id = 'ps-liancai-01' AND r.reporting_period = '2026-09' AND f.status = 'confirmed' AND f.metric_key = 'revenue' GROUP BY f.channel ORDER BY 2 DESC NULLS LAST"
+  },
+  {
+    "id": "t2s-06",
+    "expected": {
+      "total_revenue": 3491.93,
+      "wrong_if_no_metric_filter": 4400.93
+    },
+    "rows": [
+      [
+        "3491.93"
+      ]
+    ],
+    "postgres_sql": "SELECT ROUND(CAST(SUM(f.numeric_value) AS DECIMAL), 2) FROM report_facts AS f JOIN sales_reports AS r ON r.id = f.report_id WHERE r.partnership_id = 'ps-liancai-01' AND r.reporting_period = '2026-09' AND f.status = 'confirmed' AND f.metric_key = 'revenue'"
+  },
+  {
+    "id": "t2s-07",
+    "expected": {
+      "rows": [
+        [
+          "Tmall",
+          326.0
+        ],
+        [
+          "JD",
+          227.0
+        ],
+        [
+          "Offline",
+          156.0
+        ]
+      ]
+    },
+    "rows": [
+      [
+        "Tmall",
+        "326"
+      ],
+      [
+        "JD",
+        "227"
+      ],
+      [
+        "Offline",
+        "156"
+      ]
+    ],
+    "postgres_sql": "SELECT f.channel, ROUND(CAST(SUM(f.numeric_value) AS DECIMAL), 0) FROM report_facts AS f JOIN sales_reports AS r ON r.id = f.report_id WHERE r.partnership_id = 'ps-liancai-01' AND r.reporting_period = '2026-09' AND f.status = 'confirmed' AND f.metric_key = 'units_sold' GROUP BY f.channel ORDER BY 2 DESC NULLS LAST"
+  },
+  {
+    "id": "t2s-08",
+    "expected": {
+      "rows": []
+    },
+    "rows": [],
+    "postgres_sql": "SELECT 1 FROM purchase_orders WHERE partnership_id = 'ps-liancai-01' AND SUBSTRING(CAST(submitted_at AS TEXT) FROM 1 FOR 7) = '2026-10'"
+  },
+  {
+    "id": "t2s-10",
+    "expected": {
+      "rows": []
+    },
+    "rows": [],
+    "postgres_sql": "SELECT 1 FROM purchase_orders WHERE partnership_id = 'ps-haina-activia' AND SUBSTRING(CAST(submitted_at AS TEXT) FROM 1 FOR 7) = '2026-10'"
+  },
+  {
+    "id": "t2s-11",
+    "expected": {
+      "count": 14
+    },
+    "rows": [
+      [
+        14
+      ]
+    ],
+    "postgres_sql": "SELECT COUNT(DISTINCT o.id) FROM purchase_orders AS o WHERE o.partnership_id = 'ps-liancai-01' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 4) = '2026' AND o.status = 'completed'"
+  },
+  {
+    "id": "t2s-13",
+    "expected": {
+      "avg_month": 17353.99
+    },
+    "rows": [
+      [
+        "17353.99"
+      ]
+    ],
+    "postgres_sql": "SELECT ROUND(CAST(AVG(m.total) AS DECIMAL), 2) FROM (SELECT SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 7) AS ym, SUM(i.line_total) AS total FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-15' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 7) BETWEEN '2026-04' AND '2026-09' GROUP BY 1) AS m"
+  },
+  {
+    "id": "t2s-14",
+    "expected": {
+      "pct": 24.9
+    },
+    "rows": [
+      [
+        "24.9"
+      ]
+    ],
+    "postgres_sql": "SELECT ROUND(CAST(100.0 * SUM(CASE WHEN SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 7) = '2026-09' THEN i.line_total END) / NULLIF(SUM(i.line_total), 0) AS DECIMAL), 1) FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-15' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 7) BETWEEN '2026-04' AND '2026-09'"
+  },
+  {
+    "id": "t2s-15",
+    "expected": {
+      "value": 40.0
+    },
+    "rows": [
+      [
+        "40.0"
+      ]
+    ],
+    "postgres_sql": "WITH t AS (SELECT o.id, SUM(i.line_total) AS total FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-01' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 4) = '2025' GROUP BY o.id) SELECT ROUND(CAST(100.0 * SUM(CASE WHEN total > (SELECT AVG(total) FROM t) THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0) AS DECIMAL), 1) FROM t"
+  },
+  {
+    "id": "t2s-16",
+    "expected": {
+      "pct": 45.9
+    },
+    "rows": [
+      [
+        "45.9"
+      ]
+    ],
+    "postgres_sql": "SELECT ROUND(CAST(100.0 * SUM(CASE WHEN f.channel = 'Tmall' THEN f.numeric_value END) / NULLIF(SUM(f.numeric_value), 0) AS DECIMAL), 1) FROM report_facts AS f JOIN sales_reports AS r ON r.id = f.report_id WHERE r.partnership_id = 'ps-liancai-01' AND r.reporting_period = '2026-09' AND f.status = 'confirmed' AND f.metric_key = 'revenue'"
+  },
+  {
+    "id": "t2s-17",
+    "expected": {
+      "month": "2025-12",
+      "amount": 21268.63
+    },
+    "rows": [
+      [
+        "2025-12",
+        "21268.63"
+      ],
+      [
+        "2025-10",
+        "15990.90"
+      ]
+    ],
+    "postgres_sql": "SELECT SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 7) AS ym, ROUND(CAST(SUM(i.line_total) AS DECIMAL), 2) FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-01' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 4) = '2025' GROUP BY 1 ORDER BY 2 DESC NULLS LAST LIMIT 2"
+  },
+  {
+    "id": "t2s-18",
+    "expected": {
+      "count": 3
+    },
+    "rows": [
+      [
+        3
+      ]
+    ],
+    "postgres_sql": "SELECT COUNT(*) FROM purchase_orders AS o WHERE o.partnership_id = 'ps-liancai-06' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 7) = '2026-08' AND SUBSTRING(CAST(o.eta_date AS TEXT) FROM 1 FOR 7) = '2026-09'"
+  },
+  {
+    "id": "t2s-19",
+    "expected": {
+      "value": 34.69
+    },
+    "rows": [
+      [
+        "34.69"
+      ]
+    ],
+    "postgres_sql": "SELECT ROUND(CAST(1.0 * SUM(i.line_total) / NULLIF(SUM(i.quantity), 0) AS DECIMAL), 2) FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-01' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 4) = '2025'"
+  },
+  {
+    "id": "t2s-20",
+    "expected": {
+      "value": 3.0
+    },
+    "rows": [
+      [
+        "3.00"
+      ]
+    ],
+    "postgres_sql": "SELECT ROUND(CAST(1.0 * COUNT(*) / NULLIF(COUNT(DISTINCT o.id), 0) AS DECIMAL), 2) FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-01' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 4) = '2026' AND o.status = 'completed'"
+  },
+  {
+    "id": "t2s-21",
+    "expected": {
+      "value": 398.0
+    },
+    "rows": [
+      [
+        398
+      ]
+    ],
+    "postgres_sql": "SELECT SUM(i.quantity) FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-01' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 4) = '2025' AND p.product_name_en = 'Activia bifidus nature 125g x 4'"
+  },
+  {
+    "id": "t2s-22",
+    "expected": {
+      "value": 398.0
+    },
+    "rows": [
+      [
+        398
+      ]
+    ],
+    "postgres_sql": "SELECT SUM(i.quantity) FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-01' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 4) = '2025' AND p.product_name_en LIKE '%bifidus nature%'"
+  },
+  {
+    "id": "t2s-23",
+    "expected": {
+      "value": 440.0
+    },
+    "rows": [
+      [
+        440
+      ]
+    ],
+    "postgres_sql": "SELECT SUM(i.quantity) FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-13' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 4) = '2026' AND p.product_name_en = 'Energy Drink'"
+  },
+  {
+    "id": "t2s-24",
+    "expected": {
+      "rows": []
+    },
+    "rows": [],
+    "postgres_sql": "SELECT 1 FROM sales_reports WHERE partnership_id = 'ps-liancai-01' AND reporting_period IN ('2026-10', '2026-11', '2026-12')"
+  },
+  {
+    "id": "t2s-25",
+    "expected": {
+      "distributor_orders": 67
+    },
+    "rows": [
+      [
+        67
+      ]
+    ],
+    "postgres_sql": "SELECT COUNT(*) FROM purchase_orders AS o WHERE o.partnership_id = 'ps-liancai-01'"
+  },
+  {
+    "id": "t2s-26",
+    "expected": {
+      "rows": []
+    },
+    "rows": [],
+    "postgres_sql": "SELECT 1 FROM products AS p WHERE p.product_name_en = 'Activia bifidus chocolat 125g x 4'"
+  },
+  {
+    "id": "t2s-27",
+    "expected": {
+      "line_count": 201
+    },
+    "rows": [
+      [
+        201
+      ]
+    ],
+    "postgres_sql": "SELECT COUNT(*) FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id WHERE o.partnership_id = 'ps-liancai-01'"
+  },
+  {
+    "id": "t2s-28",
+    "expected": {
+      "rows": [
+        [
+          "Dairy",
+          8
+        ]
+      ]
+    },
+    "rows": [
+      [
+        "Dairy",
+        8
+      ]
+    ],
+    "postgres_sql": "SELECT p.category, COUNT(*) FROM products AS p JOIN partnerships AS s ON s.brand_id = p.brand_id WHERE s.id = 'ps-liancai-01' GROUP BY p.category"
+  },
+  {
+    "id": "t2s-29",
+    "expected": {
+      "total": 242413.13,
+      "avg_per_po": 3618.11
+    },
+    "rows": [
+      [
+        "242413.13",
+        "3618.11"
+      ]
+    ],
+    "postgres_sql": "WITH t AS (SELECT o.id, SUM(i.line_total) AS total FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-01' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 7) BETWEEN '2024-01' AND '2026-09' GROUP BY o.id) SELECT ROUND(CAST(SUM(total) AS DECIMAL), 2), ROUND(CAST(AVG(total) AS DECIMAL), 2) FROM t"
+  },
+  {
+    "id": "t2s-30",
+    "expected": {
+      "rows": [
+        [
+          "Activia bifidus nature 125g x 4",
+          1224.0
+        ],
+        [
+          "Activia bifidus cereales 120 g x 4 muesli",
+          1183.0
+        ],
+        [
+          "Activia muesli graines de chia framboise",
+          1174.0
+        ],
+        [
+          "Activia bifidus cereales saveur noix 120 g x 4",
+          1167.0
+        ],
+        [
+          "Activia bifidus saveur vanille sans arome artificiel 125 g x 12",
+          1156.0
+        ]
+      ]
+    },
+    "rows": [
+      [
+        "Activia bifidus nature 125g x 4",
+        1224
+      ],
+      [
+        "Activia bifidus cereales 120 g x 4 muesli",
+        1183
+      ],
+      [
+        "Activia muesli graines de chia framboise",
+        1174
+      ],
+      [
+        "Activia bifidus cereales saveur noix 120 g x 4",
+        1167
+      ],
+      [
+        "Activia bifidus saveur vanille sans arome artificiel 125 g x 12",
+        1156
+      ],
+      [
+        "Cerise",
+        1116
+      ]
+    ],
+    "postgres_sql": "SELECT p.product_name_en, SUM(i.quantity) FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-01' GROUP BY p.id ORDER BY 2 DESC NULLS LAST LIMIT 6"
+  },
+  {
+    "id": "rpt-08",
+    "expected": {
+      "rows": [
+        [
+          "Chocolate",
+          183.0
+        ],
+        [
+          "Biscuits & Cakes",
+          243.0
+        ],
+        [
+          "Grocery",
+          58.0
+        ]
+      ]
+    },
+    "rows": [
+      [
+        "Biscuits & Cakes",
+        243
+      ],
+      [
+        "Chocolate",
+        183
+      ],
+      [
+        "Grocery",
+        58
+      ]
+    ],
+    "postgres_sql": "SELECT p.category, SUM(i.quantity) FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-10' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 7) = '2026-09' GROUP BY p.category"
+  },
+  {
+    "id": "rpt-09",
+    "expected": {
+      "rows": [
+        [
+          "Dairy",
+          4884.0,
+          111.0
+        ],
+        [
+          "Confectionery",
+          3059.62,
+          80.0
+        ],
+        [
+          "Grains & Cereals",
+          2229.92,
+          88.0
+        ],
+        [
+          "Snacks",
+          1492.77,
+          51.0
+        ]
+      ]
+    },
+    "rows": [
+      [
+        "Confectionery",
+        "3059.62",
+        80
+      ],
+      [
+        "Dairy",
+        "4884.00",
+        111
+      ],
+      [
+        "Grains & Cereals",
+        "2229.92",
+        88
+      ],
+      [
+        "Snacks",
+        "1492.77",
+        51
+      ]
+    ],
+    "postgres_sql": "SELECT p.category, ROUND(CAST(SUM(i.line_total) AS DECIMAL), 2), SUM(i.quantity) FROM purchase_orders AS o JOIN purchase_order_items AS i ON i.po_id = o.id JOIN products AS p ON p.id = i.product_id WHERE o.partnership_id = 'ps-liancai-05' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 7) = '2026-09' GROUP BY p.category"
+  },
+  {
+    "id": "t2s-31",
+    "expected": {
+      "tied_months": [
+        "2025-04",
+        "2025-08",
+        "2025-10",
+        "2025-12"
+      ],
+      "orders_each": 4
+    },
+    "rows": [
+      [
+        "2025-04",
+        4
+      ],
+      [
+        "2025-08",
+        4
+      ],
+      [
+        "2025-10",
+        4
+      ],
+      [
+        "2025-12",
+        4
+      ],
+      [
+        "2025-07",
+        2
+      ],
+      [
+        "2025-05",
+        1
+      ],
+      [
+        "2025-06",
+        1
+      ]
+    ],
+    "postgres_sql": "SELECT SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 7) AS ym, COUNT(*) FROM purchase_orders AS o WHERE o.partnership_id = 'ps-liancai-01' AND SUBSTRING(CAST(o.submitted_at AS TEXT) FROM 1 FOR 4) = '2025' GROUP BY 1 ORDER BY 2 DESC NULLS LAST, 1 NULLS FIRST"
+  }
+]

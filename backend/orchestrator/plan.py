@@ -1,11 +1,11 @@
-"""Parse the orchestrator PLAN. The model only emits tasks; workers execute them."""
+"""解析编排计划。模型只生成任务，实际执行由 worker 完成。"""
 
 from __future__ import annotations
 
 import json
 import re
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
 from ..db import Database
@@ -48,8 +48,8 @@ class InvalidPlan(ValueError):
         self.code = code
 
 
-# Draft, two repairs, one shorter plan, then two more repairs.
-PLAN_FOLLOWUPS = ("repair", "repair", "degrade", "repair", "repair")
+# 首次生成后修复一次，再简化一次，最后允许一次修复。
+PLAN_FOLLOWUPS = ("repair", "degrade", "repair")
 PLAN_ATTEMPTS = len(PLAN_FOLLOWUPS) + 1
 PLAN_FAILURE_MESSAGE = "系统出错，请稍后再试。"
 PLAN_UNUSABLE_NOTE = "计划没有生成，不要声称已经查过或已经起草。"
@@ -79,6 +79,9 @@ class PlanDraft:
     rejected: list[dict[str, Any]] = field(default_factory=list)
     unusable: bool = False
     note: str | None = None
+    # 模型只抽取，不判断权限。缺字段按空处理，旧回复仍能解析。
+    company_mentions: list[str] = field(default_factory=list)
+    refers_to_current: bool = False
 
 
 @dataclass
@@ -88,6 +91,8 @@ class PlanTask:
     name: str
     input: dict[str, Any] = field(default_factory=dict)
     depends_on: list[str] = field(default_factory=list)
+    # 给时间线分组用的短标题。旧计划没有这一项，页面回退到注册表标签。
+    title: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -106,13 +111,41 @@ def plan_schema() -> dict[str, Any]:
                         "name": {"type": "string"},
                         "input": {"type": "object"},
                         "depends_on": {"type": "array", "items": {"type": "string"}},
+                        "title": {"type": "string"},
                     },
-                    "required": ["id", "name", "input", "depends_on"],
+                    "required": ["id", "name", "input", "depends_on", "title"],
                 }},
+                "company_mentions": {"type": "array", "items": {"type": "string"}},
+                "refers_to_current": {"type": "boolean"},
             },
-            "required": ["tasks"],
+            "required": ["tasks", "company_mentions", "refers_to_current"],
         },
     }
+
+
+def company_mentions_from(raw: Any) -> list[str]:
+    """计划 JSON 里的公司名。只保留非空字符串，大小写相同的只留第一次。"""
+    if not isinstance(raw, dict):
+        return []
+    values = raw.get("company_mentions")
+    if not isinstance(values, list):
+        return []
+    found: list[str] = []
+    seen: set[str] = set()
+    for item in values:
+        if not isinstance(item, str):
+            continue
+        name = " ".join(item.split())
+        key = name.casefold()
+        if not name or key in seen:
+            continue
+        seen.add(key)
+        found.append(name)
+    return found
+
+
+def refers_to_current_from(raw: Any) -> bool:
+    return isinstance(raw, dict) and raw.get("refers_to_current") is True
 
 
 def tool_name_for(task: PlanTask) -> str:
@@ -125,6 +158,18 @@ def run_type_for(task: PlanTask) -> str:
     if task.kind == "agent":
         return AGENT_RUN_TYPES[task.name]
     return "tool"
+
+
+def _short_title(value: Any) -> str:
+    """规划器给这一步起的短标题。工具名（a.b）不当标题，留给注册表。"""
+    if not isinstance(value, str):
+        return ""
+    compact = " ".join(value.split())
+    if not compact or re.fullmatch(r"[a-z][a-z0-9_]+(?:\.[a-z][a-z0-9_]+)+", compact):
+        return ""
+    if len(compact) <= 24:
+        return compact
+    return compact[:24] + "…"
 
 
 def parse_tasks(raw: Any) -> list[PlanTask]:
@@ -176,7 +221,10 @@ def _accept(raw: Any) -> tuple[list[PlanTask], dict[str, int], set[str]]:
         payload = item.get("input") if isinstance(item.get("input"), dict) else {}
         deps = [str(dep) for dep in (item.get("depends_on") or []) if isinstance(dep, str) and dep]
         seen.add(task_id)
-        out.append(PlanTask(id=task_id, kind=kind, name=name, input=dict(payload), depends_on=deps))
+        out.append(PlanTask(
+            id=task_id, kind=kind, name=name, input=dict(payload), depends_on=deps,
+            title=_short_title(item.get("title")),
+        ))
     before = len(out)
     out = _one_po(out)
     dropped["extra_po"] += before - len(out)
@@ -219,10 +267,7 @@ def scheduled(tasks: list[PlanTask]) -> list[PlanTask]:
             continue
         deps = [dep for dep in task.depends_on if dep not in dropped]
         if deps != task.depends_on:
-            task = PlanTask(
-                id=task.id, kind=task.kind, name=task.name,
-                input=dict(task.input), depends_on=deps,
-            )
+            task = replace(task, depends_on=deps)
         kept.append(task)
     return kept
 
@@ -258,9 +303,7 @@ def _normalize_data_contract(tasks: list[PlanTask], message: str = "") -> list[P
             payload["columns"] = [str(column).strip() for column in columns if str(column).strip()]
         else:
             payload["columns"] = []
-        normalized.append(PlanTask(
-            id=task.id, kind=task.kind, name=task.name, input=payload, depends_on=list(task.depends_on),
-        ))
+        normalized.append(replace(task, input=payload, depends_on=list(task.depends_on)))
     return normalized
 
 
@@ -488,7 +531,10 @@ def executable_tasks(
         else:
             deps = []
         seen.add(task_id)
-        parsed.append(PlanTask(id=task_id, kind=kind, name=name, input=dict(payload), depends_on=deps))
+        parsed.append(PlanTask(
+            id=task_id, kind=kind, name=name, input=dict(payload), depends_on=deps,
+            title=_short_title(item.get("title")),
+        ))
     kept = parsed
     while True:
         present = {task.id for task in kept}
@@ -567,12 +613,10 @@ async def make_plan(
     memory: str | None = None,
     checkpoint: Callable[[list[PlanTask], list[dict[str, Any]], str | None], dict[str, Any]] | None = None,
 ) -> PlanDraft:
-    """Ask official qwen3.7-flash for this turn's tasks. An empty task list can still answer.
+    """生成本轮计划：修复一次、简化一次、再修复一次，合计最多四轮。
 
-    Two repairs, then a shorter plan, then two more repairs. A cycle, unparseable
-    JSON, or a cut-off reply leaves the plan unusable: the parent answers without
-    claiming work was done, and a dead letter keeps the case. Unknown names stay
-    in the result list as failures so the answer can say they did not run.
+    循环依赖、非法 JSON 或截断仍未解决时，把计划记为不可用，交给父任务回答。
+    未知工具作为失败结果保留，回答不得声称这些任务已经执行。
     """
     user = (
         f"=== 未完成采购单 ===\n{'有' if open_po else '无'}\n\n"
@@ -595,6 +639,13 @@ async def make_plan(
     unusable = False
     try:
         for attempt in range(PLAN_ATTEMPTS):
+            if attempt:
+                from ..llm.context import bind_call_context
+                from ..resilience.decision import content_repair
+
+                with bind_call_context(db=db, run_id=run_id, step_id=step_id, purpose="orchestrator.plan"):
+                    action = "简化" if PLAN_FOLLOWUPS[attempt - 1] == "degrade" else "修复"
+                    content_repair(f"PLAN {action}", remaining=PLAN_ATTEMPTS - attempt)
             repairs = attempt
             truncated = False
             try:
@@ -610,7 +661,9 @@ async def make_plan(
                 if truncated:
                     issues = [PlanIssue("plan_truncated", "输出被长度截断", fatal=True)]
                 else:
-                    issues = [PlanIssue("invalid_json", "输出不是合法 JSON 对象", fatal=True)]
+                    from ..llm.json_check import invalid_json_message
+
+                    issues = [PlanIssue("invalid_json", invalid_json_message(err), fatal=True)]
             else:
                 if isinstance(result, dict):
                     parsed = result
@@ -636,6 +689,8 @@ async def make_plan(
     rejected: list[dict[str, Any]] = []
     dropped: dict[str, int] | None = None
     note: str | None = None
+    mentions = company_mentions_from(parsed)
+    refers = refers_to_current_from(parsed)
     if caught is None and not unusable and parsed is not None:
         tasks, notes, rejected = executable_tasks(parsed)
         tasks = scheduled(tasks)
@@ -671,6 +726,8 @@ async def make_plan(
             body["rejected"] = rejected
         if repairs:
             body["repairs"] = repairs
+        body["company_mentions"] = mentions
+        body["refers_to_current"] = refers
         issue_body = [
             {"code": issue.code, "message": issue.message, "task_id": issue.task_id}
             for issue in issues
@@ -693,7 +750,10 @@ async def make_plan(
         )
     if caught is not None:
         raise caught
-    return PlanDraft(tasks=tasks, rejected=rejected, unusable=unusable, note=note)
+    return PlanDraft(
+        tasks=tasks, rejected=rejected, unusable=unusable, note=note,
+        company_mentions=mentions, refers_to_current=refers,
+    )
 
 
 def _history_block(history: list[dict[str, Any]], folded_through: int = 0) -> str:

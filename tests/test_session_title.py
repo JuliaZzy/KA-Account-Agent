@@ -58,4 +58,5 @@ def test_schedule_title_is_idempotent_per_session(db):
     second = schedule_title_refine(db, finished)
     assert first is not None and second is not None
     assert first["id"] == second["id"]
-    assert len([row for row in db.find_runs_by_owner(run["id"]) if row["run_type"] == "open"]) == 1
+    assert first["owner_run_id"] is None
+    assert first["parent_run_id"] == run["id"]

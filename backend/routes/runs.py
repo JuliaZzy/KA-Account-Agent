@@ -16,6 +16,8 @@ from ..deps import get_db
 from ..schemas.run import (
     CancelRunRequest,
     CreateRunRequest,
+    DeadLetterJob,
+    DisposeDeadLetterRequest,
     MonitorResponse,
     RepairRunRequest,
     RerunRunRequest,
@@ -48,6 +50,24 @@ def get_current_user(
     if person is None:
         raise AppError(401, "UNAUTHENTICATED", "Unknown user")
     return CurrentUser(org_id=person.distributor_id, id=person.id)
+
+
+@router.get("/dead-letters", response_model=list[DeadLetterJob])
+def dead_letters(
+    user: CurrentUser = Depends(get_current_user), db: Database = Depends(get_db),
+    disposition: str | None = Query(default=None, pattern="^(pending|review|handled|discarded|replayed)$"),
+) -> list:
+    admit_read(user.org_id, user.id)
+    return db.dead_letter_queue(user.org_id, disposition)
+
+
+@router.post("/dead-letters/{job_id}/dispose", response_model=DeadLetterJob)
+def dispose_dead_letter(
+    job_id: str, request: DisposeDeadLetterRequest,
+    user: CurrentUser = Depends(get_current_user), db: Database = Depends(get_db),
+) -> dict:
+    admit_create(user.org_id, user.id)
+    return run_service.dispose_dead_letter(db, user.org_id, user.id, job_id, request.action, request.note)
 
 
 @router.post("/runs", response_model=RunResponse, status_code=201)

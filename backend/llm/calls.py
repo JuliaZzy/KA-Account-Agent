@@ -32,15 +32,20 @@ from ..resilience import (
     KIND_CAPACITY,
     KIND_INVALID_JSON,
     KIND_PROVIDER,
+    ClassifiedError,
     ModelCapacityExceeded,
     ProviderError,
     breaker,
     classify,
     fallback_group,
     kind_policy,
-    translate_provider_error,
+    observe_error,
+    safe_text,
+    to_error_json,
 )
+from ..resilience.decision import RecoveryContext, decide
 from ..services.entry_guard import acquire_model, org_budget
+from ..services.run_execution import check_run_control
 from ..services.run_names import EntryErrorCode, StepEvent, StepStatus
 from .client import VENDORS, client_for
 from .json_check import repair_json_async
@@ -62,34 +67,39 @@ QWEN_PLAN = "qwen3.7-flash"
 
 Kind = Literal["chat_completion", "response"]
 Expect = Literal["json", "text", "tools"]
-Brand = Literal["deepseek", "glm", "qwen", "fake"]
+Brand = Literal["deepseek", "qwen", "fake"]
 # Official OpenAI-compatible APIs reject dots. Internal names keep them (`po.draft`).
 _VENDOR_TOOL_NAME = re.compile(r"^[a-zA-Z0-9_-]+$")
 
 
-class ModelBudgetExceeded(Exception):
-    """A budget cap refused the vendor call.
+class ModelBudgetExceeded(ClassifiedError):
+    """额度顶住了这次厂商调用。
 
-    `scope` is `route` for one purpose's own cap, `run` for this run's safety
-    net, or `org` for the distributor's daily quota. The closing answer is not
-    subject to these caps.
+    `scope` 是 `route`（这一用途自己的顶）、`run`（这条 run 的安全网）或 `org`（经销商日额度）。
+    收尾那句回答不受这些顶限制。模型行上的码是 `COST_BUDGET_EXCEEDED`，Run 上仍是 `QUOTA_EXCEEDED`。
     """
 
+    kind = "budget"
+    code = EntryErrorCode.COST_BUDGET_EXCEEDED
+    run_code = "QUOTA_EXCEEDED"
+    boundary = "budget"
+
     def __init__(self, scope: str = "run") -> None:
-        super().__init__(EntryErrorCode.COST_BUDGET_EXCEEDED)
-        self.code = EntryErrorCode.COST_BUDGET_EXCEEDED
+        super().__init__(message=str(EntryErrorCode.COST_BUDGET_EXCEEDED))
         self.scope = scope if scope in ("route", "run", "org") else "run"
 
 
-class ModelOutputError(ValueError):
-    """The model replied, but the text is not a usable JSON object.
+class ModelOutputError(ClassifiedError, ValueError):
+    """模型回了话，但正文不是能用的 JSON 对象。
 
-    `raw` is the text it wrote, fence included, so the caller can hand that
-    text back and ask for a correction.
+    `raw` 是它写下的原文，围栏也留着，调用方可以拿回去要求改正。
     """
 
+    kind = "invalid_json"
+    boundary = "model_output"
+
     def __init__(self, message: str, *, raw: str = "", finish_reason: str | None = None) -> None:
-        super().__init__(message)
+        super().__init__(message=message)
         self.raw = raw
         self.finish_reason = finish_reason
 
@@ -149,6 +159,8 @@ class _Ledger:
     org_id: str
     trace_id: str | None
     purpose: str | None
+    call_id: str | None = None
+    activity_key: str | None = None
 
 
 def _estimate_tokens(text: str) -> int:
@@ -244,13 +256,18 @@ def _note_truncation(ledger: Any, purpose: str | None) -> None:
     _note(ledger, StepEvent.MODEL_OUTPUT_TRUNCATED, {"purpose": purpose, "finish_reason": "length"})
 
 
+def _bad_response(message: str) -> ClassifiedError:
+    """200 里没有可用的 message。这是厂商返回坏了，不是 JSON 写坏。"""
+    return ClassifiedError("bad_response", message, code="PROVIDER_BAD_RESPONSE")
+
+
 def _message_text(resp: Any) -> str:
     try:
         if isinstance(resp, dict):
             return str(resp["choices"][0]["message"]["content"] or "")
         return str(resp.choices[0].message.content or "")
     except (KeyError, IndexError, TypeError, AttributeError) as err:
-        raise ValueError("Model did not return a message.") from err
+        raise _bad_response("model did not return a message") from err
 
 
 def _flash_input(messages: list[dict[str, Any]]) -> str | list[dict[str, Any]]:
@@ -378,28 +395,6 @@ async def _call_deepseek(
     # 请求返回之后，回答还在一段一段往外吐的时间也算在里面。
     async with _vendor_limit("deepseek"):
         return await asyncio.wait_for(_run(), timeout=deepseek_total_timeout_seconds())
-
-
-def _call_glm(
-    client: Any, *, kind: Kind, model: str, system: str, messages: list[dict[str, Any]],
-    stream: bool, temperature: float | None, schema: dict[str, Any] | None,
-    tools: list[dict[str, Any]] | None, tool_choice: str | None, reasoning_effort: str | None,
-) -> Any:
-    if kind != "response":
-        raise ValueError("GLM chat goes through the Responses API")
-    del schema
-    kwargs: dict[str, Any] = {"model": model, "input": [{"role": "system", "content": system}, *messages]}
-    if stream:
-        kwargs["stream"] = True
-    if temperature is not None:
-        kwargs["temperature"] = temperature
-    if tools:
-        kwargs["tools"] = tools
-    if tool_choice:
-        kwargs["tool_choice"] = tool_choice
-    if reasoning_effort:
-        kwargs["reasoning_effort"] = reasoning_effort
-    return client.response(**kwargs)
 
 
 def _qwen_schema(schema: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -837,12 +832,6 @@ async def _invoke(
                 tools=tools, tool_choice=tool_choice, reasoning_effort=reasoning_effort,
                 on_text=on_text if stream else None,
             )
-        elif brand == "glm":
-            response = _call_glm(
-                client, kind=kind, model=model_name, system=system, messages=messages,
-                stream=stream, temperature=temperature, schema=schema,
-                tools=tools, tool_choice=tool_choice, reasoning_effort=reasoning_effort,
-            )
         elif brand == "qwen":
             response = await _call_qwen(
                 client, kind=kind, model=model_name, system=system, messages=messages,
@@ -891,7 +880,12 @@ def _interpret(expect: Expect, raw: Any, alias: dict[str, str] | None = None) ->
                 cache_creation_tokens=raw.cache_creation_tokens,
             )
             return restored, raw.content or ""
-        message = raw.choices[0].message
+        try:
+            message = raw.choices[0].message
+            if message is None:
+                raise _bad_response("model did not return a message")
+        except (AttributeError, IndexError, TypeError) as err:
+            raise _bad_response("model did not return a message") from err
         calls = [
             ToolCall(
                 id=call.id,
@@ -916,10 +910,7 @@ def _interpret(expect: Expect, raw: Any, alias: dict[str, str] | None = None) ->
     # 结构化 JSON：直接返回
     if isinstance(raw, dict) and "choices" not in raw and not hasattr(raw, "output_text"): # 没有 `choices` 键、也没有 `output_text` 属性：说明调用方直接拿到了已解析的对象，不用再解析
         return raw, json.dumps(raw, ensure_ascii=False)
-    try:
-        text = str(raw.output_text or "") if hasattr(raw, "output_text") else _message_text(raw)
-    except ValueError as err:
-        raise ModelOutputError("model did not return a message") from err
+    text = str(raw.output_text or "") if hasattr(raw, "output_text") else _message_text(raw)
     try:
         parsed = parse_json_loose(text)
     except json.JSONDecodeError as err:
@@ -929,16 +920,37 @@ def _interpret(expect: Expect, raw: Any, alias: dict[str, str] | None = None) ->
     return parsed, text
 
 
-def _budget(db: Any, run_id: str | None, step_id: str | None, purpose: str | None) -> _Ledger | ModelResult | None:
+def _activity_key(schema: dict[str, Any] | None, purpose: str | None) -> str | None:
+    """schema 名优先。没有名字时才等于 purpose，避免月报的三个可选步骤合成一句。"""
+    if isinstance(schema, dict):
+        name = schema.get("name")
+        if isinstance(name, str) and name.strip():
+            return name.strip()
+    if purpose and str(purpose).strip():
+        return str(purpose).strip()
+    return None
+
+
+def _budget(
+    db: Any,
+    run_id: str | None,
+    step_id: str | None,
+    purpose: str | None,
+    *,
+    call_id: str | None = None,
+    activity_key: str | None = None,
+) -> _Ledger | ModelResult | None:
     if db is None or not run_id or not step_id:
         return None
     spend = db.model_budget(run_id)
     if spend is None:
         return None
+    check_run_control(spend)
     if purpose == "orchestrator.answer":
         return _Ledger(
             db=db, run_id=run_id, step_id=step_id, org_id=spend["org_id"],
             trace_id=spend["trace_id"], purpose=purpose,
+            call_id=call_id, activity_key=activity_key,
         )
     over_calls = spend["max_model_calls"] is not None and spend["model_calls"] >= spend["max_model_calls"]
     over_tokens = spend["max_tokens"] is not None and spend["total_tokens"] >= spend["max_tokens"]
@@ -947,8 +959,11 @@ def _budget(db: Any, run_id: str | None, step_id: str | None, purpose: str | Non
         scope = "org" if over_org else "run"
         db.append_run_event(spend["org_id"], run_id, StepEvent.MODEL_FAILED, {
             "purpose": purpose,
+            "activity_key": activity_key,
+            "call_id": call_id,
             "trace_id": spend["trace_id"],
             "error": EntryErrorCode.COST_BUDGET_EXCEEDED,
+            "error_kind": "budget",
             "budget_scope": scope,
             "status": StepStatus.FAILED,
         })
@@ -964,11 +979,17 @@ def _budget(db: Any, run_id: str | None, step_id: str | None, purpose: str | Non
     return _Ledger(
         db=db, run_id=run_id, step_id=step_id, org_id=spend["org_id"],
         trace_id=spend["trace_id"], purpose=purpose,
+        call_id=call_id, activity_key=activity_key,
     )
 
 
 def _note(ledger: _Ledger, event_type: str, payload: dict[str, Any]) -> None:
-    ledger.db.append_run_event(ledger.org_id, ledger.run_id, event_type, payload)
+    body = dict(payload)
+    if ledger.call_id:
+        body.setdefault("call_id", ledger.call_id)
+    if ledger.activity_key:
+        body.setdefault("activity_key", ledger.activity_key)
+    ledger.db.append_run_event(ledger.org_id, ledger.run_id, event_type, body)
 
 
 def _request(
@@ -1007,25 +1028,7 @@ def _save(
         return None
     error_json = None
     if error is not None:
-        error_json = {"message": str(error)}
-        code = getattr(error, "code", None)
-        if code is not None:
-            error_json["code"] = str(code)
-        if isinstance(error, ModelCapacityExceeded):
-            error_json["retryable"] = True
-        if isinstance(error, ProviderError):
-            error_json["retryable"] = error.retryable
-            error_json["kind"] = error.kind
-            if error.status_code is not None:
-                error_json["status_code"] = error.status_code
-            if error.retry_after_seconds is not None:
-                error_json["retry_after_seconds"] = error.retry_after_seconds
-            if error.request_id is not None:
-                error_json["request_id"] = error.request_id
-            if error.cause_type:
-                error_json["cause_type"] = error.cause_type
-            if error.cause:
-                error_json["cause"] = error.cause
+        error_json = to_error_json(error, provider=provider, model=model_name)
     row = ledger.db.insert_model_call(
         ledger.run_id, ledger.step_id,
         provider=provider,
@@ -1065,10 +1068,14 @@ def _fail(
 ) -> None:
     if ledger is None:
         return
-    prompt, completion, source, cache = _tokens(client, system, messages, "")
+    # 解析失败时模型已经写了正文。列是 JSON，原文放在 text 里，不能写成空对象。
+    raw = getattr(error, "raw", None)
+    text = raw if isinstance(raw, str) and raw else ""
+    response = {"text": text} if text else {}
+    prompt, completion, source, cache = _tokens(client, system, messages, text)
     call_id = _save(
         ledger, provider=brand, model_name=model_name, system=system, messages=messages,
-        schema=schema, tools=tools, response={}, prompt_tokens=prompt, completion_tokens=completion,
+        schema=schema, tools=tools, response=response, prompt_tokens=prompt, completion_tokens=completion,
         cache_hit_tokens=cache["cache_hit_tokens"], cache_miss_tokens=cache["cache_miss_tokens"],
         cache_creation_tokens=cache["cache_creation_tokens"],
         usage_source=source, latency_ms=int((time.perf_counter() - started) * 1000),
@@ -1088,32 +1095,28 @@ def _fail(
         "status": StepStatus.FAILED,
         "step_id": ledger.step_id,
     }
-    error_code = getattr(error, "code", None)
-    if error_code is not None:
-        payload["error"] = str(error_code)
-    if isinstance(error, ModelCapacityExceeded):
-        payload["retryable"] = True
-    if isinstance(error, ProviderError):
-        payload["retryable"] = error.retryable
-        payload["kind"] = error.kind
-        if error.cause_type:
-            payload["cause_type"] = error.cause_type
-        if error.cause:
-            payload["cause"] = error.cause
+    error_json = to_error_json(error, provider=brand, model=model_name)
+    payload["error"] = error_json["code"]
+    payload["error_json"] = error_json
+    payload["error_kind"] = classify(error).name
     if call_id:
         payload["model_call_id"] = call_id
     _note(ledger, StepEvent.MODEL_FAILED, payload)
-    # Keep the flattened ProviderError on the ledger; log the original SDK exception
-    # (or the ProviderError itself) so the next smoke can show a real stack.
+    # 栈帧留着。写进日志的消息先脱敏，避免密钥跟着 traceback 的异常行出去。
+    logged = cause or error
+    try:
+        redacted_exc = type(logged)(safe_text(logged))
+    except Exception:
+        redacted_exc = RuntimeError(safe_text(logged))
     log.error(
         "model.failed trace_id=%s run_id=%s model=%s error=%s cause_type=%s cause=%s",
         ledger.trace_id,
         ledger.run_id,
         model_name,
-        error,
+        safe_text(error),
         getattr(error, "cause_type", None) or type(cause or error).__name__,
-        getattr(error, "cause", None) or (str(cause) if cause is not None else None),
-        exc_info=cause or error,
+        safe_text(getattr(error, "cause", None) or (str(cause) if cause is not None else "")),
+        exc_info=(type(redacted_exc), redacted_exc, logged.__traceback__),
     )
 
 
@@ -1131,13 +1134,15 @@ def _capacity_failed(
         "model": model_name,
         "brand": brand,
         "error": code,
-        "retryable": bool(getattr(error, "retryable", True)),
+        "retryable": classify(error).retryable,
+        "error_json": to_error_json(error, provider=brand, model=model_name),
         "status": StepStatus.FAILED,
         "step_id": ledger.step_id,
     }
     kind = getattr(error, "kind", None)
     if kind is not None:
         payload["kind"] = str(kind)
+    payload["error_kind"] = classify(error).name
     _note(ledger, StepEvent.MODEL_FAILED, payload)
 
 
@@ -1176,8 +1181,50 @@ async def _call_model_once(
     # 传入 message，model，是否 over budget or rare limit
     messages = list(messages or [])
     used = client_for(brand, client)
+    try:
+        return await _call_model_once_open(
+            model_name, brand=brand, kind=kind, used=used, expect=expect,
+            temperature=temperature, top_p=top_p, system=system, messages=messages,
+            schema=schema, tools=tools, tool_choice=tool_choice,
+            reasoning_effort=reasoning_effort, purpose=purpose, on_text=on_text,
+            db=db, run_id=run_id, step_id=step_id,
+        )
+    finally:
+        # 只关这次 open_client 出来的 Qwen。DeepSeek 超时后线程可能还在用同步客户端。
+        # last_usage 在 _call_model_once_open 里已经读完。
+        if type(used).__name__ == "QwenClient" and used is not client:
+            aclose = getattr(used, "aclose", None)
+            if aclose is not None:
+                await aclose()
+
+
+async def _call_model_once_open(
+    model_name: str,
+    *,
+    brand: Brand,
+    kind: Kind,
+    used: Any,
+    expect: Expect,
+    temperature: float | None,
+    top_p: float | None,
+    system: str,
+    messages: list[dict[str, Any]],
+    schema: dict[str, Any] | None,
+    tools: list[dict[str, Any]] | None,
+    tool_choice: str | None,
+    reasoning_effort: str | None,
+    purpose: str | None,
+    on_text: Callable[..., None] | None,
+    db: Any | None,
+    run_id: str | None,
+    step_id: str | None,
+) -> ModelResult:
     brand = _ledger_brand(brand, used)
-    gate = _budget(db, run_id, step_id, purpose)
+    call_id = uuid.uuid4().hex
+    activity_key = _activity_key(schema, purpose)
+    gate = _budget(
+        db, run_id, step_id, purpose, call_id=call_id, activity_key=activity_key,
+    )
     if isinstance(gate, ModelResult):
         return gate
     ledger = gate
@@ -1185,7 +1232,6 @@ async def _call_model_once(
     # 写入 model.started 事件
     if ledger is not None:
         _note(ledger, StepEvent.MODEL_STARTED, {
-            "display": "正在思考...",
             "purpose": purpose,
             "trace_id": ledger.trace_id,
             "model": model_name,
@@ -1230,6 +1276,10 @@ async def _call_model_once(
             reasoning_effort=reasoning_effort, client=used,
             on_text=emit if on_text is not None else None,
         ))
+    except asyncio.CancelledError:
+        # 只放开自己这张探测票。取消不是厂商失败，不记成功也不记失败。
+        breaker.release(ticket)
+        raise
     except Exception as exc:
         error = _transport_error(exc, brand=brand, model_name=model_name, client=used)
         _record_breaker(brand, error, ticket)
@@ -1238,7 +1288,7 @@ async def _call_model_once(
             schema=schema, tools=tools, client=used, started=started, error=error, purpose=purpose,
             cause=exc,
         )
-        raise error from exc
+        raise
     finally:
         held.release()
 
@@ -1253,7 +1303,7 @@ async def _call_model_once(
         raise lost
 
     if brand != "fake":
-        breaker.record_success(brand)
+        breaker.record_success(ticket)
 
     finish_reason = _finish_reason(carried.response)
     _FINISH.set(finish_reason)
@@ -1438,11 +1488,23 @@ async def call_model_async(*args: Any, **kwargs: Any) -> ModelResult:
                         ),
                         "quality_result": "failed",
                     })
-                    raise ValueError(f"route quality gate failed: {quality_reason}")
+                    raise ClassifiedError(
+                        "quality_gate",
+                        f"route quality gate failed: {quality_reason}",
+                        code="QUALITY_GATE_FAILED",
+                    )
             return result
         except Exception as exc:
             failure_kind = _route_failure_kind(exc)
-            if index + 1 >= len(candidates) or not failure_kind or failure_kind not in policy.fallback_on:
+            recovery = decide(to_error_json(exc), RecoveryContext(
+                layer="route", remaining=len(candidates) - index - 1,
+                fallback_on=tuple(policy.fallback_on),
+            ))
+            if db is not None and run_id:
+                db.record_recovery_action(run_id, to_error_json(exc), recovery.record(
+                    remaining=len(candidates) - index - 1,
+                ))
+            if recovery.action != "fallback":
                 raise
             reason_map = {
                 KIND_PROVIDER: RouteReason.PROVIDER_ERROR,
@@ -1458,9 +1520,7 @@ async def call_model_async(*args: Any, **kwargs: Any) -> ModelResult:
     raise RuntimeError(f"no model route available for {purpose or requested_model}")
 
 def _route_failure_kind(exc: Exception) -> str | None:
-    """Which `fallback_on` group this error is. `unknown` matches none."""
-    if "route quality gate failed" in str(exc):
-        return "quality_gate_failed"
+    """这条错误对应 `fallback_on` 里的哪一组。`unknown` 对不上任何一组。"""
     return fallback_group(classify(exc).name)
 
 
@@ -1488,10 +1548,11 @@ def _emit_text(
 
 
 def _transport_error(exc: Exception, *, brand: str, model_name: str, client: Any) -> Exception:
-    if isinstance(exc, (ProviderError, ModelCapacityExceeded, ModelBudgetExceeded)):
+    if isinstance(exc, (ProviderError, ClassifiedError)):
         return exc
     if isinstance(client, VENDORS):
-        return translate_provider_error(exc, provider=brand, model=model_name)
+        observe_error(exc, boundary="provider", provider=brand, model=model_name, operation="model.call")
+        return exc
     return exc
 
 
@@ -1500,7 +1561,7 @@ def _record_breaker(brand: str, error: Exception, ticket: breaker.CircuitTicket 
     if brand == "fake":
         return
     if kind_policy(classify(error).name).breaker:
-        breaker.record_failure(brand)
+        breaker.record_failure(ticket)
     else:
         breaker.release(ticket)
 
@@ -1543,7 +1604,10 @@ async def qwen_json_async(
         ))
 
     try:
-        return await repair_json_async(fetch, messages=messages, schema=schema, purpose=purpose)
+        from .context import bind_call_context, fill_call_kwargs
+
+        with bind_call_context(**fill_call_kwargs({"db": db, "run_id": run_id, "step_id": step_id, "purpose": purpose})):
+            return await repair_json_async(fetch, messages=messages, schema=schema, purpose=purpose)
     except Exception as exc:
         if isinstance(exc, JsonRepairExhausted):
             _note_exhausted_call(db, run_id, exc)
@@ -1566,7 +1630,10 @@ async def deepseek_json_async(
         ))
 
     try:
-        return await repair_json_async(fetch, messages=messages, schema=schema, purpose=purpose)
+        from .context import bind_call_context, fill_call_kwargs
+
+        with bind_call_context(**fill_call_kwargs({"db": db, "run_id": run_id, "step_id": step_id, "purpose": purpose})):
+            return await repair_json_async(fetch, messages=messages, schema=schema, purpose=purpose)
     except Exception as exc:
         if isinstance(exc, JsonRepairExhausted):
             _note_exhausted_call(db, run_id, exc)

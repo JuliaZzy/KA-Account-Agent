@@ -12,6 +12,7 @@ import os
 import random
 import uuid
 
+from ..resilience.attempts import MAX_ATTEMPTS, MAX_RETRIES
 from .worker import celery
 
 log = logging.getLogger(__name__)
@@ -22,13 +23,10 @@ _db_pid: int | None = None
 
 
 def _database():
-    """One `Database` per worker child process, built on first use.
+    """每个 worker 子进程首次使用时创建一份 Database。
 
-    `Database()` makes an engine (its own connection pool) and runs the Alembic head
-    check. Doing that per task left every finished task's pool open until garbage
-    collection: an idle worker was holding 27 Postgres connections, the largest share
-    of a 100-connection server. The pid guard keeps a forked child from inheriting a
-    pool its parent opened.
+    每个任务创建连接池会让空闲 worker 持有大量数据库连接，直到垃圾回收才释放。
+    检查 pid 防止 fork 子进程复用父进程已经打开的连接池。
     """
     global _db, _db_pid
     pid = os.getpid()
@@ -42,7 +40,7 @@ def _database():
 
 @celery.task(name="ka_account.ping")
 def ping() -> str:
-    """Broker round-trip. The worker is up when this returns ``pong``."""
+    """消息往返探活，返回 pong 说明 worker 正在接收任务。"""
     return "pong"
 
 
@@ -54,13 +52,10 @@ def ping() -> str:
     reject_on_worker_lost=True,
 )
 def execute_run(self, run_id: str, trace_id: str | None = None) -> str:
-    """Run `_execute_run`, retrying briefly when Postgres refuses the connection.
+    """领取前数据库拒绝连接时短暂重试，首次加两次重试。
 
-    A connection spike ("too many clients") fails the task before the run is claimed.
-    Without a retry the message is acked while the run stays `queued`, and only the
-    sweeper's slower redispatch can recover it. Retrying here, with jitter so the
-    workers that were refused together do not reconnect together, closes the gap
-    in seconds. The sweeper stays as the backstop when the retries run out.
+    此时尚未认领 run，不能直接 ack。抖动让同时被拒绝的 worker 错开重连；
+    三次仍连不上就抛出原异常，数据库恢复后的 sweeper 负责补投。
     """
     del trace_id
     from psycopg import OperationalError as PsycopgOperationalError
@@ -75,23 +70,19 @@ def execute_run(self, run_id: str, trace_id: str | None = None) -> str:
         raise self.retry(countdown=db_retry_countdown(self.request.retries), exc=exc) from exc
 
 
-DB_CONNECT_MAX_RETRIES = 5
+DB_CONNECT_MAX_RETRIES = MAX_RETRIES
 
 
 def db_retry_countdown(retries: int) -> float:
-    """2-6s on the first retry, growing linearly, so refused workers spread out."""
+    """首次重试等待 2–6 秒，第二次 4–12 秒，让连接失败的 worker 分散重连。"""
     return (2.0 + random.random() * 4.0) * (retries + 1)
 
 
 def _execute_run(self, run_id: str) -> str:
-    """Claim this run and execute it. Returning acks the message.
+    """认领并执行 run；返回后确认消息。
 
-    Tests call `work_chat` instead. A second turn for a chat that is already
-    running stays queued and is tried again in a few seconds, without spending
-    a business attempt. `trace_id` is the id written on the run at create time.
-
-    OPEN runs are published to ``ka_account.title``. When chat capacity is high
-    they retry with jitter up to three times, then keep the provisional title.
+    同会话已有执行时保持 queued，通过 Celery 延迟消息最多再试两次。
+    OPEN 走独立标题队列，高峰时首次加两次重试后保留临时标题。
     """
     from ..repositories.run_repository import find_agent_run_by_id
     from ..services.chat_run import execute_chat
@@ -107,18 +98,19 @@ def _execute_run(self, run_id: str) -> str:
     # 若队列未启用，则 30 秒后重试
     db = _database()
     if not queue_enabled():
+        if self.request.retries >= MAX_RETRIES:
+            return _fail_waiting_run(db, run_id)
         _heartbeat(db, run_id)
         raise self.retry(countdown=30)
 
-    # Celery does not increment max_retries when a worker process is lost.
-    # Count redeliveries in Postgres so poison tasks eventually enter the
-    # existing dead-letter flow while transient worker loss remains recoverable.
+    # 进程丢失不会增加 Celery 的 request.retries，必须在数据库单独计数，
+    # 才能让反复杀死 worker 的任务最终进入死信。
     if (self.request.delivery_info or {}).get("redelivered"):
-        from ..db.database.queue import WORKER_LOST_MAX_REDELIVERIES
+        from ..db.database.queue import WORKER_LOST_MAX_ATTEMPTS
         from ..services.run_finalize import after_terminal_row
 
         outcome, terminal = db.record_worker_loss_redelivery(
-            run_id, max_attempts=WORKER_LOST_MAX_REDELIVERIES,
+            run_id, max_attempts=WORKER_LOST_MAX_ATTEMPTS,
         )
         for closed_id in terminal:
             after_terminal_row(db, closed_id)
@@ -134,33 +126,33 @@ def _execute_run(self, run_id: str) -> str:
         _heartbeat(db, run_id)
         raise self.retry(countdown=title_retry_countdown())
 
-    # One token for this claim. A later claim in this process gets a different suffix.
+    # 同一进程下次认领也必须使用不同的随机后缀。
     worker_id = claim_owner()
 
-    # SoftBusy (session / gate / queue) retries without ack so the run stays queued.
+    # SoftBusy 发布延迟重试消息；Celery 确认本次消息，数据库里的 run 仍为 queued。
     try:
         work_once(
             db, worker_id, execute_chat(db), run_id=run_id,
             take_run_gate=not is_open,
         )
     except SoftBusy as e:
+        if self.request.retries >= MAX_RETRIES:
+            return _fail_waiting_run(db, run_id)
         _heartbeat(db, run_id)
         raise self.retry(countdown=e.countdown) from e
     return run_id
 
 
 def claim_owner() -> str:
-    """Lease token for one claim. The pid stays visible; the suffix makes the next claim differ."""
+    """本次认领的租约票，保留 pid 便于排查，随机后缀隔离后续认领。"""
     return f"celery:{os.getpid()}:{uuid.uuid4().hex[:8]}"
 
 
 def _heartbeat(db, run_id: str) -> None:
-    """Tell the sweeper this run is held for a retry, not lost.
+    """写入等待心跳，让 sweeper 知道消息仍由 worker 持有。
 
-    `self.retry` parks the task as an ETA message inside the worker, so the Redis queue
-    can read empty for minutes while the run is legitimately waiting; without a stamp the
-    sweeper would redispatch it (or, after the age limit, fail it). Best effort: if the
-    stamp cannot be written the retry must still be scheduled.
+    ETA 消息可能被预取到 worker 内存中等待，Redis 队列为空不代表丢失。
+    心跳写入失败也不能阻止已经需要安排的重试。
     """
     try:
         db.touch_queue_heartbeat(run_id)
@@ -169,7 +161,7 @@ def _heartbeat(db, run_id: str) -> None:
 
 
 def _skip_open_keep_provisional(db, run_id: str, *, worker_id: str) -> None:
-    """Give up refining under load. The sidebar keeps the first-message title."""
+    """高峰下放弃精修，侧边栏保留首条消息生成的临时标题。"""
     from ..db.outcome import Outcome
     from ..repositories.run_repository import RunStatus, claim_chat_turn, find_agent_run_by_id
     from ..services.run_finalize import finalize_run
@@ -186,3 +178,12 @@ def _skip_open_keep_provisional(db, run_id: str, *, worker_id: str) -> None:
         Outcome(kind="succeeded", output={"ok": True, "skipped": "title_busy", "title": None, "tags": []}),
         lease_owner=worker_id,
     )
+
+
+def _fail_waiting_run(db, run_id: str) -> str:
+    """领取前的等待已尝试三次，结束 run 而不再创建新的 Celery 重试链。"""
+    from ..services.run_finalize import after_terminal_row
+
+    if db.exhaust_delivery_wait(run_id, MAX_ATTEMPTS):
+        after_terminal_row(db, run_id)
+    return run_id

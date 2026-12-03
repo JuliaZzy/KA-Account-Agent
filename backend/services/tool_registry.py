@@ -1,4 +1,4 @@
-"""Registered tools for a session. Production chat runs them via planned child runs."""
+"""会话工具注册信息；执行由计划子任务与统一工具入口负责。"""
 
 from __future__ import annotations
 
@@ -11,10 +11,9 @@ from .run_names import StepType, step_name
 
 @dataclass(frozen=True)
 class Tool:
-    """One registered tool. `schema` is what the model sees.
+    """工具只声明参数、超时、副作用和幂等要求；恢复规则只来自 resilience。
 
-    Handlers and `task_run` read `side_effect`, `idempotency_required`,
-    `timeout_seconds`, and `retryable_errors` when executing a call.
+    schema 提供给模型，恢复策略与内部执行细节不进入模型参数。
     """
 
     name: str
@@ -25,7 +24,6 @@ class Tool:
     side_effect: bool = False
     idempotency_required: bool = False
     timeout_seconds: int = 30
-    retryable_errors: frozenset[str] = field(default_factory=frozenset)
     display: str = ""
 
     def schema(self) -> dict[str, Any]:

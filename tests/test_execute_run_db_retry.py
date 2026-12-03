@@ -120,3 +120,49 @@ def test_a_failed_heartbeat_does_not_block_the_retry(monkeypatch):
             raise RuntimeError("db gone")
 
     tasks._heartbeat(Broken(), "run_x")  # must not raise
+
+
+@pytest.mark.parametrize("stage", ["session_busy", "queue_disabled"])
+def test_preclaim_wait_only_retries_twice_then_dead_letters(db, monkeypatch, stage):
+    from backend.services import entry_guard, run_worker
+
+    run, _ = db.create_agent_run("dist-1", "u-a", "chat", f"wait-{stage}", {})
+    monkeypatch.setattr(tasks, "_database", lambda: db)
+    monkeypatch.setattr(entry_guard, "queue_enabled", lambda: stage != "queue_disabled")
+    monkeypatch.setattr(run_worker, "work_once", _fail_with(run_worker.SessionBusy("other")))
+
+    def retry(*, countdown, **kwargs):
+        raise _Retried(countdown)
+
+    monkeypatch.setattr(tasks.execute_run, "retry", retry)
+    for previous_retries in range(3):
+        tasks.execute_run.push_request(retries=previous_retries, delivery_info={})
+        try:
+            if previous_retries < 2:
+                with pytest.raises(_Retried):
+                    tasks.execute_run.run(run["id"])
+                assert db.find_agent_run_by_id(run["id"])["status"] == "queued"
+            else:
+                tasks.execute_run.run(run["id"])
+        finally:
+            tasks.execute_run.pop_request()
+    assert db.find_agent_run_by_id(run["id"])["status"] == "failed"
+    assert db.list_dead_letter_jobs(run["id"])[0]["attempts"] == 3
+
+
+def test_database_connection_only_retries_twice(monkeypatch):
+    error = PsycopgOperationalError("仍无法连接")
+    monkeypatch.setattr(tasks, "_execute_run", _fail_with(error))
+
+    def retry(*, countdown, exc):
+        assert exc is error
+        raise _Retried(countdown)
+
+    monkeypatch.setattr(tasks.execute_run, "retry", retry)
+    for previous_retries in range(3):
+        tasks.execute_run.push_request(retries=previous_retries)
+        try:
+            with pytest.raises(_Retried if previous_retries < 2 else PsycopgOperationalError):
+                tasks.execute_run.run("run_x")
+        finally:
+            tasks.execute_run.pop_request()

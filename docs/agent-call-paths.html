@@ -592,7 +592,7 @@
   <header class="top">
     <div>
       <h1>KA Account Agent · Agent 调用路径</h1>
-      <p class="sub">聊天父 run：PLAN 拆成 tasks，同一波子 run 并行，全部结束交给 ANSWER。子 run 内部的 agent、原生工具和 MCP 路径如下。一次聊天的函数、队列和控制流见 <a href="run-lifecycle.html">run-lifecycle.html</a>。</p>
+      <p class="sub">聊天父 run：PLAN 拆成 tasks，鉴权放行后同一波子 run 并行，全部结束交给 ANSWER。拒绝则固定话术结束，不进子 run。子 run 内部的 agent、原生工具和 MCP 路径如下。一次聊天的函数、队列和控制流见 <a href="run-lifecycle.html">run-lifecycle.html</a>。</p>
     </div>
     <div class="legend">
       <span><i class="swatch"></i>Agent / 模型步骤</span>
@@ -611,7 +611,7 @@
     </div>
     <div class="orch">
       <h2>Orchestrator · 父 chat run</h2>
-      <p>PLAN 把代理和工具写进同一份 tasks，根据 depends_on 的建立并行或串行的子 run，并经 outbox / Celery 投递；父 run 进入 waiting_for_tasks，放掉租约。子 run 如还需要再调用一层子 run ，就再入队，owner 指向当前这条。</p>
+      <p>PLAN 把代理和工具写进同一份 tasks，并抽出公司名。代码鉴权放行后，根据 depends_on 建立并行或串行的子 run，并经 outbox / Celery 投递；父 run 进入 waiting_for_tasks，放掉租约。点名了别的公司且不能在当前页面查时，用固定话术结束，不派发、不调 ANSWER。子 run 如还需要再调用一层子 run，就再入队，owner 指向当前这条。</p>
       <div class="rule">通过 redis 记录 wave 数量，所有子 run 都完成后，一并传递给 ANSWER 汇总结果并回复给用户。</div>
     </div>
   </div>
@@ -934,7 +934,7 @@
         <div class="down"><i></i></div>
         <div class="node">
           <h4>计划为空</h4>
-          <p>寒暄、澄清、这一轮不用跑：tasks 为空。直接 ANSWER，用户原话就是材料。不进 ReAct 工具循环。</p>
+          <p>寒暄、澄清、这一轮不用跑：tasks 为空。鉴权放行后直接 ANSWER，用户原话就是材料。不进 ReAct 工具循环。鉴权拒绝则回复固定话术，不调 ANSWER。</p>
         </div>
       </section>
 

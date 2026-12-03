@@ -24,7 +24,16 @@ from .catalog import (
     ProductStatus,
     product_status,
 )
-from .chat import Confirm, ConfirmContract, ConfirmReport, DataFeedback, Inbound, InboundFile, NewSession
+from .chat import (
+    Confirm,
+    ConfirmContract,
+    ConfirmReport,
+    DataFeedback,
+    DropChart,
+    Inbound,
+    InboundFile,
+    NewSession,
+)
 from .contract import (
     Contract,
     ContractChunk,
@@ -70,6 +79,7 @@ __all__ = [
     "ContractTerritory",
     "DataFeedback",
     "Discount",
+    "DropChart",
     "EffectiveTerms",
     "Inbound",
     "InboundFile",

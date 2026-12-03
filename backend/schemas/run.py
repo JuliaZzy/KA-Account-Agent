@@ -19,16 +19,17 @@ class RerunRunRequest(BaseModel):
     input: dict[str, Any] | None = None
 
 class RunAlert(BaseModel):
-    """A failure inside this run or one of its child runs. The run status can still be succeeded.
+    """这条 run 或它的子 run 里有失败。run 状态仍可以是 succeeded。
 
-    `warning` is a tool or MCP call that failed while the run itself finished.
-    `error` is the run's own failure.
+    `warning` 是工具、MCP、step 或模型调用失败，回复本身已经写完。
+    `error` 是这条 run 自己的失败。
     """
 
     code: str
     message: str
     tool_name: str | None = None
     run_id: str
+    step_id: str | None = None
     level: Literal["warning", "error"] = "warning"
 
 
@@ -59,6 +60,10 @@ class RunResponse(BaseModel):
     max_tokens: int | None = None
     max_tool_calls: int | None = None
     max_duration_seconds: int | None = None
+    content_repairs: int = 0
+    embedding_attempts: int = 0
+    replay_source_run_id: str | None = None
+    deadline_at: datetime | None = None
     queue_ahead: int | None = None
     alerts: list[RunAlert] = Field(default_factory=list)
 
@@ -124,6 +129,7 @@ class AgentRun(BaseModel):
     max_tokens: int | None = None
     max_tool_calls: int | None = None
     max_duration_seconds: int | None = None
+    deadline_at: datetime | None = None
 
 
 class AgentStep(BaseModel):
@@ -246,6 +252,16 @@ class DeadLetterJob(BaseModel):
     attempts: int
     error_json: dict[str, Any]
     created_at: datetime
+    disposition: str = "pending"
+    disposition_by: str | None = None
+    disposition_note: str | None = None
+    disposition_at: datetime | None = None
+    replay_run_id: str | None = None
+
+
+class DisposeDeadLetterRequest(BaseModel):
+    action: Literal["handled", "discarded", "review", "replayed"]
+    note: str = Field(min_length=1, max_length=1000)
 
 
 class TraceResponse(BaseModel):
@@ -304,6 +320,7 @@ class PlanQuality(BaseModel):
 
 
 class MonitorMetrics(BaseModel):
+    recovery: dict[str, int] = Field(default_factory=dict)
     created: int
     succeeded: int
     failed: int

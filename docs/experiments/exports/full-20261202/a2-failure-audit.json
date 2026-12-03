@@ -1,0 +1,168 @@
+{
+  "failed_calls": [
+    {
+      "provider": "qwen",
+      "status": "failed",
+      "code": "PROVIDER_NETWORK",
+      "kind": "network",
+      "exc_type": "APIConnectionError",
+      "message": "Connection error.",
+      "n": 56
+    },
+    {
+      "provider": "qwen",
+      "status": "failed",
+      "code": "PROVIDER_TIMEOUT",
+      "kind": "timeout",
+      "exc_type": "TimeoutError",
+      "message": "",
+      "n": 2
+    }
+  ],
+  "fallback_reasons": [
+    {
+      "reason": "provider",
+      "detail": "",
+      "n": 2
+    },
+    {
+      "reason": "provider",
+      "detail": "Connection error.",
+      "n": 56
+    },
+    {
+      "reason": "provider",
+      "detail": "circuit_open",
+      "n": 1247
+    }
+  ],
+  "failure_samples": [
+    {
+      "provider": "qwen",
+      "error_json": {
+        "body": null,
+        "code": "PROVIDER_NETWORK",
+        "kind": "network",
+        "cause": "",
+        "model": "qwen3.7-flash",
+        "status": null,
+        "message": "Connection error.",
+        "boundary": "provider",
+        "exc_type": "APIConnectionError",
+        "provider": "qwen",
+        "exception": "openai.APIConnectionError",
+        "operation": "model.call",
+        "retryable": true,
+        "smtp_code": null,
+        "traceback": "/python3.12/site-packages/openai/lib/_client_auth.py\", line 794, in async_send_request\n    response = await self._send_with_auth_retry(request, stream=stream, **kwargs)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/openai/_client.py\", line 724, in _send_with_auth_retry\n    return await async_send_with_auth_retry(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/openai/lib/_client_auth.py\", line 779, in async_send_with_auth_retry\n    response = await super(_owner, self)._send_request(request, stream=stream, **kwargs)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/openai/_base_client.py\", line 1722, in _send_request\n    return await self._client.send(request, stream=stream, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_client.py\", line 1817, in send\n    response = await self._send_handling_auth(\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_client.py\", line 1845, in _send_handling_auth\n    response = await self._send_handling_redirects(\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_client.py\", line 1880, in _send_handling_redirects\n    response = await self._send_single_request(request)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_client.py\", line 1914, in _send_single_request\n    response = await transport.handle_async_request(request)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_transports/default.py\", line 387, in handle_async_request\n    with map_httpcore_exceptions():\n         ^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/contextlib.py\", line 158, in __exit__\n    self.gen.throw(value)\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_transports/default.py\", line 115, in map_httpcore_exceptions\n    raise mapped_exc(message) from exc\nhttpx2.ConnectError\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 1272, in _call_model_once_open\n    carried = await _wait(_invoke(\n              ^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 336, in _wait\n    return await value\n           ^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 836, in _invoke\n    response = await _call_qwen(\n               ^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 555, in _call_qwen\n    return await asyncio.wait_for(_run(), timeout=qwen_total_timeout_seconds())\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/asyncio/tasks.py\", line 520, in wait_for\n    return await fut\n           ^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 531, in _run\n    resp = await resp\n           ^^^^^^^^^^\n  File \"/app/backend/llm/client.py\", line 253, in chat_completion\n    resp = await self._client.chat.completions.create(**kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/openai/resources/chat/completions/completions.py\", line 3414, in create\n    return await self._post(\n           ^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/openai/_base_client.py\", line 2085, in post\n    return await self.request(cast_to, opts, stream=stream, stream_cls=stream_cls)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/openai/_base_client.py\", line 1840, in request\n    raise APIConnectionError(request=request) from err\nopenai.APIConnectionError: Connection error.\n",
+        "cause_type": "ConnectError",
+        "exc_module": "openai",
+        "request_id": null,
+        "cause_chain": [
+          {
+            "type": "httpx2.ConnectError",
+            "message": ""
+          },
+          {
+            "type": "httpcore2.ConnectError",
+            "message": ""
+          },
+          {
+            "type": "anyio.EndOfStream",
+            "message": ""
+          },
+          {
+            "type": "ssl.SSLEOFError",
+            "message": "[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)"
+          }
+        ],
+        "provider_code": null,
+        "smtp_response": null,
+        "upstream_code": null,
+        "retry_after_seconds": null
+      }
+    },
+    {
+      "provider": "qwen",
+      "error_json": {
+        "body": null,
+        "code": "PROVIDER_NETWORK",
+        "kind": "network",
+        "cause": "",
+        "model": "qwen3.7-flash",
+        "status": null,
+        "message": "Connection error.",
+        "boundary": "provider",
+        "exc_type": "APIConnectionError",
+        "provider": "qwen",
+        "exception": "openai.APIConnectionError",
+        "operation": "model.call",
+        "retryable": true,
+        "smtp_code": null,
+        "traceback": "/python3.12/site-packages/openai/lib/_client_auth.py\", line 794, in async_send_request\n    response = await self._send_with_auth_retry(request, stream=stream, **kwargs)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/openai/_client.py\", line 724, in _send_with_auth_retry\n    return await async_send_with_auth_retry(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/openai/lib/_client_auth.py\", line 779, in async_send_with_auth_retry\n    response = await super(_owner, self)._send_request(request, stream=stream, **kwargs)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/openai/_base_client.py\", line 1722, in _send_request\n    return await self._client.send(request, stream=stream, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_client.py\", line 1817, in send\n    response = await self._send_handling_auth(\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_client.py\", line 1845, in _send_handling_auth\n    response = await self._send_handling_redirects(\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_client.py\", line 1880, in _send_handling_redirects\n    response = await self._send_single_request(request)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_client.py\", line 1914, in _send_single_request\n    response = await transport.handle_async_request(request)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_transports/default.py\", line 387, in handle_async_request\n    with map_httpcore_exceptions():\n         ^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/contextlib.py\", line 158, in __exit__\n    self.gen.throw(value)\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_transports/default.py\", line 115, in map_httpcore_exceptions\n    raise mapped_exc(message) from exc\nhttpx2.ConnectError\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 1272, in _call_model_once_open\n    carried = await _wait(_invoke(\n              ^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 336, in _wait\n    return await value\n           ^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 836, in _invoke\n    response = await _call_qwen(\n               ^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 555, in _call_qwen\n    return await asyncio.wait_for(_run(), timeout=qwen_total_timeout_seconds())\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/asyncio/tasks.py\", line 520, in wait_for\n    return await fut\n           ^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 531, in _run\n    resp = await resp\n           ^^^^^^^^^^\n  File \"/app/backend/llm/client.py\", line 253, in chat_completion\n    resp = await self._client.chat.completions.create(**kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/openai/resources/chat/completions/completions.py\", line 3414, in create\n    return await self._post(\n           ^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/openai/_base_client.py\", line 2085, in post\n    return await self.request(cast_to, opts, stream=stream, stream_cls=stream_cls)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/openai/_base_client.py\", line 1840, in request\n    raise APIConnectionError(request=request) from err\nopenai.APIConnectionError: Connection error.\n",
+        "cause_type": "ConnectError",
+        "exc_module": "openai",
+        "request_id": null,
+        "cause_chain": [
+          {
+            "type": "httpx2.ConnectError",
+            "message": ""
+          },
+          {
+            "type": "httpcore2.ConnectError",
+            "message": ""
+          },
+          {
+            "type": "anyio.EndOfStream",
+            "message": ""
+          },
+          {
+            "type": "ssl.SSLEOFError",
+            "message": "[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)"
+          }
+        ],
+        "provider_code": null,
+        "smtp_response": null,
+        "upstream_code": null,
+        "retry_after_seconds": null
+      }
+    },
+    {
+      "provider": "qwen",
+      "error_json": {
+        "body": null,
+        "code": "PROVIDER_TIMEOUT",
+        "kind": "timeout",
+        "cause": "",
+        "model": "qwen3.7-flash",
+        "status": null,
+        "message": "",
+        "boundary": "provider",
+        "exc_type": "TimeoutError",
+        "provider": "qwen",
+        "exception": "builtins.TimeoutError",
+        "operation": "model.call",
+        "retryable": true,
+        "smtp_code": null,
+        "traceback": "kages/openai/_base_client.py\", line 1722, in _send_request\n    return await self._client.send(request, stream=stream, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_client.py\", line 1817, in send\n    response = await self._send_handling_auth(\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_client.py\", line 1845, in _send_handling_auth\n    response = await self._send_handling_redirects(\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_client.py\", line 1880, in _send_handling_redirects\n    response = await self._send_single_request(request)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_client.py\", line 1914, in _send_single_request\n    response = await transport.handle_async_request(request)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpx2/_transports/default.py\", line 388, in handle_async_request\n    resp = await self._pool.handle_async_request(req)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpcore2/_async/connection_pool.py\", line 242, in handle_async_request\n    raise exc from None\n  File \"/usr/local/lib/python3.12/site-packages/httpcore2/_async/connection_pool.py\", line 224, in handle_async_request\n    response = await connection.handle_async_request(pool_request.request)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpcore2/_async/connection.py\", line 94, in handle_async_request\n    raise exc\n  File \"/usr/local/lib/python3.12/site-packages/httpcore2/_async/connection.py\", line 74, in handle_async_request\n    stream = await self._connect(request)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpcore2/_async/connection.py\", line 140, in _connect\n    stream = await stream.start_tls(**kwargs)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/httpcore2/_backends/anyio.py\", line 73, in start_tls\n    ssl_stream = await anyio.streams.tls.TLSStream.wrap(\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/anyio/streams/tls.py\", line 180, in wrap\n    await wrapper._call_sslobject_method(ssl_object.do_handshake)\n  File \"/usr/local/lib/python3.12/site-packages/anyio/streams/tls.py\", line 209, in _call_sslobject_method\n    data = await self.transport_stream.receive()\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/anyio/_backends/_asyncio.py\", line 1431, in receive\n    await self._protocol.read_event.wait()\n  File \"/usr/local/lib/python3.12/asyncio/locks.py\", line 212, in wait\n    await fut\nasyncio.exceptions.CancelledError\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 1272, in _call_model_once_open\n    carried = await _wait(_invoke(\n              ^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 336, in _wait\n    return await value\n           ^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 836, in _invoke\n    response = await _call_qwen(\n               ^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 555, in _call_qwen\n    return await asyncio.wait_for(_run(), timeout=qwen_total_timeout_seconds())\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/asyncio/tasks.py\", line 519, in wait_for\n    async with timeouts.timeout(timeout):\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/asyncio/timeouts.py\", line 115, in __aexit__\n    raise TimeoutError from exc_val\nTimeoutError\n",
+        "cause_type": "CancelledError",
+        "exc_module": "builtins",
+        "request_id": null,
+        "cause_chain": [
+          {
+            "type": "asyncio.exceptions.CancelledError",
+            "message": ""
+          },
+          {
+            "type": "ssl.SSLWantReadError",
+            "message": "The operation did not complete (read) (_ssl.c:1010)"
+          }
+        ],
+        "provider_code": null,
+        "smtp_response": null,
+        "upstream_code": null,
+        "retry_after_seconds": null
+      }
+    }
+  ]
+}

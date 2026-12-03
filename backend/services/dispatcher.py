@@ -1,10 +1,6 @@
-"""Publish due outbox rows to Celery.
+"""发布到期 outbox；发布与标记分事务，崩溃间隙靠数据库认领和幂等承受重复消息。
 
-The publish and the `dispatched` mark stay in separate transactions, so a crash
-between them leaves the outbox pending and the scan sends the message again.
-
-OPEN (session title) runs go to ``ka_account.title`` so the chat worker never
-consumes them. Everything else stays on ``ka_account``.
+标题走独立队列，其余走默认队列。异常原样交给发布预算和统一策略，不截成字符串。
 """
 
 from __future__ import annotations
@@ -21,6 +17,7 @@ from ..repositories.run_repository import (
     mark_outbox_dispatched,
     mark_outbox_retry,
 )
+from ..resilience import observe_error
 from .entry_guard import limits
 from .run_finalize import after_terminal_row
 from .run_names import RunStatus, RunType
@@ -55,7 +52,8 @@ def dispatch_pending(db: Database, limit: int = 100) -> int:
             try:
                 _publish(payload)
             except Exception as exc:
-                _job, terminal = mark_outbox_retry(db, job["id"], str(exc))
+                observe_error(exc, boundary="broker", provider="celery", operation="celery.publish")
+                _job, terminal = mark_outbox_retry(db, job["id"], exc)
                 for run_id in terminal:
                     after_terminal_row(db, run_id)
                 moved = True

@@ -1,0 +1,55 @@
+ Container ka_account-redis-1 Running 
+ Container ka_account-postgres-1 Running 
+ Container ka_account-milvus-1 Running 
+ Container ka_account-redis-1 Waiting 
+ Container ka_account-milvus-1 Waiting 
+ Container ka_account-postgres-1 Waiting 
+ Container ka_account-redis-1 Healthy 
+ Container ka_account-postgres-1 Healthy 
+ Container ka_account-milvus-1 Healthy 
+ Container ka_account-api-run-0c8c0eb37abe Creating 
+ Container ka_account-api-run-0c8c0eb37abe Created 
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+  File "/usr/local/lib/python3.12/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+  File "/usr/local/lib/python3.12/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UndefinedColumn: column "session_id" does not exist
+LINE 1: select id as run_id,session_id,user_id,status,created_at,end...
+                            ^
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/usr/local/lib/python3.12/site-packages/sqlalchemy/engine/base.py", line 1494, in execute
+    return meth(
+           ^^^^^
+  File "/usr/local/lib/python3.12/site-packages/sqlalchemy/sql/elements.py", line 534, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/sqlalchemy/engine/base.py", line 1714, in _execute_clauseelement
+    ret = self._execute_context(
+          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/sqlalchemy/engine/base.py", line 1868, in _execute_context
+    return self._exec_single_context(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/sqlalchemy/engine/base.py", line 1996, in _exec_single_context
+    self._handle_dbapi_exception(
+  File "/usr/local/lib/python3.12/site-packages/sqlalchemy/engine/base.py", line 2351, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/usr/local/lib/python3.12/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+  File "/usr/local/lib/python3.12/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+  File "/usr/local/lib/python3.12/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+sqlalchemy.exc.ProgrammingError: (psycopg.errors.UndefinedColumn) column "session_id" does not exist
+LINE 1: select id as run_id,session_id,user_id,status,created_at,end...
+                            ^
+[SQL: select id as run_id,session_id,user_id,status,created_at,ended_at from agent_runs where created_at>=%(start)s and run_type='chat' and org_id='dist-liancai' order by created_at]
+[parameters: {'start': '2026-12-02T13:15:42.695247+00:00'}]
+(Background on this error at: https://sqlalche.me/e/21/f405)
+

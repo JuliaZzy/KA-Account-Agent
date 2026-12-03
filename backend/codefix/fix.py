@@ -10,9 +10,9 @@ from typing import Any
 
 from ..llm import calls as model_calls
 from ..resilience import classify, hands_off_to_worker
+from ..resilience.attempts import MAX_ATTEMPTS
+from ..resilience.decision import content_repair
 from .prompt import CODE_FIX_PROMPT
-
-MAX_ATTEMPTS = 3
 
 
 def fix_schema() -> dict[str, Any]:
@@ -39,6 +39,8 @@ async def with_reflection_async(
     current = first
     attempts: list[dict[str, str]] = []
     for index in range(MAX_ATTEMPTS):
+        if index:
+            content_repair("代码执行结果修复", remaining=MAX_ATTEMPTS - index, kind="quality_gate")
         ok, value, error, output = await run(current)
         attempts.append({
             "kind": kind,

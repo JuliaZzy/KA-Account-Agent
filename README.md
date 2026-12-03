@@ -48,6 +48,7 @@ API 文档：<http://127.0.0.1:8000/docs>
 | `./dev db` | 启动 Postgres 并检查就绪状态 |
 | `./dev test` | 运行 Python 测试 |
 | `./dev test-web` | 运行前端 Vitest |
+| `./dev check-web` | 前端 TypeScript 检查与生产构建 |
 | `./dev lint` | 运行 Ruff |
 | `./dev py ...` | 在 API 容器中运行 Python 命令 |
 | `./dev catalog` | 导入本地 Open Food Facts 快照 |
@@ -99,7 +100,7 @@ Vite/React ──HTTP──> FastAPI ──> PostgreSQL
                          └── Milvus ── 品牌资料向量
 ```
 
-聊天请求由 API 创建 queued run 和出站任务，并返回 `run_id`；Celery worker 执行模型和工具，前端通过 SSE 或轮询读取轨迹。关闭页面或停止轮询不会取消任务，只有显式点击停止才会取消。需用户确认的工具会暂停在 `waiting_for_user`，确认后继续执行。补投、sweeper、租约与重试的完整行为见 [`docs/performance/run.md`](docs/performance/run.md) 与 [`docs/performance/retry.md`](docs/performance/retry.md)。
+聊天请求由 API 创建 queued run 和出站任务，并返回 `run_id`；Celery worker 执行模型和工具，前端通过 SSE 或轮询读取轨迹。关闭页面或停止轮询不会取消任务，只有显式点击停止才会取消。SSE 临时错误退避，永久鉴权错误停止重连；Run data 可处置死信并创建保留副作用幂等记录的新任务重放。错误识别集中在 `backend/resilience/registry.py`，性质策略集中在 `policy.py`，恢复动作统一由 `decision.py` 产生；三次总尝试包含首次，只重试两次。所有父、子 run 共用 `backend/run_policy.py` 的有限预算和绝对截止时间；重排不延长，父任务结束会停止其后代。需用户确认的工具会暂停在 `waiting_for_user`，确认后继续执行。补投、sweeper、租约与重试的完整行为见 [`docs/architecture/runtime.md`](docs/architecture/runtime.md) 与 [`docs/architecture/errors.md`](docs/architecture/errors.md)。
 
 主要目录：
 
@@ -160,7 +161,7 @@ PostgreSQL 是唯一数据库引擎，不提供 SQLite 回落。业务数据按�
 - 采购价格、SKU、MOQ 和商业规则由代码计算；模型只填充固定 slot。
 - 确认 token 在创建订单前消费，避免重试造成重复提交。
 - `backend/db/` 之外不直接导入 ORM；通过 `Database` 门面访问数据。
-- Python 注释和 docstring 使用英文，面向用户的文档使用中文；修改模块前先阅读其 docstring。
+- Python 注释、docstring 和面向用户的文档使用中文；修改模块前先阅读其 docstring。
 
 运行检查：
 
@@ -183,7 +184,7 @@ PostgreSQL 是唯一数据库引擎，不提供 SQLite 回落。业务数据按�
 | [`docs/performance/run.md`](docs/performance/run.md) | Run 账本、领域与确定性代码边界、监控字段 |
 | [`docs/performance/orchestrator.md`](docs/performance/orchestrator.md) | PLAN、波次并行、子 run 与 ANSWER |
 | [`docs/performance/chat-flow.md`](docs/performance/chat-flow.md) | 从发消息到回复的叙述版时间线（onboarding） |
-| [`docs/performance/retry.md`](docs/performance/retry.md) | 报错分类、重试预算、熔断与 sweeper 兜底 |
+| [`docs/architecture/errors.md`](docs/architecture/errors.md) | 报错分类、重试预算、熔断与 sweeper 兜底 |
 
 ### 质量与评估
 

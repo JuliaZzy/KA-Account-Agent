@@ -14,11 +14,14 @@ import urllib.request
 from typing import Any
 from urllib.parse import urlencode
 
-FRANKFURTER_URL = "https://api.frankfurter.dev/v1/latest"
-# Cloudflare 1010 blocks urllib's default User-Agent. Any explicit one is accepted.
-_USER_AGENT = "KA_Account/1.0"
+from ..resilience import ClassifiedError, ProviderError, observe_error, tool_error_result
 
-# Common aliases the model may emit; Frankfurter wants ISO codes.
+FRANKFURTER_URL = "https://api.frankfurter.dev/v1/latest"
+# Cloudflare 的 1010 会拒绝 urllib 默认的 User-Agent。带上任意明确的值即可。
+_USER_AGENT = "KA_Account/1.0"
+_PROVIDER = "frankfurter"
+
+# 模型可能生成常见别名；Frankfurter 需要 ISO 货币代码。
 _ALIASES = {
     "RMB": "CNY",
     "CNH": "CNY",
@@ -89,15 +92,22 @@ def quote(base: str, target: str, *, amount: float = 1.0) -> dict[str, Any]:
     try:
         with urllib.request.urlopen(req, timeout=8) as resp:
             payload = json.loads(resp.read().decode())
-    except urllib.error.HTTPError as err:
-        raise RuntimeError(f"Frankfurter HTTP {err.code}") from err
+    except Exception as err:
+        observe_error(err, boundary="exchange_rate", provider=_PROVIDER, model="quote", operation="exchange.quote")
+        raise
+    if not isinstance(payload, dict):
+        raise ProviderError(_PROVIDER, "quote", "bad_response")
     rates = payload.get("rates") or {}
     rate = rates.get(target_c)
     if rate is None:
-        raise RuntimeError(f"no rate for {base_c}->{target_c}; check currency codes")
+        raise ClassifiedError(
+            "bad_request",
+            f"no rate for {base_c}->{target_c}; check currency codes",
+            code="PROVIDER_BAD_REQUEST",
+        )
     amt = float(payload.get("amount") or amount)
     converted = float(rate)
-    # Frankfurter returns the converted amount in rates[target] when amount= is set.
+    # 带了 amount= 时，Frankfurter 把换算后的金额放在 rates[target]。
     unit = converted / amt if amt else converted
     source = "European Central Bank (Frankfurter)"
     fx_put(base_c, target_c, rate=unit, date=payload.get("date"), source=source)
@@ -126,4 +136,4 @@ def run(arguments: dict[str, Any], **_kwargs: Any) -> dict[str, Any]:
     try:
         return {"ok": True, "data": quote(str(base), str(target), amount=amount), "error": None}
     except Exception as err:
-        return {"ok": False, "data": None, "error": str(err)}
+        return tool_error_result(err)

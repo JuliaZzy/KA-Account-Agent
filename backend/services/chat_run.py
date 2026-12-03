@@ -17,7 +17,6 @@ from typing import Any
 
 from ..db import Database
 from ..llm.calls import ModelBudgetExceeded
-from ..llm.routing import run_budget_for
 from ..repositories.run_repository import (
     RunStatus,
     create_agent_run,
@@ -25,7 +24,8 @@ from ..repositories.run_repository import (
     find_runs_by_owner,
     latest_checkpoint,
 )
-from ..resilience import classify
+from ..resilience import budget_text, classify
+from ..run_policy import run_budget_for
 from .dispatcher import dispatch_pending
 from .entry_guard import admit_backlog, admit_create, org_budget
 from .run_names import RunType, ToolCallStatus
@@ -68,7 +68,7 @@ def enqueue_chat_run(
     admit_create(partnership.distributor_id, user_id)
     admit_backlog(db, partnership.distributor_id, user_id, RunType.CHAT)
     if org_budget(db, partnership.distributor_id, "", warn=False) == "over":
-        raise AppError(429, "QUOTA_EXCEEDED", "今天的额度已经用完，请明天再试。")
+        raise AppError(429, "QUOTA_EXCEEDED", budget_text("org"))
 
     # 创建 run
     chat_budget = run_budget_for(RunType.CHAT)
@@ -166,6 +166,10 @@ def _queued_descendants(db: Database, root_id: str) -> list[dict[str, Any]]:
             stack.append(child_id)
             if child["status"] == RunStatus.QUEUED:
                 pending.append(child)
+    # 同步 drain 同时等待独立的标题后置任务，但它不属于可取消的存活任务树。
+    for followup in db.find_runs_by_parent(root_id):
+        if followup["run_type"] == RunType.OPEN and followup["status"] == RunStatus.QUEUED:
+            pending.append(followup)
     return pending
 
 
@@ -240,8 +244,9 @@ def execute_chat(db: Database, llm: Any | None = None) -> Callable[[dict[str, An
         )
         if failed_subtasks:
             closed["failed_subtasks"] = failed_subtasks
-        if quota in ("org", "run"):
+        if quota in ("org", "run", "route"):
             closed["quota_exhausted"] = quota
+            closed["quota_message"] = budget_text(quota)
         return closed
 
     return execute
@@ -252,12 +257,14 @@ def _quota_scope(results: list[Any]) -> str | None:
     scopes = {
         item.get("quota_exhausted")
         for item in results
-        if isinstance(item, dict) and item.get("quota_exhausted") in ("org", "run")
+        if isinstance(item, dict) and item.get("quota_exhausted") in ("org", "run", "route")
     }
     if "org" in scopes:
         return "org"
     if "run" in scopes:
         return "run"
+    if "route" in scopes:
+        return "route"
     return None
 
 
@@ -278,10 +285,10 @@ async def _close_over_quota(
     state = load_state(latest_checkpoint(db, run["id"]))
     raw = (state or {}).get("results") or {}
     results = list(raw.values()) if isinstance(raw, dict) else []
-    scope = exc.scope if exc.scope in ("org", "run") else "run"
+    scope = exc.scope if exc.scope in ("org", "run", "route") else "run"
     if not results:
         raise PermanentRunError(
-            "今天的额度已经用完，请明天再试。", code="QUOTA_EXCEEDED", scope=scope,
+            budget_text(scope), code="QUOTA_EXCEEDED", scope=scope,
         ) from exc
     reply = await compose_answer(
         db, llm, session, text, results, run_id=run["id"],
@@ -294,7 +301,7 @@ async def _close_over_quota(
     with hold_session(str(session["id"])):
         current = db.session(str(session["id"])) or session
         await save_reply(db, current, text, reply, extra, llm=llm, session_fields=fields, run_id=run["id"])
-    return {"text": reply, "quota_exhausted": scope}
+    return {"text": reply, "quota_exhausted": scope, "quota_message": budget_text(scope)}
 
 
 def desk_from_tools(
@@ -332,6 +339,28 @@ def desk_from_results(
         payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
         _apply_desk_payload(name, payload, extra, fields, side)
     return extra, fields, side
+
+
+def _chart_rows(raw: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw, list):
+        return []
+    return [dict(item) for item in raw if isinstance(item, dict)]
+
+
+def _merge_charts(held: Any, incoming: Any) -> list[dict[str, Any]]:
+    """每张图都留下。编号撞车时顺延，避免后一次查询把前一张换成同一个 id。"""
+    charts = _chart_rows(held) + _chart_rows(incoming)
+    used: set[str] = set()
+    for chart in charts:
+        cid = str(chart.get("id") or "").strip()
+        if not cid or cid in used:
+            number = 1
+            while f"chart_{number:03d}" in used:
+                number += 1
+            cid = f"chart_{number:03d}"
+            chart["id"] = cid
+        used.add(cid)
+    return charts
 
 
 def _apply_desk_payload(
@@ -378,7 +407,7 @@ def _apply_desk_payload(
         if isinstance(payload.get("title"), str) and payload["title"].strip():
             extra["report_title"] = payload["title"].strip()
         if payload.get("charts"):
-            extra["charts"] = payload["charts"]
+            extra["charts"] = _chart_rows(payload["charts"])
         if payload.get("web_notes"):
             extra["web_notes"] = payload["web_notes"]
         for warning in payload.get("warnings") or []:
@@ -403,7 +432,9 @@ def _apply_desk_payload(
         if payload.get("handoff"):
             side.append({"type": "warning", "message": payload["handoff"]})
         if payload.get("charts"):
-            extra["charts"] = payload["charts"]
+            # 一次对话可以同时要多张图。后一次查询不能把前面的图盖掉。
+            # 编号各自从 chart_001 起，合并时再错开，否则桌面按编号只会画出一张。
+            extra["query_charts"] = _merge_charts(extra.get("query_charts"), payload["charts"])
     if name == "brand.search":
         hits = payload.get("hits")
         if isinstance(hits, list) and hits:

@@ -1,28 +1,33 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 
+import { ActivityTimeline } from "../ActivityTimeline";
 import { ApiError, api, cancelRun, createChatRun, followRun, getRunEvents, postJson, resumeRun, withUser, type AgentRun, type RunEvent } from "../api";
+import { buildTimeline, EMPTY_TIMELINE, hasTimeline, type Timeline } from "../activity";
 import { CHAT_DOC_EXTS, CHAT_IMAGE_EXTS, clipAttachedFiles, fileExt } from "../chat-files";
 import {
-  flightOf, isChatBusy, isForgotten, liveFromEvents, liveFromRun, onForgetChat,
+  flightOf, isChatBusy, isForgotten, liveReply, onForgetChat,
   patchFlight, setActiveChat, useFlight,
 } from "../chat-live";
 import { NeedPartnership, useDesk } from "../desk";
 import {
   citationSources,
   contractFiling,
+  contractSaveAction,
   dataQueryMark,
   discountText,
   greeting,
   lineFlag,
   money,
-  activitiesFromEvents,
-  queueLine,
+  holdingLine,
   trimNum,
+  galleryCharts,
   reportCharts,
+  reportPaneText,
+  reportSaveAction,
+  reportTextPatch,
   resultLink,
   resultPanes,
   webNotes,
-  type Activity,
   type ContractFiling,
   type DataQueryMark,
   type DraftLine,
@@ -30,7 +35,7 @@ import {
 } from "../format";
 import { Markdown } from "../markdown-view";
 import { quotaLocked, quotaNotice } from "../quota";
-import { DataTable, Tabs } from "../ui";
+import { DataTable, ReportFigure, Tabs } from "../ui";
 
 type Turn = {
   role: "user" | "assistant";
@@ -41,18 +46,27 @@ type Turn = {
   sources?: { n: number; source: string }[];
   dataQuery?: DataQueryMark;
   charts?: ReportChart[];
+  /** Charts asked for on their own, kept off a monthly-report draft. */
+  queryCharts?: ReportChart[];
+  /** Index in the saved transcript. The greeting turn has none. */
+  historyIndex?: number;
   webNotes?: string[];
   reportDraft?: boolean;
   reportBody?: string;
   reportPendingId?: string;
   reportId?: string;
   reportTitle?: string;
+  /** 上次写入报告页的标题和正文。第一次确认之前没有。 */
+  reportBaselineTitle?: string;
+  reportBaselineText?: string;
   contract?: ContractFiling;
+  /** 上次写入合同页的条款。第一次确认之前没有。 */
+  contractBaseline?: ContractFiling;
   order?: boolean;
   combined?: boolean;
   /** This reply's chat run. A reload reads it and fetches the trace. */
   runId?: string;
-  activity?: Activity[];
+  activity?: Timeline;
 };
 
 type Gap = { message: string; candidates?: { name: string; sku: string }[] };
@@ -92,6 +106,7 @@ type SessionRow = {
     sources?: { n: number; source: string }[];
     data_query?: unknown;
     charts?: unknown;
+    query_charts?: unknown;
     web_notes?: unknown;
     report_draft?: boolean;
     report_pending_id?: string;
@@ -111,7 +126,10 @@ onForgetChat((id) => snaps.delete(id));
 const SKIP = new Set(["(message)", "(confirm)"]);
 
 function failedLine(run: AgentRun): string {
-  if (run.error_json?.code === "QUOTA_EXCEEDED") return "今天的额度已经用完，请明天再试。";
+  if (run.error_json?.code === "QUOTA_EXCEEDED") {
+    const message = (run.error_json.message || "").replace(/\s+/g, " ").trim();
+    if (message) return message;
+  }
   const message = (run.error_json?.message || "").replace(/\s+/g, " ").trim();
   if (!message || message.includes("Traceback")) return "这次没有完成。";
   if (message.startsWith("这次没有完成")) return message;
@@ -142,6 +160,12 @@ function readDataUrl(file: File): Promise<string> {
   });
 }
 
+function withoutChart(turn: Turn, chartId: string): Turn {
+  const kept = (charts?: ReportChart[]) => charts?.filter((chart) => chart.id !== chartId);
+  if (turn.queryCharts) return { ...turn, queryCharts: kept(turn.queryCharts) };
+  return { ...turn, charts: kept(turn.charts) };
+}
+
 function orderDraft(raw: unknown): Draft | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const row = raw as Draft;
@@ -151,12 +175,13 @@ function orderDraft(raw: unknown): Draft | null {
 function fromSession(session: SessionRow, hello: string): Snap {
   const turns: Turn[] = [{ role: "assistant", text: hello }];
   let draft: Draft | null = null;
-  for (const message of session.history ?? []) {
+  (session.history ?? []).forEach((message, historyIndex) => {
     const text = String(message.content ?? "");
     if ((message.role === "user" || message.role === "assistant") && !SKIP.has(text)) {
       const sources = message.role === "assistant" ? citationSources(message.sources) : undefined;
       const dataQuery = message.role === "assistant" ? dataQueryMark(message.data_query) : undefined;
       const charts = message.role === "assistant" ? reportCharts(message.charts) : undefined;
+      const queryCharts = message.role === "assistant" ? reportCharts(message.query_charts) : undefined;
       const notes = message.role === "assistant" ? webNotes(message.web_notes) : undefined;
       const reportDraft = message.role === "assistant" && message.report_draft === true;
       const reportBody = message.role === "assistant" && message.report_body ? message.report_body : undefined;
@@ -171,12 +196,19 @@ function fromSession(session: SessionRow, hello: string): Snap {
       const runId = message.role === "assistant" && message.run_id ? message.run_id : undefined;
       const savedDraft = orderDraft(message.order_draft);
       if (savedDraft) draft = savedDraft;
+      const savedBody = reportId ? reportPaneText({ reportBody, text }) : undefined;
       turns.push({
-        role: message.role, text, sources, dataQuery, charts, webNotes: notes,
-        reportDraft, reportBody, reportPendingId, reportId, reportTitle, contract, order, combined, runId,
+        role: message.role, text, sources, dataQuery, charts, queryCharts, webNotes: notes,
+        reportDraft, reportBody, reportPendingId, reportId, reportTitle,
+        reportBaselineTitle: reportId ? (reportTitle ?? "") : undefined,
+        reportBaselineText: savedBody,
+        contract,
+        contractBaseline: contract?.confirmed ? contract : undefined,
+        order, combined, runId,
+        historyIndex,
       });
     }
-  }
+  });
   const stage = session.stage || "gathering";
   return {
     turns,
@@ -224,6 +256,7 @@ function ChatDesk() {
   const [attachNote, setAttachNote] = useState<string | null>(null);
   const [orgQuota, setOrgQuota] = useState(false);
   const [turnQuota, setTurnQuota] = useState<string | null>(null);
+  const [quotaMessage, setQuotaMessage] = useState<string | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   // Follow new steps only while the reader is already at the bottom.
   // Thinking updates arrive continuously; snapping scrollTop on each one
@@ -251,17 +284,56 @@ function ChatDesk() {
   const panes = resultPanes({
     hasOrder: Boolean(snap?.draft),
     reports: (snap?.turns ?? []).flatMap((turn, index) => (
-      turn.reportDraft ? [{ id: `report-${index}`, text: turn.reportBody || turn.text, charts: turn.charts }] : []
+      turn.reportDraft ? [{ id: `report-${index}`, text: reportPaneText(turn), charts: turn.charts }] : []
     )),
     contracts: (snap?.turns ?? []).flatMap((turn, index) => (
       turn.contract ? [{ id: `contract-${index}`, filing: turn.contract }] : []
     )),
+    charts: galleryCharts(snap?.turns ?? []),
     live: liveTask,
     pending: pendingKinds.length > 1 ? pendingKinds : [],
   });
   const paneKey = panes.map((pane) => pane.id).join("|");
   const [picked, setPicked] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
+  const panelWanted = panelOpen && panes.length > 0;
+  const panelMountedRef = useRef(false);
+  const [panelMounted, setPanelMounted] = useState(false);
+  const [panelShown, setPanelShown] = useState(false);
+  const [panelAnim, setPanelAnim] = useState(false);
+  useLayoutEffect(() => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (panelWanted) {
+      panelMountedRef.current = true;
+      setPanelMounted(true);
+      if (reduce) {
+        setPanelShown(true);
+        setPanelAnim(false);
+        return;
+      }
+      setPanelAnim(true);
+      const frame = window.setTimeout(() => setPanelShown(true), 32);
+      const done = window.setTimeout(() => setPanelAnim(false), 420);
+      return () => {
+        window.clearTimeout(frame);
+        window.clearTimeout(done);
+      };
+    }
+    setPanelShown(false);
+    if (reduce || !panelMountedRef.current) {
+      panelMountedRef.current = false;
+      setPanelMounted(false);
+      setPanelAnim(false);
+      return;
+    }
+    setPanelAnim(true);
+    const done = window.setTimeout(() => {
+      panelMountedRef.current = false;
+      setPanelMounted(false);
+      setPanelAnim(false);
+    }, 400);
+    return () => window.clearTimeout(done);
+  }, [panelWanted]);
   const panelWidthRef = useRef(480);
   const [panelWidth, setPanelWidth] = useState(() => {
     const saved = Number(localStorage.getItem("ka_account.panelWidth"));
@@ -309,14 +381,14 @@ function ChatDesk() {
   }
 
   async function keepFailedTurn(
-    chatId: string, ended: AgentRun, steps: Activity[], title: string | null, tags: string[],
+    chatId: string, ended: AgentRun, steps: Timeline, title: string | null, tags: string[],
   ) {
     const session = await api<SessionRow>(withUser(`/api/sessions/${chatId}`, userId));
     const next = fromSession(session, greeting(partnership));
     const saved = next.turns.some((turn) => turn.runId === ended.id);
     if (saved) {
       const last = [...next.turns].reverse().find((turn) => turn.runId === ended.id);
-      if (last && steps.length) last.activity = steps;
+      if (last && hasTimeline(steps)) last.activity = steps;
     } else {
       const base = snaps.get(chatId);
       next.turns = [
@@ -338,8 +410,8 @@ function ChatDesk() {
       if (turn.role !== "assistant" || !turn.runId) return turn;
       try {
         const events = await getRunEvents(turn.runId, orgId, userId);
-        const steps = activitiesFromEvents(events);
-        return steps.length ? { ...turn, activity: steps } : turn;
+        const steps = buildTimeline(events);
+        return hasTimeline(steps) ? { ...turn, activity: steps } : turn;
       } catch {
         return turn;
       }
@@ -460,9 +532,11 @@ function ChatDesk() {
   useEffect(() => {
     const orgId = partnership.distributor_id;
     let cancelled = false;
-    api<{ exhausted: boolean }>(`/api/quota?org_id=${encodeURIComponent(orgId)}`)
+    api<{ exhausted: boolean; message?: string | null }>(`/api/quota?org_id=${encodeURIComponent(orgId)}`)
       .then((body) => {
-        if (!cancelled) setOrgQuota(Boolean(body.exhausted));
+        if (cancelled) return;
+        setOrgQuota(Boolean(body.exhausted));
+        if (body.exhausted && body.message) setQuotaMessage(body.message);
       })
       .catch(() => undefined);
     return () => {
@@ -470,15 +544,17 @@ function ChatDesk() {
     };
   }, [partnership.distributor_id]);
 
-  const quotaSignal = { exhausted: orgQuota, scope: turnQuota };
+  const quotaSignal = { exhausted: orgQuota, scope: turnQuota, message: quotaMessage };
   const quotaText = quotaNotice(quotaSignal);
   const sendLocked = quotaLocked(quotaSignal);
 
   function noteQuota(run: AgentRun) {
     const scope = run.output_json?.quota_exhausted || run.error_json?.scope || null;
     const code = run.error_json?.code || null;
-    if (scope === "org" || (code === "QUOTA_EXCEEDED" && scope !== "run")) setOrgQuota(true);
-    if (scope === "run" || scope === "org") setTurnQuota(scope);
+    const message = (run.error_json?.message || run.output_json?.quota_message || "").trim();
+    if (message) setQuotaMessage(message);
+    if (scope === "org" || (code === "QUOTA_EXCEEDED" && scope !== "run" && scope !== "route")) setOrgQuota(true);
+    if (scope === "run" || scope === "route" || scope === "org") setTurnQuota(scope);
   }
 
   async function send(message: string, attached?: File[]) {
@@ -493,7 +569,8 @@ function ChatDesk() {
     setAttachNote(null);
     patchFlight(chatId, {
       busy: true, streaming: true, runId: null, error: null, approvalTool: null,
-      draft: "", files: [], live: "", generationId: null, task: null, tasks: [], steps: [],
+      draft: "", files: [], live: "", generationId: null, task: null, tasks: [],
+      steps: EMPTY_TIMELINE, queue: null,
     });
     const maxImages = desk.meta?.max_images;
     const images: string[] = [];
@@ -509,7 +586,7 @@ function ChatDesk() {
     const userTurn: Turn = { role: "user", text: trimmed, images, files: documents.map((d) => d.name) };
     const base: Snap = { ...baseSnap, turns: [...baseSnap.turns, userTurn] };
     commitSnap(chatId, base);
-    let steps: Activity[] = [];
+    let steps: Timeline = EMPTY_TIMELINE;
     let title = base.title;
     let tags = base.tags;
     let committed = false;
@@ -526,13 +603,16 @@ function ChatDesk() {
       patchFlight(chatId, { runId });
       if (!runId || !userId) throw new Error("run was not created");
       const ended = await followRun(runId, partnership.id, userId, stop.signal, (events, run) => {
-        steps = activitiesFromEvents(events, run.status);
-        const waiting = queueLine(run.status, run.queue_ahead);
-        if (waiting) steps = [waiting, ...steps];
+        steps = buildTimeline(events, { status: run.status, now: Date.now() });
         patchFlight(chatId, {
           steps,
-          ...liveFromRun(flightOf(chatId), run.output_json),
-          ...liveFromEvents(flightOf(chatId), events),
+          queue: holdingLine(
+            run.status,
+            run.queue_ahead,
+            hasTimeline(steps),
+            Boolean(run.output_json?.text),
+          ),
+          ...liveReply(flightOf(chatId), run.output_json, events),
         });
         parkedTool = waitingToolName(events) ?? parkedTool;
       });
@@ -555,7 +635,7 @@ function ChatDesk() {
       const session = await api<SessionRow>(withUser(`/api/sessions/${chatId}`, userId));
       const next = fromSession(session, greeting(partnership));
       const last = next.turns[next.turns.length - 1];
-      if (last?.role === "assistant" && steps.length) last.activity = steps;
+      if (last?.role === "assistant" && hasTimeline(steps)) last.activity = steps;
       commitSnap(chatId, { ...next, title: next.title ?? title, tags: next.tags.length ? next.tags : tags });
       committed = true;
     } catch (err) {
@@ -583,7 +663,7 @@ function ChatDesk() {
     const stop = new AbortController();
     stops.current.set(chatId, stop);
     patchFlight(chatId, { busy: true, streaming: true, error: null });
-    let steps: Activity[] = current.steps;
+    let steps: Timeline = current.steps;
     let parkedTool = current.approvalTool;
     let committed = false;
     try {
@@ -592,13 +672,16 @@ function ChatDesk() {
         decision,
       });
       const ended = await followRun(runId, partnership.id, userId, stop.signal, (events, run) => {
-        steps = activitiesFromEvents(events, run.status);
-        const waiting = queueLine(run.status, run.queue_ahead);
-        if (waiting) steps = [waiting, ...steps];
+        steps = buildTimeline(events, { status: run.status, now: Date.now() });
         patchFlight(chatId, {
           steps,
-          ...liveFromRun(flightOf(chatId), run.output_json),
-          ...liveFromEvents(flightOf(chatId), events),
+          queue: holdingLine(
+            run.status,
+            run.queue_ahead,
+            hasTimeline(steps),
+            Boolean(run.output_json?.text),
+          ),
+          ...liveReply(flightOf(chatId), run.output_json, events),
         });
         parkedTool = waitingToolName(events) ?? parkedTool;
       });
@@ -624,7 +707,7 @@ function ChatDesk() {
       const session = await api<SessionRow>(withUser(`/api/sessions/${chatId}`, userId));
       const next = fromSession(session, greeting(partnership));
       const last = next.turns[next.turns.length - 1];
-      if (last?.role === "assistant" && steps.length) last.activity = steps;
+      if (last?.role === "assistant" && hasTimeline(steps)) last.activity = steps;
       const base = snaps.get(chatId);
       commitSnap(chatId, {
         ...next,
@@ -698,10 +781,40 @@ function ChatDesk() {
     });
   }
 
+  async function removeChart(historyIndex: number, chartId: string) {
+    const chatId = sidRef.current;
+    const current = chatId ? snaps.get(chatId) : undefined;
+    if (!chatId || !current || !userId) return;
+    const previous = current.turns;
+    commitSnap(chatId, {
+      ...current,
+      turns: current.turns.map((turn) => (
+        turn.historyIndex === historyIndex ? withoutChart(turn, chartId) : turn
+      )),
+    });
+    try {
+      await postJson(withUser(`/api/sessions/${chatId}/charts/drop`, userId), {
+        history_index: historyIndex,
+        chart_id: chartId,
+      });
+    } catch (err) {
+      const latest = snaps.get(chatId);
+      if (latest) commitSnap(chatId, { ...latest, turns: previous });
+      patchFlight(chatId, { error: err instanceof Error ? err.message : "could not remove the chart" });
+    }
+  }
+
   async function confirmContract(filing: ContractFiling) {
     const chatId = sidRef.current;
     const current = chatId ? snaps.get(chatId) : undefined;
     if (!chatId || !current || !filing.pending_id || isChatBusy(chatId)) return;
+    const turn = current.turns.find((item) => item.contract?.pending_id === filing.pending_id);
+    const action = contractSaveAction({
+      saved: Boolean(filing.confirmed),
+      filing,
+      baseline: turn?.contractBaseline,
+    });
+    if (!action.enabled) return;
     patchFlight(chatId, { busy: true, error: null });
     try {
       const result = await postJson<{ contract_id: string; contract: ContractFiling; message: string }>(
@@ -714,7 +827,9 @@ function ChatDesk() {
         ...latest,
         turns: [
           ...latest.turns.map((turn) => (
-            turn.contract?.pending_id === filing.pending_id ? { ...turn, contract: saved } : turn
+            turn.contract?.pending_id === filing.pending_id
+              ? { ...turn, contract: saved, contractBaseline: saved }
+              : turn
           )),
           { role: "assistant", text: result.message },
         ],
@@ -731,8 +846,16 @@ function ChatDesk() {
     const current = chatId ? snaps.get(chatId) : undefined;
     const turn = current?.turns[index];
     if (!chatId || !current || !turn?.reportPendingId || isChatBusy(chatId)) return;
-    const text = turn.reportBody || turn.text;
+    const text = reportPaneText(turn);
     const title = turn.reportTitle || "";
+    const action = reportSaveAction({
+      saved: Boolean(turn.reportId),
+      title,
+      text,
+      baselineTitle: turn.reportBaselineTitle,
+      baselineText: turn.reportBaselineText,
+    });
+    if (!action.enabled) return;
     const charts = (turn.charts ?? []).map((chart) => ({
       id: chart.id, title: chart.title, subtitle: chart.subtitle, echarts_option: chart.option,
     }));
@@ -747,7 +870,14 @@ function ChatDesk() {
         ...latest,
         turns: [
           ...latest.turns.map((item, i) => (
-            i === index ? { ...item, text, reportTitle: result.title, reportId: result.id } : item
+            i === index ? {
+              ...item,
+              text,
+              reportTitle: result.title,
+              reportId: result.id,
+              reportBaselineTitle: result.title,
+              reportBaselineText: text,
+            } : item
           )),
           { role: "assistant", text: result.message },
         ],
@@ -771,7 +901,7 @@ function ChatDesk() {
     });
   }
 
-  const showPanel = panelOpen && panes.length > 0;
+  const showPanel = panelMounted;
   const livePane = liveKind === "report"
     ? panes.find((pane) => pane.id === "report-live")
     : liveKind === "contract"
@@ -791,8 +921,8 @@ function ChatDesk() {
 
   function startResize(event: ReactPointerEvent<HTMLDivElement>) {
     event.preventDefault();
-    const layout = event.currentTarget.parentElement;
-    if (!layout) return;
+    const layout = event.currentTarget.closest(".chat-stage");
+    if (!(layout instanceof HTMLElement)) return;
     const startX = event.clientX;
     const startW = panelWidthRef.current;
     const max = Math.max(300, Math.round(layout.clientWidth * 0.72));
@@ -812,7 +942,7 @@ function ChatDesk() {
 
   const userName = desk.user?.name;
   return (
-    <div className={`chat-layout${showPanel ? " with-result" : ""}`} style={layoutStyle}>
+    <div className={`chat-layout${panelShown ? " with-result" : ""}${panelAnim ? " result-anim" : ""}`} style={layoutStyle}>
       <header className="context-strip">
         <div className="context-id">
           <span className="dot" aria-hidden="true" />
@@ -835,13 +965,13 @@ function ChatDesk() {
         {(bootError || flight.error) && <div className="error">{bootError || flight.error}</div>}
         <div className="thread" ref={threadRef} onScroll={onThreadScroll}>
           {snap?.turns.map((turn, index) => {
+            const ownCharts = galleryCharts([turn]);
             const links = [
               turn.order ? panes.find((item) => item.kind === "order" && !item.pending) : undefined,
               turn.reportDraft ? panes.find((item) => item.id === `report-${index}`) : undefined,
               turn.contract ? panes.find((item) => item.id === `contract-${index}`) : undefined,
+              ownCharts.length ? panes.find((item) => item.kind === "charts") : undefined,
             ].flatMap((item) => (item ? [item] : []));
-            const showAnswer = Boolean(turn.combined || turn.reportBody || links.length > 1);
-            const artifact = links.length > 0 && !showAnswer;
             return (
             <div className={`turn ${turn.role}`} key={index}>
               {turn.role === "assistant" && (
@@ -853,23 +983,18 @@ function ChatDesk() {
                 <div className="bubble-meta">
                   <span className="bubble-who">{turn.role === "assistant" ? "KA Account" : (userName || "You")}</span>
                 </div>
-                {turn.activity && turn.activity.length > 0 && (
-                  <ActivityList steps={turn.activity} />
+                {hasTimeline(turn.activity) && turn.activity && (
+                  <ActivityTimeline timeline={turn.activity} />
                 )}
-                {showAnswer && (
-                  turn.role === "assistant"
-                    ? <Markdown text={turn.text} charts={turn.reportBody ? undefined : turn.charts} />
-                    : <p>{turn.text}</p>
-                )}
-                {showAnswer && links.map((pane) => (
+                {turn.role === "assistant"
+                  ? (turn.text
+                    ? <Markdown text={turn.text} charts={turn.reportBody ? turn.queryCharts : turn.charts} />
+                    : null)
+                  : <p>{turn.text}</p>}
+                {links.map((pane) => (
                   <button type="button" className="result-link" key={pane.id} onClick={() => openResult(pane.id)}>{resultLink(pane.label)}</button>
                 ))}
-                {!showAnswer && (artifact
-                  ? <button type="button" className="result-link" onClick={() => openResult(links[0].id)}>{resultLink(links[0].label)}</button>
-                  : turn.role === "assistant"
-                    ? <Markdown text={turn.text} charts={turn.charts} />
-                    : <p>{turn.text}</p>)}
-                {!artifact && !showAnswer && turn.webNotes && turn.webNotes.length > 0 && (
+                {turn.webNotes && turn.webNotes.length > 0 && (
                   <div className="refs">
                     <div className="refs-label">参考资料：</div>
                     {turn.webNotes.map((note, noteIndex) => (
@@ -898,8 +1023,8 @@ function ChatDesk() {
             </div>
             );
           })}
-          {((flight.streaming && (traceSteps.length > 0 || flight.live || liveKind))
-            || (!flight.streaming && Boolean(flight.error) && traceSteps.length > 0)) && (
+          {((flight.streaming && (hasTimeline(traceSteps) || flight.queue || flight.live || liveKind))
+            || (!flight.streaming && Boolean(flight.error) && hasTimeline(traceSteps))) && (
             <div className="turn assistant">
               <div className="avatar bot" aria-hidden="true">
                 <span className="material-symbols-outlined">smart_toy</span>
@@ -908,10 +1033,13 @@ function ChatDesk() {
                 <div className="bubble-meta">
                   <span className="bubble-who">KA Account</span>
                 </div>
-                {traceSteps.length > 0 && <ActivityList steps={traceSteps} />}
+                {(hasTimeline(traceSteps) || flight.queue) && (
+                  <ActivityTimeline timeline={traceSteps} queue={flight.queue} />
+                )}
+                {flight.live ? <Markdown text={flight.live} /> : null}
                 {livePane
                   ? <button type="button" className="result-link" onClick={() => openResult(livePane.id)}>{resultLink(livePane.label)}</button>
-                  : flight.live && <Markdown text={flight.live} />}
+                  : null}
               </div>
             </div>
           )}
@@ -935,7 +1063,7 @@ function ChatDesk() {
           <textarea
             value={flight.draft}
             disabled={sendLocked}
-            placeholder={sendLocked ? "今天的额度已经用完，请明天再试。" : "下单、提问，或附上协议（PDF / Word）…"}
+            placeholder={sendLocked ? (quotaText || "") : "下单、提问，或附上协议（PDF / Word）…"}
             onCompositionStart={() => {
               composing.current = true;
             }}
@@ -1000,6 +1128,7 @@ function ChatDesk() {
         </form>
       </section>
       {showPanel && (
+        <div className={`result-dock${panelShown ? " open" : ""}`} inert={panelShown ? undefined : true}>
         <div
           className="result-resize"
           role="separator"
@@ -1007,9 +1136,7 @@ function ChatDesk() {
           aria-label="调整侧栏宽度"
           onPointerDown={startResize}
         />
-      )}
-      {showPanel && (
-        <aside className="result-float">
+        <aside className="result-float" aria-hidden={panelShown ? undefined : true}>
           <div className="result-bar">
             <Tabs labels={panes.map((pane) => pane.label)} value={activePane?.label ?? ""} onChange={(label) => {
               const pane = panes.find((item) => item.label === label);
@@ -1041,9 +1168,6 @@ function ChatDesk() {
                         Confirm — place the order
                       </button>
                     )}
-                    {snap?.stage === "submitted" && (
-                      <p className="ok-note">Order placed. Say “received” or “paid” when the time comes, or start another order.</p>
-                    )}
                   </>
                 )
             )}
@@ -1058,10 +1182,16 @@ function ChatDesk() {
                     charts={activePane.charts}
                     notes={reportNotes}
                     saved={Boolean(artifactTurn?.reportId)}
+                    baselineTitle={artifactTurn?.reportBaselineTitle}
+                    baselineText={artifactTurn?.reportBaselineText}
                     canSave={Boolean(artifactTurn?.reportPendingId)}
                     busy={flight.busy}
                     onTitle={(title) => { if (artifactIndex != null) updateTurn(artifactIndex, { reportTitle: title }); }}
-                    onText={(text) => { if (artifactIndex != null) updateTurn(artifactIndex, { text }); }}
+                    onText={(text) => {
+                      if (artifactIndex == null) return;
+                      const turn = snap?.turns[artifactIndex];
+                      if (turn) updateTurn(artifactIndex, reportTextPatch(turn, text));
+                    }}
                     onConfirm={() => { if (artifactIndex != null) void confirmReport(artifactIndex); }}
                   />
                 )
@@ -1069,6 +1199,7 @@ function ChatDesk() {
             {activePane?.kind === "contract" && activePane.filing?.pending_id && (
               <ContractEditor
                 filing={activePane.filing}
+                baseline={artifactTurn?.contractBaseline}
                 busy={flight.busy}
                 onChange={(filing) => { if (artifactIndex != null) updateTurn(artifactIndex, { contract: filing }); }}
                 onConfirm={() => { if (activePane.filing) void confirmContract(activePane.filing); }}
@@ -1077,58 +1208,23 @@ function ChatDesk() {
             {activePane?.kind === "contract" && !activePane.filing?.pending_id && (
               <ContractResult filing={activePane.filing} pending={activePane.pending} />
             )}
+            {activePane?.kind === "charts" && (
+              <div className="result-doc">
+                {activePane.charts.map((chart, index) => (
+                  <ReportFigure
+                    key={`${chart.historyIndex ?? "x"}-${index}-${chart.id}`}
+                    chart={chart}
+                    onRemove={chart.historyIndex == null ? undefined : () => { void removeChart(chart.historyIndex!, chart.id); }}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </aside>
+        </div>
       )}
       </div>
     </div>
-  );
-}
-
-function StepMark({ state }: { state: Activity["state"] }) {
-  if (state === "done" || state === "failed") {
-    return (
-      <span className={`step-mark ${state}`} aria-hidden="true">
-        <svg viewBox="0 0 16 16">
-          <circle cx="8" cy="8" r="6.25" />
-          {state === "failed"
-            ? <path d="M5.5 5.5 10.5 10.5 M10.5 5.5 5.5 10.5" />
-            : <path d="M4.7 8.15 7 10.35 11.3 5.7" />}
-        </svg>
-      </span>
-    );
-  }
-  return (
-    <span className="step-mark spin" aria-hidden="true">
-      {Array.from({ length: 8 }, (_, index) => (
-        <i key={index} style={{ transform: `rotate(${index * 45}deg)` }} />
-      ))}
-    </span>
-  );
-}
-
-function ActivityList({ steps }: { steps: Activity[] }) {
-  return (
-    <details className="activity-card" open>
-      <summary>
-        <span className="activity-sum">
-          <span className="material-symbols-outlined" aria-hidden="true">account_tree</span>
-          <span>步骤 · {steps.length}</span>
-        </span>
-        <span className="material-symbols-outlined activity-chevron" aria-hidden="true">expand_more</span>
-      </summary>
-      <ol className="activity">
-        {steps.map((step, index) => (
-          <li key={step.id} className={step.state}>
-            <div className="activity-line">
-              <StepMark state={step.state} />
-              <span className="title">{index + 1}. {step.title}</span>
-              {step.detail ? <span className="detail">{step.detail}</span> : null}
-            </div>
-          </li>
-        ))}
-      </ol>
-    </details>
   );
 }
 
@@ -1194,7 +1290,7 @@ function DataRating({
 }
 
 function ReportEditor({
-  paneId, text, title, charts, notes, saved, canSave, busy, onTitle, onText, onConfirm,
+  paneId, text, title, charts, notes, saved, baselineTitle, baselineText, canSave, busy, onTitle, onText, onConfirm,
 }: {
   paneId: string;
   text: string;
@@ -1202,6 +1298,8 @@ function ReportEditor({
   charts?: ReportChart[];
   notes?: string[];
   saved: boolean;
+  baselineTitle?: string;
+  baselineText?: string;
   canSave: boolean;
   busy: boolean;
   onTitle: (title: string) => void;
@@ -1209,47 +1307,72 @@ function ReportEditor({
   onConfirm: () => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { setEditing(false); }, [paneId]);
-  if (!canSave) {
-    return (
-      <div className="result-doc">
-        <Markdown text={text} charts={charts} prose />
-        {notes && notes.length > 0 && (
-          <div className="refs">
-            <div className="refs-label">参考资料：</div>
-            {notes.map((note, noteIndex) => (
-              <div className="source" key={`${noteIndex}-${note}`}>[{noteIndex + 1}] {note}</div>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!editing || !el) return;
+    el.style.height = "0px";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [editing, text, paneId]);
+  const saveAction = reportSaveAction({ saved, title, text, baselineTitle, baselineText });
+  const showTitle = Boolean(title) || canSave;
   return (
     <div className="result-doc">
-      <label className="field">Title
-        <input value={title} placeholder="报告标题" disabled={busy} onChange={(event) => onTitle(event.target.value)} />
-      </label>
-      <div className="actions">
-        <button className="btn" type="button" onClick={() => setEditing((on) => !on)}>{editing ? "Preview" : "Edit"}</button>
+      <div className="report-scroll">
+        {showTitle && (
+          <div className="report-head">
+            {editing
+              ? (
+                <input
+                  className="report-title"
+                  value={title}
+                  placeholder="报告标题"
+                  disabled={busy}
+                  onChange={(event) => onTitle(event.target.value)}
+                />
+              )
+              : <h1 className="report-title">{title}</h1>}
+            {canSave && (
+              <button
+                className="icon-btn report-edit-btn"
+                type="button"
+                aria-label={editing ? "完成修改" : "修改报告"}
+                disabled={busy}
+                onClick={() => setEditing((on) => !on)}
+              >
+                <span className="material-symbols-outlined" aria-hidden="true">{editing ? "check" : "edit"}</span>
+              </button>
+            )}
+          </div>
+        )}
+        {editing
+          ? (
+            <textarea
+              ref={textRef}
+              className="report-edit"
+              value={text}
+              disabled={busy}
+              onChange={(event) => onText(event.target.value)}
+            />
+          )
+          : <Markdown text={text} charts={charts} prose />}
+        {notes && notes.length > 0 && (
+          <section className="report-refs">
+            <h2>参考资料</h2>
+            {notes.map((note, noteIndex) => (
+              <p key={`${noteIndex}-${note}`}>[{noteIndex + 1}] {note}</p>
+            ))}
+          </section>
+        )}
       </div>
-      {editing
-        ? <textarea className="report-edit" value={text} disabled={busy} onChange={(event) => onText(event.target.value)} />
-        : <Markdown text={text} charts={charts} prose />}
-      {notes && notes.length > 0 && (
-        <div className="refs">
-          <div className="refs-label">参考资料：</div>
-          {notes.map((note, noteIndex) => (
-            <div className="source" key={`${noteIndex}-${note}`}>[{noteIndex + 1}] {note}</div>
-          ))}
+      {canSave && (
+        <div className="confirm-bar">
+          <button className="btn-primary" type="button" disabled={busy || !saveAction.enabled} onClick={onConfirm}>
+            {saveAction.label}
+          </button>
         </div>
       )}
-      <div className="confirm-bar">
-        <span className="muted">{saved ? "On the Reports page" : "Not saved yet"}</span>
-        <button className="btn-primary" type="button" disabled={busy || !text.trim()} onClick={onConfirm}>
-          {saved ? "Confirm — update report" : "Confirm — save report"}
-        </button>
-      </div>
     </div>
   );
 }
@@ -1265,13 +1388,15 @@ function numOrNull(value: string): number | null {
 }
 
 function ContractEditor({
-  filing, busy, onChange, onConfirm,
+  filing, baseline, busy, onChange, onConfirm,
 }: {
   filing: ContractFiling;
+  baseline?: ContractFiling;
   busy: boolean;
   onChange: (filing: ContractFiling) => void;
   onConfirm: () => void;
 }) {
+  const saveAction = contractSaveAction({ saved: Boolean(filing.confirmed), filing, baseline });
   const rules = filing.discount_rules ?? [];
   const moqs = filing.moqs ?? [];
   const prices = filing.price_list ?? [];
@@ -1280,175 +1405,240 @@ function ContractEditor({
     onChange({ ...filing, discount_rules: rules.map((rule, i) => (i === index ? patch : rule)) });
   };
   return (
-    <>
-      <p className="muted">
-        {filing.confirmed
-          ? "Saved on Contracts. Edit the terms and confirm again to update that agreement."
-          : "Nothing is stored until you confirm. PO rules are recalculated from these terms."}
-      </p>
-      <div className="edit-list">
-        <label className="field">Title
-          <input value={filing.title ?? ""} disabled={busy} onChange={(event) => onChange({ ...filing, title: event.target.value })} />
-        </label>
-        <div className="edit-row">
-          <label className="field">Type
-            <input value={filing.contract_type ?? ""} disabled={busy} onChange={(event) => onChange({ ...filing, contract_type: event.target.value })} />
-          </label>
-          <label className="field">Start
-            <input value={filing.term_start_date ?? ""} disabled={busy} placeholder="YYYY-MM-DD" onChange={(event) => onChange({ ...filing, term_start_date: event.target.value })} />
-          </label>
-          <label className="field">End
-            <input value={filing.term_end_date ?? ""} disabled={busy} placeholder="YYYY-MM-DD" onChange={(event) => onChange({ ...filing, term_end_date: event.target.value })} />
-          </label>
-        </div>
-        <div className="edit-row">
-          <label className="field">Auto-renewal
-            <select
-              value={filing.auto_renewal === true ? "yes" : filing.auto_renewal === false ? "no" : ""}
-              disabled={busy}
-              onChange={(event) => onChange({
-                ...filing,
-                auto_renewal: event.target.value === "yes" ? true : event.target.value === "no" ? false : null,
-              })}
-            >
-              <option value="">Unknown</option>
-              <option value="yes">Auto-renews</option>
-              <option value="no">No auto-renewal</option>
-            </select>
-          </label>
-          <label className="field">Exclusivity
-            <input value={filing.exclusivity_type ?? ""} disabled={busy} onChange={(event) => onChange({ ...filing, exclusivity_type: event.target.value })} />
-          </label>
-        </div>
-        <label className="field">Territory
-          <textarea value={filing.territory_text ?? ""} disabled={busy} onChange={(event) => onChange({ ...filing, territory_text: event.target.value })} />
-        </label>
-      </div>
-      {filing.skipped && filing.skipped.length > 0 && <div className="warn">Skipped: {filing.skipped.join("; ")}</div>}
-      <h3>Discount schedules</h3>
-      {rules.length === 0 && <p className="muted">None extracted.</p>}
-      {rules.map((rule, index) => (
-        <div className="card" key={index}>
-          <div className="edit-row">
-            <label className="field">Title
-              <input value={rule.title ?? ""} disabled={busy} onChange={(event) => setRule(index, { ...rule, title: event.target.value })} />
-            </label>
-            <label className="field">Section
-              <input value={rule.section_reference ?? ""} disabled={busy} onChange={(event) => setRule(index, { ...rule, section_reference: event.target.value })} />
-            </label>
-          </div>
-          <div className="edit-row">
-            <label className="field">Applies per
-              <input value={rule.applies_per ?? ""} disabled={busy} onChange={(event) => setRule(index, { ...rule, applies_per: event.target.value })} />
-            </label>
-            <label className="field">Basis
-              <input value={rule.basis ?? ""} disabled={busy} onChange={(event) => setRule(index, { ...rule, basis: event.target.value })} />
-            </label>
-          </div>
-          {(rule.tiers ?? []).map((tier, tierIndex) => (
-            <div className="edit-row" key={tierIndex}>
-              <label className="field">From
-                <input value={tier.from_container ?? ""} disabled={busy} onChange={(event) => setRule(index, { ...rule, tiers: replaceAt(rule.tiers, tierIndex, { ...tier, from_container: numOrNull(event.target.value) }) })} />
-              </label>
-              <label className="field">To
-                <input value={tier.to_container ?? ""} disabled={busy} placeholder="∞" onChange={(event) => setRule(index, { ...rule, tiers: replaceAt(rule.tiers, tierIndex, { ...tier, to_container: numOrNull(event.target.value) }) })} />
-              </label>
-              <label className="field">Discount %
-                <input value={tier.discount_percent ?? ""} disabled={busy} onChange={(event) => setRule(index, { ...rule, tiers: replaceAt(rule.tiers, tierIndex, { ...tier, discount_percent: numOrNull(event.target.value) }) })} />
-              </label>
-              <button className="btn" type="button" disabled={busy} onClick={() => setRule(index, { ...rule, tiers: (rule.tiers ?? []).filter((_, i) => i !== tierIndex) })}>Remove</button>
+    <div className="result-doc contract-drawer">
+      <div className="contract-scroll">
+        <h2 className="contract-kicker">
+          <span className="contract-dot" aria-hidden="true" />
+          合同解析详情
+          <span className="contract-badge">{filing.confirmed ? "已归档" : "待确认"}</span>
+        </h2>
+        <section className="contract-section">
+          <h3>基本合同档案</h3>
+          <div className="contract-card">
+            <div className="contract-file">
+              <span className="contract-file-mark">{fileMark(filing.file_name)}</span>
+              <input
+                className="contract-file-name"
+                value={filing.title ?? ""}
+                disabled={busy}
+                aria-label="标题"
+                onChange={(event) => onChange({ ...filing, title: event.target.value })}
+              />
             </div>
+            <div className="contract-meta">
+              <label>协议类型
+                <input value={filing.contract_type ?? ""} disabled={busy} onChange={(event) => onChange({ ...filing, contract_type: event.target.value })} />
+              </label>
+              <label>合作有效期
+                <span className="edit-row">
+                  <input value={filing.term_start_date ?? ""} disabled={busy} placeholder="YYYY-MM-DD" aria-label="开始" onChange={(event) => onChange({ ...filing, term_start_date: event.target.value })} />
+                  <input value={filing.term_end_date ?? ""} disabled={busy} placeholder="YYYY-MM-DD" aria-label="结束" onChange={(event) => onChange({ ...filing, term_end_date: event.target.value })} />
+                </span>
+              </label>
+              <label>自动续约
+                <select
+                  value={filing.auto_renewal === true ? "yes" : filing.auto_renewal === false ? "no" : ""}
+                  disabled={busy}
+                  onChange={(event) => onChange({
+                    ...filing,
+                    auto_renewal: event.target.value === "yes" ? true : event.target.value === "no" ? false : null,
+                  })}
+                >
+                  <option value="">未知</option>
+                  <option value="yes">自动续约</option>
+                  <option value="no">不自动续约</option>
+                </select>
+              </label>
+              <label>排他性
+                <input value={filing.exclusivity_type ?? ""} disabled={busy} onChange={(event) => onChange({ ...filing, exclusivity_type: event.target.value })} />
+              </label>
+              <label className="contract-span">授权区域
+                <textarea value={filing.territory_text ?? ""} disabled={busy} onChange={(event) => onChange({ ...filing, territory_text: event.target.value })} />
+              </label>
+            </div>
+          </div>
+          {filing.skipped && filing.skipped.length > 0 && <div className="warn">Skipped: {filing.skipped.join("; ")}</div>}
+        </section>
+        <section className="contract-section">
+          <div className="contract-section-head">
+            <h3>折扣梯度规则</h3>
+            <span className="contract-count">{rules.length} 项方案</span>
+            <button className="contract-add" type="button" disabled={busy} onClick={() => onChange({ ...filing, discount_rules: [...rules, { title: "", tiers: [blankTier()] }] })}>添加规则方案</button>
+          </div>
+          {rules.length === 0 && <p className="muted">没有提取到折扣。</p>}
+          {rules.map((rule, index) => (
+            <article className="contract-schedule" key={index}>
+              <div className="contract-schedule-head">
+                <label>方案
+                  <input value={rule.title ?? ""} disabled={busy} onChange={(event) => setRule(index, { ...rule, title: event.target.value })} />
+                </label>
+                <label>条款定位
+                  <input value={rule.section_reference ?? ""} disabled={busy} onChange={(event) => setRule(index, { ...rule, section_reference: event.target.value })} />
+                </label>
+                <label>适用范围
+                  <input value={rule.applies_per ?? ""} disabled={busy} onChange={(event) => setRule(index, { ...rule, applies_per: event.target.value })} />
+                </label>
+                <label>计提基准
+                  <input value={rule.basis ?? ""} disabled={busy} onChange={(event) => setRule(index, { ...rule, basis: event.target.value })} />
+                </label>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>起始</th>
+                    <th>截止</th>
+                    <th>折扣 %</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {(rule.tiers ?? []).map((tier, tierIndex) => (
+                    <tr key={tierIndex}>
+                      <td><input className="contract-cell" value={tier.from_container ?? ""} disabled={busy} aria-label="起始" onChange={(event) => setRule(index, { ...rule, tiers: replaceAt(rule.tiers, tierIndex, { ...tier, from_container: numOrNull(event.target.value) }) })} /></td>
+                      <td><input className="contract-cell" value={tier.to_container ?? ""} disabled={busy} placeholder="∞" aria-label="截止" onChange={(event) => setRule(index, { ...rule, tiers: replaceAt(rule.tiers, tierIndex, { ...tier, to_container: numOrNull(event.target.value) }) })} /></td>
+                      <td><input className="contract-cell" value={tier.discount_percent ?? ""} disabled={busy} aria-label="折扣" onChange={(event) => setRule(index, { ...rule, tiers: replaceAt(rule.tiers, tierIndex, { ...tier, discount_percent: numOrNull(event.target.value) }) })} /></td>
+                      <td><button className="contract-remove" type="button" disabled={busy} onClick={() => setRule(index, { ...rule, tiers: (rule.tiers ?? []).filter((_, i) => i !== tierIndex) })}>移除</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <button className="contract-add" type="button" disabled={busy} onClick={() => setRule(index, { ...rule, tiers: [...(rule.tiers ?? []), blankTier()] })}>添加阶梯</button>
+            </article>
           ))}
-          <button
-            className="btn"
-            type="button"
-            disabled={busy}
-            onClick={() => setRule(index, { ...rule, tiers: [...(rule.tiers ?? []), blankTier()] })}
-          >Add tier</button>
-        </div>
-      ))}
-      <button className="btn" type="button" disabled={busy} onClick={() => onChange({ ...filing, discount_rules: [...rules, { title: "", tiers: [blankTier()] }] })}>Add schedule</button>
-      <h3>Minimum order quantities</h3>
-      {moqs.length === 0 && <p className="muted">None extracted.</p>}
-      {moqs.map((row, index) => (
-        <div className="edit-row" key={index}>
-          <label className="field">Quantity
-            <input value={String(row.quantity ?? "")} disabled={busy} onChange={(event) => onChange({ ...filing, moqs: replaceAt(moqs, index, { ...row, quantity: numOrNull(event.target.value) }) })} />
-          </label>
-          <label className="field">Unit
-            <input value={String(row.unit ?? "")} disabled={busy} onChange={(event) => onChange({ ...filing, moqs: replaceAt(moqs, index, { ...row, unit: event.target.value }) })} />
-          </label>
-          <label className="field">Applies per
-            <input value={String(row.applies_per ?? "")} disabled={busy} onChange={(event) => onChange({ ...filing, moqs: replaceAt(moqs, index, { ...row, applies_per: event.target.value }) })} />
-          </label>
-          <label className="field">SKU
-            <input value={String(row.sku ?? "")} disabled={busy} onChange={(event) => onChange({ ...filing, moqs: replaceAt(moqs, index, { ...row, sku: event.target.value }) })} />
-          </label>
-          <button className="btn" type="button" disabled={busy} onClick={() => onChange({ ...filing, moqs: moqs.filter((_, i) => i !== index) })}>Remove</button>
-        </div>
-      ))}
-      <button className="btn" type="button" disabled={busy} onClick={() => onChange({ ...filing, moqs: [...moqs, { quantity: null, unit: "", applies_per: "per_order" }] })}>Add minimum</button>
-      <h3>Price list</h3>
-      {prices.length === 0 && <p className="muted">None extracted.</p>}
-      {prices.map((row, index) => (
-        <div className="edit-row" key={index}>
-          <label className="field">Product
-            <input value={String(row.product_name ?? "")} disabled={busy} onChange={(event) => onChange({ ...filing, price_list: replaceAt(prices, index, { ...row, product_name: event.target.value }) })} />
-          </label>
-          <label className="field">SKU
-            <input value={String(row.product_sku ?? "")} disabled={busy} onChange={(event) => onChange({ ...filing, price_list: replaceAt(prices, index, { ...row, product_sku: event.target.value }) })} />
-          </label>
-          <label className="field">Price
-            <input value={String(row.unit_price ?? "")} disabled={busy} onChange={(event) => onChange({ ...filing, price_list: replaceAt(prices, index, { ...row, unit_price: numOrNull(event.target.value) }) })} />
-          </label>
-          <label className="field">Currency
-            <input value={String(row.currency ?? "")} disabled={busy} onChange={(event) => onChange({ ...filing, price_list: replaceAt(prices, index, { ...row, currency: event.target.value }) })} />
-          </label>
-          <button className="btn" type="button" disabled={busy} onClick={() => onChange({ ...filing, price_list: prices.filter((_, i) => i !== index) })}>Remove</button>
-        </div>
-      ))}
-      <button className="btn" type="button" disabled={busy} onClick={() => onChange({ ...filing, price_list: [...prices, { product_name: "", unit_price: null, currency: "" }] })}>Add price</button>
-      <h3>Territories</h3>
-      {territories.length === 0 && <p className="muted">None extracted.</p>}
-      {territories.map((row, index) => (
-        <div className="edit-row" key={index}>
-          <label className="field">Country
-            <input value={row.country_code ?? ""} disabled={busy} onChange={(event) => onChange({ ...filing, territories: replaceAt(territories, index, { ...row, country_code: event.target.value }) })} />
-          </label>
-          <label className="field">Kind
-            <select
-              value={row.kind === "excluded" ? "excluded" : "allowed"}
-              disabled={busy}
-              onChange={(event) => onChange({ ...filing, territories: replaceAt(territories, index, { ...row, kind: event.target.value }) })}
-            >
-              <option value="allowed">Allowed</option>
-              <option value="excluded">Excluded</option>
-            </select>
-          </label>
-          <button className="btn" type="button" disabled={busy} onClick={() => onChange({ ...filing, territories: territories.filter((_, i) => i !== index) })}>Remove</button>
-        </div>
-      ))}
-      <button className="btn" type="button" disabled={busy} onClick={() => onChange({ ...filing, territories: [...territories, { country_code: "", kind: "allowed" }] })}>Add territory</button>
-      <h3>PO rules</h3>
-      {(filing.derived_rules ?? []).length === 0 ? <p className="muted">No rules derived yet.</p> : (
-        <DataTable
-          rows={filing.derived_rules ?? []}
-          columns={[
-            { key: "name", label: "Rule" },
-            { key: "rule_type", label: "Type" },
-            { key: "severity", label: "Severity" },
-            { key: "rule_config", label: "Config", wrap: true, render: (row) => JSON.stringify(row.rule_config ?? {}) },
-          ]}
-        />
-      )}
+        </section>
+        <section className="contract-section">
+          <div className="contract-section-head">
+            <h3>最低起订量</h3>
+            <span className="contract-count">{moqs.length} 项</span>
+            <button className="contract-add" type="button" disabled={busy} onClick={() => onChange({ ...filing, moqs: [...moqs, { quantity: null, unit: "", applies_per: "per_order" }] })}>新增规则</button>
+          </div>
+          {moqs.length === 0 ? <p className="muted">没有提取到起订量。</p> : (
+            <div className="contract-table-card">
+              <table className="contract-pair">
+                <colgroup>
+                  <col className="c1" />
+                  <col className="c2" />
+                  <col className="c3" />
+                  <col className="c4" />
+                  <col className="c5" />
+                </colgroup>
+                <thead>
+                  <tr><th>SKU</th><th>适用</th><th>数量</th><th>单位</th><th /></tr>
+                </thead>
+                <tbody>
+                  {moqs.map((row, index) => (
+                    <tr key={index}>
+                      <td><input className="contract-cell" value={String(row.sku ?? "")} disabled={busy} aria-label="SKU" onChange={(event) => onChange({ ...filing, moqs: replaceAt(moqs, index, { ...row, sku: event.target.value }) })} /></td>
+                      <td><input className="contract-cell" value={String(row.applies_per ?? "")} disabled={busy} aria-label="适用" onChange={(event) => onChange({ ...filing, moqs: replaceAt(moqs, index, { ...row, applies_per: event.target.value }) })} /></td>
+                      <td><input className="contract-cell" value={String(row.quantity ?? "")} disabled={busy} aria-label="数量" onChange={(event) => onChange({ ...filing, moqs: replaceAt(moqs, index, { ...row, quantity: numOrNull(event.target.value) }) })} /></td>
+                      <td><input className="contract-cell" value={String(row.unit ?? "")} disabled={busy} aria-label="单位" onChange={(event) => onChange({ ...filing, moqs: replaceAt(moqs, index, { ...row, unit: event.target.value }) })} /></td>
+                      <td><button className="contract-remove" type="button" disabled={busy} onClick={() => onChange({ ...filing, moqs: moqs.filter((_, i) => i !== index) })}>移除</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+        <section className="contract-section">
+          <div className="contract-section-head">
+            <h3>价目</h3>
+            <span className="contract-count">{prices.length} 项</span>
+            <button className="contract-add" type="button" disabled={busy} onClick={() => onChange({ ...filing, price_list: [...prices, { product_name: "", unit_price: null, currency: "" }] })}>新增价格</button>
+          </div>
+          {prices.length === 0 ? <p className="muted">没有提取到价格。</p> : (
+            <div className="contract-table-card">
+              <table className="contract-pair">
+                <colgroup>
+                  <col className="c1" />
+                  <col className="c2" />
+                  <col className="c3" />
+                  <col className="c4" />
+                  <col className="c5" />
+                </colgroup>
+                <thead>
+                  <tr><th>产品</th><th>SKU</th><th>价格</th><th>币种</th><th /></tr>
+                </thead>
+                <tbody>
+                  {prices.map((row, index) => (
+                    <tr key={index}>
+                      <td><input className="contract-cell" value={String(row.product_name ?? "")} disabled={busy} aria-label="产品" onChange={(event) => onChange({ ...filing, price_list: replaceAt(prices, index, { ...row, product_name: event.target.value }) })} /></td>
+                      <td><input className="contract-cell" value={String(row.product_sku ?? "")} disabled={busy} aria-label="SKU" onChange={(event) => onChange({ ...filing, price_list: replaceAt(prices, index, { ...row, product_sku: event.target.value }) })} /></td>
+                      <td><input className="contract-cell" value={String(row.unit_price ?? "")} disabled={busy} aria-label="价格" onChange={(event) => onChange({ ...filing, price_list: replaceAt(prices, index, { ...row, unit_price: numOrNull(event.target.value) }) })} /></td>
+                      <td><input className="contract-cell" value={String(row.currency ?? "")} disabled={busy} aria-label="币种" onChange={(event) => onChange({ ...filing, price_list: replaceAt(prices, index, { ...row, currency: event.target.value }) })} /></td>
+                      <td><button className="contract-remove" type="button" disabled={busy} onClick={() => onChange({ ...filing, price_list: prices.filter((_, i) => i !== index) })}>移除</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+        <section className="contract-section">
+          <div className="contract-section-head">
+            <h3>区域</h3>
+            <button className="contract-add" type="button" disabled={busy} onClick={() => onChange({ ...filing, territories: [...territories, { country_code: "", kind: "allowed" }] })}>新增区域</button>
+          </div>
+          {territories.length === 0 ? <p className="muted">没有提取到区域。</p> : (
+            <div className="contract-table-card">
+              <table>
+                <thead>
+                  <tr><th>国家</th><th>类型</th><th /></tr>
+                </thead>
+                <tbody>
+                  {territories.map((row, index) => (
+                    <tr key={index}>
+                      <td><input className="contract-cell" value={row.country_code ?? ""} disabled={busy} aria-label="国家" onChange={(event) => onChange({ ...filing, territories: replaceAt(territories, index, { ...row, country_code: event.target.value }) })} /></td>
+                      <td>
+                        <select
+                          className="contract-cell"
+                          value={row.kind === "excluded" ? "excluded" : "allowed"}
+                          disabled={busy}
+                          aria-label="类型"
+                          onChange={(event) => onChange({ ...filing, territories: replaceAt(territories, index, { ...row, kind: event.target.value }) })}
+                        >
+                          <option value="allowed">允许</option>
+                          <option value="excluded">排除</option>
+                        </select>
+                      </td>
+                      <td><button className="contract-remove" type="button" disabled={busy} onClick={() => onChange({ ...filing, territories: territories.filter((_, i) => i !== index) })}>移除</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+        <section className="contract-section">
+          <h3>采购规则</h3>
+          {(filing.derived_rules ?? []).length === 0 ? <p className="muted">还没有派生规则。</p> : (
+            <DataTable
+              rows={filing.derived_rules ?? []}
+              columns={[
+                { key: "name", label: "规则" },
+                { key: "rule_type", label: "类型" },
+                { key: "severity", label: "严重程度" },
+                { key: "rule_config", label: "配置", wrap: true, render: (row) => JSON.stringify(row.rule_config ?? {}) },
+              ]}
+            />
+          )}
+        </section>
+        {!filing.confirmed && (
+          <div className="contract-note">确认后才会写入合同页。采购单规则按这些条款重算。</div>
+        )}
+      </div>
       <div className="confirm-bar">
-        <span className="muted">{filing.confirmed ? "On the Contracts page" : "Not saved yet"}</span>
-        <button className="btn-primary" type="button" disabled={busy} onClick={onConfirm}>
-          {filing.confirmed ? "Confirm — update contract" : "Confirm — file contract"}
+        <button className="btn-primary" type="button" disabled={busy || !saveAction.enabled} onClick={onConfirm}>
+          {saveAction.label}
         </button>
       </div>
-    </>
+    </div>
   );
+}
+
+function fileMark(name: string | null | undefined): string {
+  const ext = (name || "").split(".").pop()?.trim().toUpperCase() || "";
+  return ext && ext.length <= 4 ? ext : "FILE";
 }
 
 function blankTier(): DiscountTier {

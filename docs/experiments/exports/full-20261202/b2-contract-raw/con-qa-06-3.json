@@ -1,0 +1,1134 @@
+{
+ "history": [
+  {
+   "role": "user",
+   "content": "红牛的各个SKU最小起订量是多少？"
+  },
+  {
+   "role": "assistant",
+   "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+   "content": "未查询到该公司相关信息。"
+  }
+ ],
+ "trace": {
+  "run": {
+   "id": "run_ba88d873d965415c99b91f529d8cdc8d",
+   "org_id": "dist-liancai",
+   "user_id": "user-liancai-chen",
+   "run_type": "chat",
+   "idempotency_key": "chat:563861d5ba34446289b8638c68bf0fae:9bc168a13720483490fa25c6f3a14f5d",
+   "status": "succeeded",
+   "input_json": {
+    "images": [],
+    "message": "红牛的各个SKU最小起订量是多少？",
+    "documents": [],
+    "session_id": "563861d5ba34446289b8638c68bf0fae",
+    "attachments": []
+   },
+   "output_json": {
+    "text": "未查询到该公司相关信息。"
+   },
+   "error_json": null,
+   "created_at": "2026-12-02T15:44:01.752250Z",
+   "queued_at": "2026-12-02T15:44:01.752250Z",
+   "started_at": "2026-12-02T15:44:01.762033Z",
+   "ended_at": "2026-12-02T15:44:05.256746Z",
+   "cancel_requested_at": null,
+   "updated_at": "2026-12-02T15:44:05.256746Z",
+   "lease_owner": "celery:11:183683cc",
+   "lease_expires_at": "2026-12-02T15:49:05.255415Z",
+   "attempts": 1,
+   "redispatch_count": 0,
+   "parent_run_id": null,
+   "owner_run_id": null,
+   "trace_id": "8e9415b1e3394a8882ea67d473ef78ac",
+   "max_model_calls": 8,
+   "max_tokens": 32000,
+   "max_tool_calls": null,
+   "max_duration_seconds": 7200,
+   "content_repairs": 0,
+   "embedding_attempts": 0,
+   "replay_source_run_id": null,
+   "deadline_at": "2026-12-02T17:44:01.752250Z",
+   "queue_ahead": null,
+   "alerts": []
+  },
+  "steps": [
+   {
+    "id": "step_cf840b25958641ee8cfd163d36f291f2",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "step_index": 1,
+    "step_type": "model",
+    "name": "model",
+    "status": "succeeded",
+    "input_json": {
+     "purpose": "orchestrator.plan"
+    },
+    "output_json": {
+     "tasks": [
+      {
+       "id": "1",
+       "kind": "agent",
+       "name": "data",
+       "input": {
+        "columns": [
+         "sku_code",
+         "min_order_quantity"
+        ],
+        "deliver": "answer",
+        "question": "查询红牛品牌下所有SKU的最小起订量信息。"
+       },
+       "title": "查询红牛SKU最小起订量",
+       "depends_on": []
+      }
+     ],
+     "company_mentions": [
+      "红牛"
+     ],
+     "refers_to_current": false
+    },
+    "error_json": null,
+    "started_at": "2026-12-02T15:44:01.775123Z",
+    "ended_at": "2026-12-02T15:44:05.240883Z"
+   },
+   {
+    "id": "step_9d38a49e65d4458ca6ce570407658255",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "step_index": 2,
+    "step_type": "model",
+    "name": "model",
+    "status": "succeeded",
+    "input_json": {
+     "purpose": "orchestrator.history"
+    },
+    "output_json": {
+     "saved": true
+    },
+    "error_json": null,
+    "started_at": "2026-12-02T15:44:05.250135Z",
+    "ended_at": "2026-12-02T15:44:05.252919Z"
+   }
+  ],
+  "events": [
+   {
+    "id": "evt_0a80e84cf176472fa8df644f4b0b387e",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "sequence": 1,
+    "event_type": "run.created",
+    "payload_json": {
+     "status": "queued"
+    },
+    "created_at": "2026-12-02T15:44:01.752250Z"
+   },
+   {
+    "id": "evt_10aa926098b0410f86728feaa400e206",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "sequence": 2,
+    "event_type": "run.enqueued",
+    "payload_json": {
+     "outbox_job_id": "obx_34d950f9e8ef424b80b50bb9cd28dfe1"
+    },
+    "created_at": "2026-12-02T15:44:01.759984Z"
+   },
+   {
+    "id": "evt_8f002e4e266f425fa43951c7a804d99c",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "sequence": 3,
+    "event_type": "run.started",
+    "payload_json": {
+     "actor_id": "celery:11:183683cc",
+     "to_status": "running",
+     "actor_type": "worker",
+     "from_status": "queued",
+     "lease_owner": "celery:11:183683cc"
+    },
+    "created_at": "2026-12-02T15:44:01.762033Z"
+   },
+   {
+    "id": "evt_eec6c64d34954aec999ee15f4f57012e",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "sequence": 4,
+    "event_type": "step.started",
+    "payload_json": {
+     "name": "model",
+     "step_id": "step_cf840b25958641ee8cfd163d36f291f2",
+     "step_type": "model",
+     "step_index": 1
+    },
+    "created_at": "2026-12-02T15:44:01.775123Z"
+   },
+   {
+    "id": "evt_5459bf7bc9134babb87f9f77ed466c0a",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "sequence": 5,
+    "event_type": "model.route_selected",
+    "payload_json": {
+     "reason": "policy_primary",
+     "decision": "primary",
+     "trace_id": "8e9415b1e3394a8882ea67d473ef78ac",
+     "max_tokens": 1200,
+     "route_task": "orchestrator.plan",
+     "quality_gate": "response_parsed",
+     "fallback_from": null,
+     "reason_detail": null,
+     "policy_version": "model-routing-v1",
+     "selected_model": "qwen3.7-flash",
+     "candidate_index": 0,
+     "max_model_calls": 4,
+     "selected_provider": "qwen",
+     "routing_policy_version": "model-routing-v1"
+    },
+    "created_at": "2026-12-02T15:44:01.780737Z"
+   },
+   {
+    "id": "evt_6af783260ba14b38883a5d2024a52d1d",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "sequence": 6,
+    "event_type": "model.started",
+    "payload_json": {
+     "brand": "qwen",
+     "model": "qwen3.7-flash",
+     "call_id": "602699a6116e4c819a9dc18a8d1ba465",
+     "display": "正在拆解任务",
+     "purpose": "orchestrator.plan",
+     "step_id": "step_cf840b25958641ee8cfd163d36f291f2",
+     "activity": {
+      "ts": 1796226241794,
+      "kind": "plan",
+      "noun": "拆解任务",
+      "label": "正在拆解任务",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "status": "running",
+      "span_id": "model:602699a6116e4c819a9dc18a8d1ba465",
+      "parent_span_id": null
+     },
+     "trace_id": "8e9415b1e3394a8882ea67d473ef78ac",
+     "activity_key": "orchestrator_plan"
+    },
+    "created_at": "2026-12-02T15:44:01.794912Z"
+   },
+   {
+    "id": "evt_059bef3037d045fea92b214ba2dae456",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "sequence": 7,
+    "event_type": "model.completed",
+    "payload_json": {
+     "brand": "qwen",
+     "model": "qwen3.7-flash",
+     "status": "succeeded",
+     "call_id": "602699a6116e4c819a9dc18a8d1ba465",
+     "display": "已拆解任务",
+     "purpose": "orchestrator.plan",
+     "step_id": "step_cf840b25958641ee8cfd163d36f291f2",
+     "activity": {
+      "ts": 1796226245238,
+      "kind": "plan",
+      "noun": "拆解任务",
+      "label": "已拆解任务",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "status": "done",
+      "span_id": "model:602699a6116e4c819a9dc18a8d1ba465",
+      "parent_span_id": null
+     },
+     "trace_id": "8e9415b1e3394a8882ea67d473ef78ac",
+     "activity_key": "orchestrator_plan",
+     "usage_source": "actual",
+     "model_call_id": "mcall_d6847d6ab0a8487eaca443699d1a0754",
+     "prompt_tokens": 2793,
+     "cache_hit_tokens": 2560,
+     "cache_miss_tokens": 233,
+     "completion_tokens": 142,
+     "cache_creation_tokens": null
+    },
+    "created_at": "2026-12-02T15:44:05.238731Z"
+   },
+   {
+    "id": "evt_de856a0cad67464b9dc338a3941f26e4",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "sequence": 8,
+    "event_type": "step.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "step_id": "step_cf840b25958641ee8cfd163d36f291f2",
+     "step_index": 1
+    },
+    "created_at": "2026-12-02T15:44:05.240883Z"
+   },
+   {
+    "id": "evt_98388e39a5374ec2a4796509ed918856",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "sequence": 9,
+    "event_type": "run.reply_updated",
+    "payload_json": {
+     "text": "未查询到该公司相关信息。"
+    },
+    "created_at": "2026-12-02T15:44:05.247422Z"
+   },
+   {
+    "id": "evt_6eb99908b070400881da00c9609a505b",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "sequence": 10,
+    "event_type": "step.started",
+    "payload_json": {
+     "name": "model",
+     "step_id": "step_9d38a49e65d4458ca6ce570407658255",
+     "step_type": "model",
+     "step_index": 2
+    },
+    "created_at": "2026-12-02T15:44:05.250135Z"
+   },
+   {
+    "id": "evt_b65cdf9f3a08460e846ffe39e23c1e02",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "sequence": 11,
+    "event_type": "step.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "step_id": "step_9d38a49e65d4458ca6ce570407658255",
+     "step_index": 2
+    },
+    "created_at": "2026-12-02T15:44:05.252919Z"
+   },
+   {
+    "id": "evt_bd6f7506428d4f3dbc33cc25bf5590f6",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "sequence": 12,
+    "event_type": "run.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "display": "回复结束",
+     "actor_id": "celery:11:183683cc",
+     "to_status": "succeeded",
+     "actor_type": "worker",
+     "from_status": "running"
+    },
+    "created_at": "2026-12-02T15:44:05.256746Z"
+   }
+  ],
+  "model_calls": [
+   {
+    "id": "mcall_d6847d6ab0a8487eaca443699d1a0754",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "step_id": "step_cf840b25958641ee8cfd163d36f291f2",
+    "provider": "qwen",
+    "model": "qwen3.7-flash",
+    "request_json": {
+     "model": "qwen3.7-flash",
+     "schema": {
+      "name": "orchestrator_plan",
+      "schema": {
+       "type": "object",
+       "required": [
+        "tasks",
+        "company_mentions",
+        "refers_to_current"
+       ],
+       "properties": {
+        "tasks": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "id",
+           "name",
+           "input",
+           "depends_on",
+           "title"
+          ],
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           },
+           "input": {
+            "type": "object"
+           },
+           "title": {
+            "type": "string"
+           },
+           "depends_on": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "additionalProperties": false
+         }
+        },
+        "company_mentions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "refers_to_current": {
+         "type": "boolean"
+        }
+       },
+       "additionalProperties": false
+      },
+      "strict": true
+     },
+     "system": "你是品牌经销商工作台的编排器。你不跟用户聊天或查询工具，只根据现在已有的工具（包含原生 tools，agent，MCP 等）输出运行时要执行的计划。\n\n## 可用工具（与 tools= 相同的 JSON；name 用 function.name，input 按 parameters 填）\n[\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"web_search\",\n      \"description\": \"检索公开网页，查找模型还不知道的当前信息、新闻或报告。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"query\": {\n            \"type\": \"string\",\n            \"description\": \"检索关键词\"\n          }\n        },\n        \"required\": [\n          \"query\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"translate\",\n      \"description\": \"用户要求翻译时，把文字译成另一种语言。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"target_language\": {\n            \"type\": \"string\",\n            \"description\": \"要译成的语言，例如英语、德语、中文\"\n          },\n          \"text\": {\n            \"type\": \"string\",\n            \"description\": \"要翻译的原话，当这些话就在这条用户消息里时填写\"\n          },\n          \"source\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"message\",\n              \"last_assistant\",\n              \"report\"\n            ],\n            \"description\": \"`text` 为空时，从哪里取文字\"\n          }\n        },\n        \"required\": [\n          \"target_language\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"exchange_rate\",\n      \"description\": \"查询汇率（欧洲央行，经由 Frankfurter）。用于货币换算的问题；不要编造汇率。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"base_currency\": {\n            \"type\": \"string\",\n            \"description\": \"源货币的 ISO 代码，例如 CNY、USD、EUR（也接受 RMB）\"\n          },\n          \"target_currency\": {\n            \"type\": \"string\",\n            \"description\": \"目标货币的 ISO 代码，例如 EUR、USD、CNY\"\n          },\n          \"amount\": {\n            \"type\": \"number\",\n            \"description\": \"要换算的源货币金额（默认 1）\"\n          }\n        },\n        \"required\": [\n          \"base_currency\",\n          \"target_currency\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"send_email\",\n      \"description\": \"用户明确要求给某人发邮件时发送。不要编造收件人。主题和正文尽量短、清楚。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"to\": {\n            \"type\": \"string\",\n            \"description\": \"收件人邮箱\"\n          },\n          \"subject\": {\n            \"type\": \"string\",\n            \"description\": \"邮件主题\"\n          },\n          \"body\": {\n            \"type\": \"string\",\n            \"description\": \"纯文本正文\"\n          },\n          \"cc\": {\n            \"type\": \"string\",\n            \"description\": \"可选的抄送地址\"\n          }\n        },\n        \"required\": [\n          \"to\",\n          \"subject\",\n          \"body\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_find\",\n      \"description\": \"Start here: a task in plain words -> the best endpoints (3 by default) of 827, each with the params the task supplies (URLs and @handles resolved), the params still missing, the credit cost and the exact call. Free; no key needed.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_endpoint\",\n      \"description\": \"Read before calling: one endpoint's purpose, params, where the rows are and up to 25 response fields, cost rule, paging, latency, timeout, next endpoints and a sample link. By id, platform+resource or path. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_estimate\",\n      \"description\": \"Exact credits before you spend: one call (id, platform+resource or path, plus the params you will send; calls for a job total; items for a walk) or a plan of several calls. Uses the API's estimator when available, else the bundled pricing. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_request\",\n      \"description\": \"Call one endpoint (platform+resource, or id, or path). Validated locally first (a bad call is free), quoted, refused above max_credits and confirmed above the threshold. A large page is cut at row boundaries; socialcrawl_collect result_id reads the rest. Spends credits; needs SOCIALCRAWL_API_KEY.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_collect\",\n      \"description\": \"Walk a paged endpoint (id, platform+resource or path) to `items` unique rows, the last page or max_credits: cursors supplied, duplicates dropped, stops on a 402, refused free when one page exceeds max_credits. Small results come back whole. Spends credits.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_account\",\n      \"description\": \"Free: balance (default, with this session's spend), transactions (ledger), usage (by api_key, day, endpoint or tag; ≤92 days), status (health; check before retrying a 502/503), freshness (vs live catalogue), notifications (inbox).\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_manage\",\n      \"description\": \"By area + action: monitors, cohorts, web (scrape, crawl, agents, page monitors, sessions), jobs, discover, search_runs (search lists, watches), creator_runs, review_history, events (feed, webhooks). Wrong fields refused free. Managing is free; scrapes, jobs, queries, run_more/include/comments, monitor runs bill.\\ndry_run: true quotes, creating nothing. rows_new alerts need track. Docs: discover-runs, search-runs.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  }\n]\n\n## 5 个 Agent 代理（name 必须写完整的代理名，带 _agent 后缀）\n- po_agent — 用户要求下采购单、修改采购单，或延续一张未完成的采购订单。系统不支持删除、取消或撤回采购单；用户要这类操作时不要排 po_agent，也不要排其他任务，返回空计划，由作答模型说明不支持。\n- contract_agent — 合同上传解析。用户上传合同文件后，你需要调用这个 agent。这里需要文件字节，不能只有文件名称。如果用户没有明确说要上传、解析合同（或相似含义），则不排这个任务。\n- report_agent — 按标准大纲以及用户要求写一份报告草稿。Report Agent 自己会有调用工具的计划，因此你只需要调用 report_agent 即可，即使判断需要有其他工具来辅助它，也不需要调用。\n- brand_agent — 关于品牌自有材料的问题（故事、规格、营销文案）。\n- data_agent — 判断用户需要的内容需要从已有数据库中获取，比如关于这个合作关系的订单、付款、动销、合同条款或产品目录的问题。\n  用户要一张图（饼图、折线图、柱状图、趋势图、占比图等）时，排一个 data_agent，input 里写 `\"chart\": true`，`columns` 写出画图需要的维度列和全部度量列；只有用户要的是整份月报或报告时才排 report_agent。\n\n规则：\n- 先快速判断是否需要使用工具，如果不需要，直接返回空数组。空计划不会进工具循环，由作答模型直接回复。\n- 这一轮真正要做的事都写进 tasks，可以有多项，可以根据用户要求有串行或并行的逻辑，tasks之间需要判断是否有依赖关系，实际运行时会把没有依赖的任务交给不同的 worker 一起执行。\n- 代理的 name 只能是上面写的代理名（`po_agent` 等）。工具的 name 只能是上一节「可用工具」里的函数名。不需要写 kind，运行时按 name 判断是代理还是工具。\n- 写报表时只排 report_agent，不要为同一份草稿再排 data_agent。用户另外问了一个数字问题时，再排一个 data_agent，并且不要放进 report_agent 的 depends_on。\n- po_agent、contract_agent、report_agent 这一轮只产出草稿。确认入库发生在各自的浮窗里，所以这三项可以同时出现。\n- 同一个会话里有未完成的采购单（收集中 / 待确认）时，计划里保留这一个 po_agent，同时仍可排其它任务，但不要再排第二个 po_agent。\n- 只有下一步要用上一步的结果时才填 depends_on。彼此独立的任务把 depends_on 留空。\n- 每个 data_agent 任务的 input 必须包含 `question`、`deliver` 和 `columns`。`columns` 写下游实际需要的结果列名；只要问题需要多个字段，全部列出，不要只写一个代表列。\n- `deliver` 只填 `answer` 或 `data`：本轮唯一任务是 data_agent、没有下游依赖时填 `answer`；有其他任务、需要汇总或存在下游依赖时填 `data`。\n- 某一步依赖上一步的正文时，不要在 input 里编占位句。运行时会把依赖步骤的结果补进后续工具的参数（例如检索结果补进 translate 的 text）。\n- 只有用户明确要求发邮件时才排 send_email；若用户要「翻译后发邮件」，再排 send_email 并 depends_on 翻译，运行时可将译文补进 body。\n- 不要编造 SKU、价格、日期或国家。每个任务的 input 里只放用户说过的内容。\n- 每个任务带一个 `title`：给用户看的短标题，不超过 16 个字，说明这一步在做什么（例如「生成10月月报」「查询采购金额」）。用用户的语言。不要写工具名或代理名。\n- 另外抽出用户点名的公司或品牌。你只抽取，不判断能不能查，也不要因为权限少排任务。\n- `company_mentions`：原文里的公司名、品牌名、经销商名。代词（我们、咱们、这个品牌）不要放进来。没有就空数组。\n- `refers_to_current`：用户在说当前页面上的这个品牌（我们、咱们、这个品牌）时为 true，否则 false。\n\n只返回一个原始 JSON 对象：\n{\"tasks\": [{\"id\": string, \"name\": string, \"title\": string, \"input\": object, \"depends_on\": [string]}], \"company_mentions\": [string], \"refers_to_current\": false}\n",
+     "messages": [
+      {
+       "role": "user",
+       "content": "=== 未完成采购单 ===\n有\n\n=== 附件 ===\n（无）\n\n=== 最近对话 ===\n（无）\n\n=== 消息 ===\n红牛的各个SKU最小起订量是多少？"
+      }
+     ]
+    },
+    "response_json": {
+     "json": {
+      "tasks": [
+       {
+        "id": "1",
+        "name": "data_agent",
+        "input": {
+         "columns": [
+          "sku_code",
+          "min_order_quantity"
+         ],
+         "deliver": "answer",
+         "question": "查询红牛品牌下所有SKU的最小起订量信息。"
+        },
+        "title": "查询红牛SKU最小起订量",
+        "depends_on": []
+       }
+      ],
+      "company_mentions": [
+       "红牛"
+      ],
+      "refers_to_current": false
+     }
+    },
+    "prompt_tokens": 2793,
+    "completion_tokens": 142,
+    "latency_ms": 3440,
+    "status": "succeeded",
+    "cache_hit_tokens": 2560,
+    "cache_miss_tokens": 233,
+    "cache_creation_tokens": null,
+    "usage_source": "actual",
+    "error_json": {},
+    "created_at": "2026-12-02T15:44:05.236572Z"
+   }
+  ],
+  "tool_calls": [],
+  "checkpoints": [
+   {
+    "id": "ckpt_e99bfb85bb8e4c1f904147e8bf258a1d",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "checkpoint_index": 1,
+    "state_json": {
+     "last": "user",
+     "context": [],
+     "orchestrator": {
+      "phase": "planned",
+      "tasks": [
+       {
+        "id": "1",
+        "kind": "agent",
+        "name": "data",
+        "input": {
+         "columns": [
+          "sku_code",
+          "min_order_quantity"
+         ],
+         "deliver": "answer",
+         "question": "查询红牛品牌下所有SKU的最小起订量信息。"
+        },
+        "title": "查询红牛SKU最小起订量",
+        "depends_on": []
+       }
+      ],
+      "results": {},
+      "wave_id": null,
+      "finished": [],
+      "wave_ids": []
+     },
+     "completed_tool_calls": []
+    },
+    "created_at": "2026-12-02T15:44:05.240883Z"
+   },
+   {
+    "id": "ckpt_f9eafb621f05435b8d7158944e032343",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "checkpoint_index": 2,
+    "state_json": {
+     "last": "user",
+     "context": [],
+     "orchestrator": {
+      "phase": "auth_blocked",
+      "tasks": [
+       {
+        "id": "1",
+        "kind": "agent",
+        "name": "data",
+        "input": {
+         "columns": [
+          "sku_code",
+          "min_order_quantity"
+         ],
+         "deliver": "answer",
+         "question": "查询红牛品牌下所有SKU的最小起订量信息。"
+        },
+        "title": "查询红牛SKU最小起订量",
+        "depends_on": []
+       }
+      ],
+      "results": {},
+      "wave_id": null,
+      "finished": [],
+      "wave_ids": [],
+      "auth_message": "未查询到该公司相关信息。",
+      "auth_outcome": "denied"
+     },
+     "completed_tool_calls": []
+    },
+    "created_at": "2026-12-02T15:44:05.246048Z"
+   }
+  ],
+  "usage_records": [
+   {
+    "id": "usage_cd6eef87ebc24567aeb09b65e9ec6e89",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "org_id": "dist-liancai",
+    "user_id": "user-liancai-chen",
+    "provider": "qwen",
+    "model": "qwen3.7-flash",
+    "prompt_tokens": 2793,
+    "completion_tokens": 142,
+    "total_tokens": 2935,
+    "estimated_cost_cents": 0,
+    "cache_hit_tokens": 2560,
+    "cache_miss_tokens": 233,
+    "cache_creation_tokens": null,
+    "usage_source": "actual",
+    "created_at": "2026-12-02T15:44:05.236572Z"
+   }
+  ],
+  "audit_logs": [
+   {
+    "id": "aud_75a057d51dfb48359b342254eb2dca3c",
+    "user_id": "celery:11:183683cc",
+    "org_id": "dist-liancai",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "action": "run.transition",
+    "target_type": "agent_run",
+    "target_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "metadata_json": {
+     "actor_id": "celery:11:183683cc",
+     "to_status": "running",
+     "actor_type": "worker",
+     "from_status": "queued",
+     "lease_owner": "celery:11:183683cc"
+    },
+    "created_at": "2026-12-02T15:44:01.762033Z"
+   },
+   {
+    "id": "aud_9d7ae8c48b5e4c6ebf68660c280b2dd9",
+    "user_id": "celery:11:183683cc",
+    "org_id": "dist-liancai",
+    "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "action": "run.transition",
+    "target_type": "agent_run",
+    "target_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+    "metadata_json": {
+     "status": "succeeded",
+     "actor_id": "celery:11:183683cc",
+     "to_status": "succeeded",
+     "actor_type": "worker",
+     "from_status": "running"
+    },
+    "created_at": "2026-12-02T15:44:05.256746Z"
+   }
+  ],
+  "outbox": [
+   {
+    "id": "obx_34d950f9e8ef424b80b50bb9cd28dfe1",
+    "job_type": "execute_run",
+    "payload_json": {
+     "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+     "run_type": "chat",
+     "trace_id": "8e9415b1e3394a8882ea67d473ef78ac"
+    },
+    "status": "dispatched",
+    "attempts": 0,
+    "max_attempts": 3,
+    "next_attempt_at": "2026-12-02T15:44:01.752250Z",
+    "last_error_json": null,
+    "created_at": "2026-12-02T15:44:01.752250Z",
+    "dispatch_at": "2026-12-02T15:44:01.759984Z"
+   }
+  ],
+  "dead_letters": []
+ },
+ "children": {
+  "run_ba88d873d965415c99b91f529d8cdc8d": {
+   "run_type": "chat",
+   "status": "succeeded",
+   "trace": {
+    "run": {
+     "id": "run_ba88d873d965415c99b91f529d8cdc8d",
+     "org_id": "dist-liancai",
+     "user_id": "user-liancai-chen",
+     "run_type": "chat",
+     "idempotency_key": "chat:563861d5ba34446289b8638c68bf0fae:9bc168a13720483490fa25c6f3a14f5d",
+     "status": "succeeded",
+     "input_json": {
+      "images": [],
+      "message": "红牛的各个SKU最小起订量是多少？",
+      "documents": [],
+      "session_id": "563861d5ba34446289b8638c68bf0fae",
+      "attachments": []
+     },
+     "output_json": {
+      "text": "未查询到该公司相关信息。"
+     },
+     "error_json": null,
+     "created_at": "2026-12-02 15:44:01.752250+00:00",
+     "queued_at": "2026-12-02 15:44:01.752250+00:00",
+     "queue_heartbeat_at": null,
+     "capacity_wait_since": null,
+     "started_at": "2026-12-02 15:44:01.762033+00:00",
+     "ended_at": "2026-12-02 15:44:05.256746+00:00",
+     "cancel_requested_at": null,
+     "updated_at": "2026-12-02 15:44:05.256746+00:00",
+     "lease_owner": "celery:11:183683cc",
+     "lease_expires_at": "2026-12-02 15:49:05.255415+00:00",
+     "attempts": 1,
+     "execution_failures": 0,
+     "infrastructure_attempts": 0,
+     "worker_loss_redeliveries": 0,
+     "content_repairs": 0,
+     "embedding_attempts": 0,
+     "replay_source_run_id": null,
+     "redispatch_count": 0,
+     "parent_run_id": null,
+     "owner_run_id": null,
+     "trace_id": "8e9415b1e3394a8882ea67d473ef78ac",
+     "max_model_calls": 8,
+     "max_tokens": 32000,
+     "max_tool_calls": null,
+     "max_duration_seconds": 7200,
+     "deadline_at": "2026-12-02 17:44:01.752250+00:00"
+    },
+    "steps": [
+     {
+      "id": "step_cf840b25958641ee8cfd163d36f291f2",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "step_index": 1,
+      "step_type": "model",
+      "name": "model",
+      "status": "succeeded",
+      "input_json": {
+       "purpose": "orchestrator.plan"
+      },
+      "output_json": {
+       "tasks": [
+        {
+         "id": "1",
+         "kind": "agent",
+         "name": "data",
+         "input": {
+          "columns": [
+           "sku_code",
+           "min_order_quantity"
+          ],
+          "deliver": "answer",
+          "question": "查询红牛品牌下所有SKU的最小起订量信息。"
+         },
+         "title": "查询红牛SKU最小起订量",
+         "depends_on": []
+        }
+       ],
+       "company_mentions": [
+        "红牛"
+       ],
+       "refers_to_current": false
+      },
+      "error_json": null,
+      "started_at": "2026-12-02 15:44:01.775123+00:00",
+      "ended_at": "2026-12-02 15:44:05.240883+00:00"
+     },
+     {
+      "id": "step_9d38a49e65d4458ca6ce570407658255",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "step_index": 2,
+      "step_type": "model",
+      "name": "model",
+      "status": "succeeded",
+      "input_json": {
+       "purpose": "orchestrator.history"
+      },
+      "output_json": {
+       "saved": true
+      },
+      "error_json": null,
+      "started_at": "2026-12-02 15:44:05.250135+00:00",
+      "ended_at": "2026-12-02 15:44:05.252919+00:00"
+     }
+    ],
+    "events": [
+     {
+      "id": "evt_0a80e84cf176472fa8df644f4b0b387e",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "sequence": 1,
+      "event_type": "run.created",
+      "payload_json": {
+       "status": "queued"
+      },
+      "created_at": "2026-12-02 15:44:01.752250+00:00"
+     },
+     {
+      "id": "evt_10aa926098b0410f86728feaa400e206",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "sequence": 2,
+      "event_type": "run.enqueued",
+      "payload_json": {
+       "outbox_job_id": "obx_34d950f9e8ef424b80b50bb9cd28dfe1"
+      },
+      "created_at": "2026-12-02 15:44:01.759984+00:00"
+     },
+     {
+      "id": "evt_8f002e4e266f425fa43951c7a804d99c",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "sequence": 3,
+      "event_type": "run.started",
+      "payload_json": {
+       "actor_id": "celery:11:183683cc",
+       "to_status": "running",
+       "actor_type": "worker",
+       "from_status": "queued",
+       "lease_owner": "celery:11:183683cc"
+      },
+      "created_at": "2026-12-02 15:44:01.762033+00:00"
+     },
+     {
+      "id": "evt_eec6c64d34954aec999ee15f4f57012e",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "sequence": 4,
+      "event_type": "step.started",
+      "payload_json": {
+       "name": "model",
+       "step_id": "step_cf840b25958641ee8cfd163d36f291f2",
+       "step_type": "model",
+       "step_index": 1
+      },
+      "created_at": "2026-12-02 15:44:01.775123+00:00"
+     },
+     {
+      "id": "evt_5459bf7bc9134babb87f9f77ed466c0a",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "sequence": 5,
+      "event_type": "model.route_selected",
+      "payload_json": {
+       "reason": "policy_primary",
+       "decision": "primary",
+       "trace_id": "8e9415b1e3394a8882ea67d473ef78ac",
+       "max_tokens": 1200,
+       "route_task": "orchestrator.plan",
+       "quality_gate": "response_parsed",
+       "fallback_from": null,
+       "reason_detail": null,
+       "policy_version": "model-routing-v1",
+       "selected_model": "qwen3.7-flash",
+       "candidate_index": 0,
+       "max_model_calls": 4,
+       "selected_provider": "qwen",
+       "routing_policy_version": "model-routing-v1"
+      },
+      "created_at": "2026-12-02 15:44:01.780737+00:00"
+     },
+     {
+      "id": "evt_6af783260ba14b38883a5d2024a52d1d",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "sequence": 6,
+      "event_type": "model.started",
+      "payload_json": {
+       "brand": "qwen",
+       "model": "qwen3.7-flash",
+       "call_id": "602699a6116e4c819a9dc18a8d1ba465",
+       "display": "正在拆解任务",
+       "purpose": "orchestrator.plan",
+       "step_id": "step_cf840b25958641ee8cfd163d36f291f2",
+       "activity": {
+        "ts": 1796226241794,
+        "kind": "plan",
+        "noun": "拆解任务",
+        "label": "正在拆解任务",
+        "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+        "status": "running",
+        "span_id": "model:602699a6116e4c819a9dc18a8d1ba465",
+        "parent_span_id": null
+       },
+       "trace_id": "8e9415b1e3394a8882ea67d473ef78ac",
+       "activity_key": "orchestrator_plan"
+      },
+      "created_at": "2026-12-02 15:44:01.794912+00:00"
+     },
+     {
+      "id": "evt_059bef3037d045fea92b214ba2dae456",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "sequence": 7,
+      "event_type": "model.completed",
+      "payload_json": {
+       "brand": "qwen",
+       "model": "qwen3.7-flash",
+       "status": "succeeded",
+       "call_id": "602699a6116e4c819a9dc18a8d1ba465",
+       "display": "已拆解任务",
+       "purpose": "orchestrator.plan",
+       "step_id": "step_cf840b25958641ee8cfd163d36f291f2",
+       "activity": {
+        "ts": 1796226245238,
+        "kind": "plan",
+        "noun": "拆解任务",
+        "label": "已拆解任务",
+        "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+        "status": "done",
+        "span_id": "model:602699a6116e4c819a9dc18a8d1ba465",
+        "parent_span_id": null
+       },
+       "trace_id": "8e9415b1e3394a8882ea67d473ef78ac",
+       "activity_key": "orchestrator_plan",
+       "usage_source": "actual",
+       "model_call_id": "mcall_d6847d6ab0a8487eaca443699d1a0754",
+       "prompt_tokens": 2793,
+       "cache_hit_tokens": 2560,
+       "cache_miss_tokens": 233,
+       "completion_tokens": 142,
+       "cache_creation_tokens": null
+      },
+      "created_at": "2026-12-02 15:44:05.238731+00:00"
+     },
+     {
+      "id": "evt_de856a0cad67464b9dc338a3941f26e4",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "sequence": 8,
+      "event_type": "step.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "step_id": "step_cf840b25958641ee8cfd163d36f291f2",
+       "step_index": 1
+      },
+      "created_at": "2026-12-02 15:44:05.240883+00:00"
+     },
+     {
+      "id": "evt_98388e39a5374ec2a4796509ed918856",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "sequence": 9,
+      "event_type": "run.reply_updated",
+      "payload_json": {
+       "text": "未查询到该公司相关信息。"
+      },
+      "created_at": "2026-12-02 15:44:05.247422+00:00"
+     },
+     {
+      "id": "evt_6eb99908b070400881da00c9609a505b",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "sequence": 10,
+      "event_type": "step.started",
+      "payload_json": {
+       "name": "model",
+       "step_id": "step_9d38a49e65d4458ca6ce570407658255",
+       "step_type": "model",
+       "step_index": 2
+      },
+      "created_at": "2026-12-02 15:44:05.250135+00:00"
+     },
+     {
+      "id": "evt_b65cdf9f3a08460e846ffe39e23c1e02",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "sequence": 11,
+      "event_type": "step.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "step_id": "step_9d38a49e65d4458ca6ce570407658255",
+       "step_index": 2
+      },
+      "created_at": "2026-12-02 15:44:05.252919+00:00"
+     },
+     {
+      "id": "evt_bd6f7506428d4f3dbc33cc25bf5590f6",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "sequence": 12,
+      "event_type": "run.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "display": "回复结束",
+       "actor_id": "celery:11:183683cc",
+       "to_status": "succeeded",
+       "actor_type": "worker",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-02 15:44:05.256746+00:00"
+     }
+    ],
+    "model_calls": [
+     {
+      "id": "mcall_d6847d6ab0a8487eaca443699d1a0754",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "step_id": "step_cf840b25958641ee8cfd163d36f291f2",
+      "provider": "qwen",
+      "model": "qwen3.7-flash",
+      "request_json": {
+       "model": "qwen3.7-flash",
+       "schema": {
+        "name": "orchestrator_plan",
+        "schema": {
+         "type": "object",
+         "required": [
+          "tasks",
+          "company_mentions",
+          "refers_to_current"
+         ],
+         "properties": {
+          "tasks": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "required": [
+             "id",
+             "name",
+             "input",
+             "depends_on",
+             "title"
+            ],
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "input": {
+              "type": "object"
+             },
+             "title": {
+              "type": "string"
+             },
+             "depends_on": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            },
+            "additionalProperties": false
+           }
+          },
+          "company_mentions": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "refers_to_current": {
+           "type": "boolean"
+          }
+         },
+         "additionalProperties": false
+        },
+        "strict": true
+       },
+       "system": "你是品牌经销商工作台的编排器。你不跟用户聊天或查询工具，只根据现在已有的工具（包含原生 tools，agent，MCP 等）输出运行时要执行的计划。\n\n## 可用工具（与 tools= 相同的 JSON；name 用 function.name，input 按 parameters 填）\n[\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"web_search\",\n      \"description\": \"检索公开网页，查找模型还不知道的当前信息、新闻或报告。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"query\": {\n            \"type\": \"string\",\n            \"description\": \"检索关键词\"\n          }\n        },\n        \"required\": [\n          \"query\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"translate\",\n      \"description\": \"用户要求翻译时，把文字译成另一种语言。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"target_language\": {\n            \"type\": \"string\",\n            \"description\": \"要译成的语言，例如英语、德语、中文\"\n          },\n          \"text\": {\n            \"type\": \"string\",\n            \"description\": \"要翻译的原话，当这些话就在这条用户消息里时填写\"\n          },\n          \"source\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"message\",\n              \"last_assistant\",\n              \"report\"\n            ],\n            \"description\": \"`text` 为空时，从哪里取文字\"\n          }\n        },\n        \"required\": [\n          \"target_language\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"exchange_rate\",\n      \"description\": \"查询汇率（欧洲央行，经由 Frankfurter）。用于货币换算的问题；不要编造汇率。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"base_currency\": {\n            \"type\": \"string\",\n            \"description\": \"源货币的 ISO 代码，例如 CNY、USD、EUR（也接受 RMB）\"\n          },\n          \"target_currency\": {\n            \"type\": \"string\",\n            \"description\": \"目标货币的 ISO 代码，例如 EUR、USD、CNY\"\n          },\n          \"amount\": {\n            \"type\": \"number\",\n            \"description\": \"要换算的源货币金额（默认 1）\"\n          }\n        },\n        \"required\": [\n          \"base_currency\",\n          \"target_currency\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"send_email\",\n      \"description\": \"用户明确要求给某人发邮件时发送。不要编造收件人。主题和正文尽量短、清楚。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"to\": {\n            \"type\": \"string\",\n            \"description\": \"收件人邮箱\"\n          },\n          \"subject\": {\n            \"type\": \"string\",\n            \"description\": \"邮件主题\"\n          },\n          \"body\": {\n            \"type\": \"string\",\n            \"description\": \"纯文本正文\"\n          },\n          \"cc\": {\n            \"type\": \"string\",\n            \"description\": \"可选的抄送地址\"\n          }\n        },\n        \"required\": [\n          \"to\",\n          \"subject\",\n          \"body\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_find\",\n      \"description\": \"Start here: a task in plain words -> the best endpoints (3 by default) of 827, each with the params the task supplies (URLs and @handles resolved), the params still missing, the credit cost and the exact call. Free; no key needed.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_endpoint\",\n      \"description\": \"Read before calling: one endpoint's purpose, params, where the rows are and up to 25 response fields, cost rule, paging, latency, timeout, next endpoints and a sample link. By id, platform+resource or path. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_estimate\",\n      \"description\": \"Exact credits before you spend: one call (id, platform+resource or path, plus the params you will send; calls for a job total; items for a walk) or a plan of several calls. Uses the API's estimator when available, else the bundled pricing. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_request\",\n      \"description\": \"Call one endpoint (platform+resource, or id, or path). Validated locally first (a bad call is free), quoted, refused above max_credits and confirmed above the threshold. A large page is cut at row boundaries; socialcrawl_collect result_id reads the rest. Spends credits; needs SOCIALCRAWL_API_KEY.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_collect\",\n      \"description\": \"Walk a paged endpoint (id, platform+resource or path) to `items` unique rows, the last page or max_credits: cursors supplied, duplicates dropped, stops on a 402, refused free when one page exceeds max_credits. Small results come back whole. Spends credits.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_account\",\n      \"description\": \"Free: balance (default, with this session's spend), transactions (ledger), usage (by api_key, day, endpoint or tag; ≤92 days), status (health; check before retrying a 502/503), freshness (vs live catalogue), notifications (inbox).\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_manage\",\n      \"description\": \"By area + action: monitors, cohorts, web (scrape, crawl, agents, page monitors, sessions), jobs, discover, search_runs (search lists, watches), creator_runs, review_history, events (feed, webhooks). Wrong fields refused free. Managing is free; scrapes, jobs, queries, run_more/include/comments, monitor runs bill.\\ndry_run: true quotes, creating nothing. rows_new alerts need track. Docs: discover-runs, search-runs.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  }\n]\n\n## 5 个 Agent 代理（name 必须写完整的代理名，带 _agent 后缀）\n- po_agent — 用户要求下采购单、修改采购单，或延续一张未完成的采购订单。系统不支持删除、取消或撤回采购单；用户要这类操作时不要排 po_agent，也不要排其他任务，返回空计划，由作答模型说明不支持。\n- contract_agent — 合同上传解析。用户上传合同文件后，你需要调用这个 agent。这里需要文件字节，不能只有文件名称。如果用户没有明确说要上传、解析合同（或相似含义），则不排这个任务。\n- report_agent — 按标准大纲以及用户要求写一份报告草稿。Report Agent 自己会有调用工具的计划，因此你只需要调用 report_agent 即可，即使判断需要有其他工具来辅助它，也不需要调用。\n- brand_agent — 关于品牌自有材料的问题（故事、规格、营销文案）。\n- data_agent — 判断用户需要的内容需要从已有数据库中获取，比如关于这个合作关系的订单、付款、动销、合同条款或产品目录的问题。\n  用户要一张图（饼图、折线图、柱状图、趋势图、占比图等）时，排一个 data_agent，input 里写 `\"chart\": true`，`columns` 写出画图需要的维度列和全部度量列；只有用户要的是整份月报或报告时才排 report_agent。\n\n规则：\n- 先快速判断是否需要使用工具，如果不需要，直接返回空数组。空计划不会进工具循环，由作答模型直接回复。\n- 这一轮真正要做的事都写进 tasks，可以有多项，可以根据用户要求有串行或并行的逻辑，tasks之间需要判断是否有依赖关系，实际运行时会把没有依赖的任务交给不同的 worker 一起执行。\n- 代理的 name 只能是上面写的代理名（`po_agent` 等）。工具的 name 只能是上一节「可用工具」里的函数名。不需要写 kind，运行时按 name 判断是代理还是工具。\n- 写报表时只排 report_agent，不要为同一份草稿再排 data_agent。用户另外问了一个数字问题时，再排一个 data_agent，并且不要放进 report_agent 的 depends_on。\n- po_agent、contract_agent、report_agent 这一轮只产出草稿。确认入库发生在各自的浮窗里，所以这三项可以同时出现。\n- 同一个会话里有未完成的采购单（收集中 / 待确认）时，计划里保留这一个 po_agent，同时仍可排其它任务，但不要再排第二个 po_agent。\n- 只有下一步要用上一步的结果时才填 depends_on。彼此独立的任务把 depends_on 留空。\n- 每个 data_agent 任务的 input 必须包含 `question`、`deliver` 和 `columns`。`columns` 写下游实际需要的结果列名；只要问题需要多个字段，全部列出，不要只写一个代表列。\n- `deliver` 只填 `answer` 或 `data`：本轮唯一任务是 data_agent、没有下游依赖时填 `answer`；有其他任务、需要汇总或存在下游依赖时填 `data`。\n- 某一步依赖上一步的正文时，不要在 input 里编占位句。运行时会把依赖步骤的结果补进后续工具的参数（例如检索结果补进 translate 的 text）。\n- 只有用户明确要求发邮件时才排 send_email；若用户要「翻译后发邮件」，再排 send_email 并 depends_on 翻译，运行时可将译文补进 body。\n- 不要编造 SKU、价格、日期或国家。每个任务的 input 里只放用户说过的内容。\n- 每个任务带一个 `title`：给用户看的短标题，不超过 16 个字，说明这一步在做什么（例如「生成10月月报」「查询采购金额」）。用用户的语言。不要写工具名或代理名。\n- 另外抽出用户点名的公司或品牌。你只抽取，不判断能不能查，也不要因为权限少排任务。\n- `company_mentions`：原文里的公司名、品牌名、经销商名。代词（我们、咱们、这个品牌）不要放进来。没有就空数组。\n- `refers_to_current`：用户在说当前页面上的这个品牌（我们、咱们、这个品牌）时为 true，否则 false。\n\n只返回一个原始 JSON 对象：\n{\"tasks\": [{\"id\": string, \"name\": string, \"title\": string, \"input\": object, \"depends_on\": [string]}], \"company_mentions\": [string], \"refers_to_current\": false}\n",
+       "messages": [
+        {
+         "role": "user",
+         "content": "=== 未完成采购单 ===\n有\n\n=== 附件 ===\n（无）\n\n=== 最近对话 ===\n（无）\n\n=== 消息 ===\n红牛的各个SKU最小起订量是多少？"
+        }
+       ]
+      },
+      "response_json": {
+       "json": {
+        "tasks": [
+         {
+          "id": "1",
+          "name": "data_agent",
+          "input": {
+           "columns": [
+            "sku_code",
+            "min_order_quantity"
+           ],
+           "deliver": "answer",
+           "question": "查询红牛品牌下所有SKU的最小起订量信息。"
+          },
+          "title": "查询红牛SKU最小起订量",
+          "depends_on": []
+         }
+        ],
+        "company_mentions": [
+         "红牛"
+        ],
+        "refers_to_current": false
+       }
+      },
+      "prompt_tokens": 2793,
+      "completion_tokens": 142,
+      "cache_hit_tokens": 2560,
+      "cache_miss_tokens": 233,
+      "cache_creation_tokens": null,
+      "usage_source": "actual",
+      "latency_ms": 3440,
+      "status": "succeeded",
+      "error_json": {},
+      "created_at": "2026-12-02 15:44:05.236572+00:00"
+     }
+    ],
+    "tool_calls": [],
+    "checkpoints": [
+     {
+      "id": "ckpt_e99bfb85bb8e4c1f904147e8bf258a1d",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "checkpoint_index": 1,
+      "state_json": {
+       "last": "user",
+       "context": [],
+       "orchestrator": {
+        "phase": "planned",
+        "tasks": [
+         {
+          "id": "1",
+          "kind": "agent",
+          "name": "data",
+          "input": {
+           "columns": [
+            "sku_code",
+            "min_order_quantity"
+           ],
+           "deliver": "answer",
+           "question": "查询红牛品牌下所有SKU的最小起订量信息。"
+          },
+          "title": "查询红牛SKU最小起订量",
+          "depends_on": []
+         }
+        ],
+        "results": {},
+        "wave_id": null,
+        "finished": [],
+        "wave_ids": []
+       },
+       "completed_tool_calls": []
+      },
+      "created_at": "2026-12-02 15:44:05.240883+00:00"
+     },
+     {
+      "id": "ckpt_f9eafb621f05435b8d7158944e032343",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "checkpoint_index": 2,
+      "state_json": {
+       "last": "user",
+       "context": [],
+       "orchestrator": {
+        "phase": "auth_blocked",
+        "tasks": [
+         {
+          "id": "1",
+          "kind": "agent",
+          "name": "data",
+          "input": {
+           "columns": [
+            "sku_code",
+            "min_order_quantity"
+           ],
+           "deliver": "answer",
+           "question": "查询红牛品牌下所有SKU的最小起订量信息。"
+          },
+          "title": "查询红牛SKU最小起订量",
+          "depends_on": []
+         }
+        ],
+        "results": {},
+        "wave_id": null,
+        "finished": [],
+        "wave_ids": [],
+        "auth_message": "未查询到该公司相关信息。",
+        "auth_outcome": "denied"
+       },
+       "completed_tool_calls": []
+      },
+      "created_at": "2026-12-02 15:44:05.246048+00:00"
+     }
+    ],
+    "usage_records": [
+     {
+      "id": "usage_cd6eef87ebc24567aeb09b65e9ec6e89",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "org_id": "dist-liancai",
+      "user_id": "user-liancai-chen",
+      "provider": "qwen",
+      "model": "qwen3.7-flash",
+      "prompt_tokens": 2793,
+      "completion_tokens": 142,
+      "cache_hit_tokens": 2560,
+      "cache_miss_tokens": 233,
+      "cache_creation_tokens": null,
+      "total_tokens": 2935,
+      "estimated_cost_cents": 0,
+      "usage_source": "actual",
+      "created_at": "2026-12-02 15:44:05.236572+00:00"
+     }
+    ],
+    "audit_logs": [
+     {
+      "id": "aud_75a057d51dfb48359b342254eb2dca3c",
+      "user_id": "celery:11:183683cc",
+      "org_id": "dist-liancai",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "metadata_json": {
+       "actor_id": "celery:11:183683cc",
+       "to_status": "running",
+       "actor_type": "worker",
+       "from_status": "queued",
+       "lease_owner": "celery:11:183683cc"
+      },
+      "created_at": "2026-12-02 15:44:01.762033+00:00"
+     },
+     {
+      "id": "aud_9d7ae8c48b5e4c6ebf68660c280b2dd9",
+      "user_id": "celery:11:183683cc",
+      "org_id": "dist-liancai",
+      "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+      "metadata_json": {
+       "status": "succeeded",
+       "actor_id": "celery:11:183683cc",
+       "to_status": "succeeded",
+       "actor_type": "worker",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-02 15:44:05.256746+00:00"
+     }
+    ],
+    "outbox": [
+     {
+      "id": "obx_34d950f9e8ef424b80b50bb9cd28dfe1",
+      "job_type": "execute_run",
+      "payload_json": {
+       "run_id": "run_ba88d873d965415c99b91f529d8cdc8d",
+       "run_type": "chat",
+       "trace_id": "8e9415b1e3394a8882ea67d473ef78ac"
+      },
+      "status": "dispatched",
+      "attempts": 0,
+      "max_attempts": 3,
+      "next_attempt_at": "2026-12-02 15:44:01.752250+00:00",
+      "last_error_json": null,
+      "created_at": "2026-12-02 15:44:01.752250+00:00",
+      "dispatch_at": "2026-12-02 15:44:01.759984+00:00"
+     }
+    ],
+    "dead_letters": []
+   }
+  }
+ }
+}

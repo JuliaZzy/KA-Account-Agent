@@ -1,8 +1,8 @@
-"""Public web search through the local Open-WebSearch daemon.
+"""本地 Open-WebSearch 守护进程的公开网页检索。
 
-Compose runs `node build/index.js serve` and injects `WEB_SEARCH_URL`
-(`http://web-search:3210`). This is the daemon HTTP API, not the image's
-default MCP server. Engines stay Baidu and Bing; the query is sent as-is.
+Compose 跑 `node build/index.js serve`，并注入 `WEB_SEARCH_URL`
+（`http://web-search:3210`）。这是守护进程的 HTTP 接口，不是镜像默认的 MCP。
+引擎固定百度、必应；查询原文送出，不再改写。
 """
 
 from __future__ import annotations
@@ -13,7 +13,12 @@ import urllib.request
 from typing import Any
 
 from ..config import env
-from ..resilience import ProviderError, classify, classify_status
+from ..resilience import (
+    ClassifiedError,
+    ProviderError,
+    observe_error,
+    tool_error_result,
+)
 
 DEFAULT_URL = "http://web-search:3210"
 ENGINES = ("baidu", "bing")
@@ -39,7 +44,7 @@ SCHEMA: dict[str, Any] = {
 def search(query: str, *, count: int = MAX_COUNT, base_url: str | None = None) -> list[dict[str, str]]:
     root = (base_url if base_url is not None else env("WEB_SEARCH_URL", DEFAULT_URL)).strip().rstrip("/")
     if not root:
-        raise RuntimeError("WEB_SEARCH_URL is not set")
+        raise ClassifiedError("config", "WEB_SEARCH_URL is not set", code="CONFIG")
     limit = max(1, min(count, MAX_COUNT))
     body = json.dumps({
         "query": query,
@@ -54,9 +59,9 @@ def search(query: str, *, count: int = MAX_COUNT, base_url: str | None = None) -
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
             payload = json.loads(resp.read().decode())
-    except urllib.error.HTTPError as err:
-        kind, _retryable = classify_status(err.code)
-        raise ProviderError(PROVIDER, "search", kind, status_code=err.code) from err
+    except Exception as err:
+        observe_error(err, boundary="web_search", provider=PROVIDER, model="search", operation="web.search")
+        raise
     if not isinstance(payload, dict) or payload.get("status") != "ok":
         raise ProviderError(PROVIDER, "search", "server_error")
     pages = (payload.get("data") or {}).get("results") or []
@@ -81,5 +86,4 @@ def run(arguments: dict[str, Any], **_kwargs: Any) -> dict[str, Any]:
     try:
         return {"ok": True, "data": {"results": search(query)}, "error": None}
     except Exception as err:
-        kind = classify(err)
-        return {"ok": False, "data": None, "error": str(err), "code": kind.code}
+        return tool_error_result(err)

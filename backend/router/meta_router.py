@@ -10,6 +10,7 @@ from .. import service
 from ..db import Database
 from ..deps import get_db
 from ..memory import KIND_LABELS
+from ..resilience import budget_text
 from ..schemas import PRODUCT_STATUS_VALUES
 from ..services.entry_guard import org_budget
 
@@ -31,9 +32,10 @@ def meta() -> dict[str, Any]:
 
 
 @router.get("/api/quota")
-def quota(org_id: str, db: Database = Depends(get_db)) -> dict[str, bool]:
+def quota(org_id: str, db: Database = Depends(get_db)) -> dict[str, Any]:
     """Whether this distributor's daily token or cost cap is already spent."""
-    return {"exhausted": org_budget(db, org_id, "", warn=False) == "over"}
+    exhausted = org_budget(db, org_id, "", warn=False) == "over"
+    return {"exhausted": exhausted, "message": budget_text("org") if exhausted else None}
 
 
 @router.get("/api/partnerships")

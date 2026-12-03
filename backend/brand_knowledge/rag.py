@@ -16,11 +16,13 @@ from __future__ import annotations
 import json
 import math
 import re
+import time
 import urllib.error
 import urllib.request
 from typing import Any
 
 from ..config import embedding_settings, milvus_uri, rerank_settings
+from ..resilience import ClassifiedError, observe_error, to_error_json
 from .chunk import chunks_from_pages
 
 TOP_K = 5
@@ -34,8 +36,12 @@ _ID = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 _TEXT_MAX = 8000
 
 
-class RagUnavailable(RuntimeError):
-    """Embedding endpoint or Milvus is not configured, or could not be reached."""
+class RagUnavailable(ClassifiedError):
+    """检索配置缺失；已有的网络或 SDK 异常不能转换成这个领域错误。"""
+
+    kind = "config"
+    code = "RETRIEVAL_UNAVAILABLE"
+    boundary = "retrieval"
 
 
 def source_label(name: str | None, page: Any, *, doc: str | None = None) -> str:
@@ -72,7 +78,12 @@ def _brand(brand_id: str) -> str:
 
 
 def embed(texts: list[str]) -> list[list[float]]:
-    """Embed in batches of 10. The chat model is not this client."""
+    """每批最多十段，发送前扣 run 预算；SDK 不自行重试，失败交给任务调度层。"""
+    from ..db import utcnow
+    from ..llm.calls import ModelBudgetExceeded, ModelResult, _budget
+    from ..llm.context import current_call_context
+    from ..run_policy import run_deadline
+
     settings = embedding_settings()
     if not settings.base_url:
         raise RagUnavailable(
@@ -83,13 +94,44 @@ def embed(texts: list[str]) -> list[list[float]]:
         raise RagUnavailable("EMBEDDING_API_KEY is not set.")
     from openai import OpenAI
 
-    client = OpenAI(api_key=settings.api_key, base_url=settings.base_url, timeout=60, max_retries=1)
+    client = OpenAI(api_key=settings.api_key, base_url=settings.base_url, timeout=60, max_retries=0)
+    context = current_call_context()
     out: list[list[float]] = []
-    for i in range(0, len(texts), _BATCH):
-        resp = client.embeddings.create(
-            model=settings.model, input=texts[i:i + _BATCH], dimensions=settings.dimensions,
-        )
-        out += [d.embedding for d in resp.data]
+    try:
+        for i in range(0, len(texts), _BATCH):
+            gate = _budget(context.db, context.run_id, context.step_id, "embedding")
+            timeout = 60.0
+            if context.db is not None and context.run_id:
+                if isinstance(gate, ModelResult) or not context.db.reserve_embedding_attempt(context.run_id):
+                    raise ModelBudgetExceeded()
+                deadline = run_deadline(context.db.find_agent_run_by_id(context.run_id) or {})
+                if deadline is not None:
+                    timeout = max(0.001, min(timeout, (deadline - utcnow()).total_seconds()))
+            started = time.monotonic()
+            error, resp = None, None
+            try:
+                resp = client.embeddings.create(
+                    model=settings.model, input=texts[i:i + _BATCH], dimensions=settings.dimensions, timeout=timeout,
+                )
+                out += [d.embedding for d in resp.data]
+            except Exception as exc:
+                observe_error(exc, boundary="provider", provider="embedding", model=settings.model,
+                              operation="embedding.create")
+                error = to_error_json(exc)
+                raise
+            finally:
+                if context.db is not None and context.run_id and context.step_id:
+                    usage = getattr(resp, "usage", None)
+                    context.db.insert_model_call(
+                        context.run_id, context.step_id, provider="embedding", model=settings.model,
+                        request={"input_count": len(texts[i:i + _BATCH])}, response={},
+                        prompt_tokens=int(getattr(usage, "prompt_tokens", 0) or 0), completion_tokens=0,
+                        latency_ms=int((time.monotonic() - started) * 1000),
+                        status="failed" if error is not None else "succeeded", error=error,
+                        usage_source="unknown" if usage is None else "actual",
+                    )
+    finally:
+        client.close()
     return out
 
 
@@ -102,7 +144,8 @@ def _milvus():
     try:
         return MilvusClient(uri)
     except Exception as err:
-        raise RagUnavailable(f"could not reach Milvus at {uri}") from err
+        observe_error(err, boundary="retrieval", provider="milvus", operation="milvus.connect")
+        raise
 
 
 def _ensure(client, dimension: int) -> None:
@@ -251,14 +294,12 @@ def rerank(question: str, hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             payload = json.loads(resp.read().decode())
-    except urllib.error.HTTPError as err:
-        detail = err.read().decode("utf-8", errors="replace")[:300]
-        raise RagUnavailable(f"rerank HTTP {err.code}: {detail}") from err
-    except urllib.error.URLError as err:
-        raise RagUnavailable(f"rerank request failed: {err.reason}") from err
+    except Exception as err:
+        observe_error(err, boundary="retrieval", provider="rerank", model=settings.model, operation="rerank.score")
+        raise
     results = payload.get("results") if isinstance(payload, dict) else None
     if not isinstance(results, list) or not results:
-        raise RagUnavailable("rerank returned no scores.")
+        raise ClassifiedError("bad_response", "rerank returned no scores.", code="RETRIEVAL_BAD_RESPONSE")
     ordered: list[dict[str, Any]] = []
     for item in results:
         if not isinstance(item, dict):
@@ -269,7 +310,7 @@ def rerank(question: str, hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
         score = item.get("relevance_score", item.get("score"))
         ordered.append({**pool[index], "score": score})
     if not ordered:
-        raise RagUnavailable("rerank returned no scores.")
+        raise ClassifiedError("bad_response", "rerank returned no scores.", code="RETRIEVAL_BAD_RESPONSE")
     return ordered[:TOP_K]
 
 

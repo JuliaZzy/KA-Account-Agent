@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from backend.app import create_app
 from backend.contract import ingest_extraction
 from backend.llm import FakeLLM
+from backend.resilience import budget_text
 from backend.schemas import Partnership, Product
 
 
@@ -15,13 +16,17 @@ def client(db, llm=None) -> TestClient:
 
 
 def test_quota_reports_the_org_day(db, monkeypatch):
-    assert client(db).get("/api/quota", params={"org_id": "dist-1"}).json() == {"exhausted": False}
+    assert client(db).get("/api/quota", params={"org_id": "dist-1"}).json() == {
+        "exhausted": False, "message": None,
+    }
     monkeypatch.setenv("KA_ACCOUNT_ORG_DAILY_TOKENS", "1")
     monkeypatch.setattr(
         db, "org_daily_usage",
         lambda _org: {"total_tokens": 5, "estimated_cost_cents": 0, "unknown_usage_calls": 0},
     )
-    assert client(db).get("/api/quota", params={"org_id": "dist-1"}).json() == {"exhausted": True}
+    assert client(db).get("/api/quota", params={"org_id": "dist-1"}).json() == {
+        "exhausted": True, "message": budget_text("org"),
+    }
 
 
 def test_meta_lists_desk_configuration(db):
@@ -75,6 +80,46 @@ def test_sessions_list_is_newest_first(db):
     rows = c.get("/api/sessions", params={"partnership_id": "ps-1", "user_id": "u-a"}).json()
     assert [r["id"] for r in rows[:2]] == [second, first]
     assert "history" not in rows[0]
+
+
+def test_dropping_a_standalone_chart_leaves_the_report_chart(db):
+    db.upsert_user("u-a", "dist-1", "Ada")
+    c = client(db)
+    sid = c.post("/api/sessions", json={"partnership_id": "ps-1", "user_id": "u-a"}).json()["id"]
+    option = {"series": [{"type": "line", "data": [1]}]}
+    db.update_session(sid, history=[
+        {"role": "user", "content": "画两张图"},
+        {"role": "assistant", "content": "好的", "charts": [
+            {"id": "chart_001", "title": "销量", "echarts_option": option},
+            {"id": "chart_002", "title": "占比", "echarts_option": option},
+        ]},
+        {"role": "assistant", "content": "月报", "report_draft": True, "charts": [
+            {"id": "chart_001", "title": "月报趋势", "echarts_option": option},
+        ], "query_charts": [
+            {"id": "chart_009", "title": "渠道", "echarts_option": option},
+        ]},
+    ])
+    dropped = c.post(
+        f"/api/sessions/{sid}/charts/drop",
+        params={"user_id": "u-a"},
+        json={"history_index": 1, "chart_id": "chart_001"},
+    )
+    assert dropped.status_code == 200
+    assert [chart["title"] for chart in db.session(sid)["history"][1]["charts"]] == ["占比"]
+    refused = c.post(
+        f"/api/sessions/{sid}/charts/drop",
+        params={"user_id": "u-a"},
+        json={"history_index": 2, "chart_id": "chart_001"},
+    )
+    assert refused.status_code == 404
+    assert c.post(
+        f"/api/sessions/{sid}/charts/drop",
+        params={"user_id": "u-a"},
+        json={"history_index": 2, "chart_id": "chart_009"},
+    ).status_code == 200
+    report = db.session(sid)["history"][2]
+    assert report["charts"][0]["title"] == "月报趋势"
+    assert "query_charts" not in report
 
 
 def test_orders_include_the_submitted_day(db):

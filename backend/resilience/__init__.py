@@ -1,14 +1,7 @@
-"""How a model failure is classified, retried, switched, and broken.
+"""异常识别、补偿策略和 Redis 熔断的公共入口。
 
-Three modules, one decision:
-
-- `errors` names the failure and reads the kind a boundary already declared.
-- `policy` says whether that kind waits, spends an attempt, switches model, or opens the breaker.
-- `breaker` keeps the per-brand circuit in Redis.
-
-The worker still writes the outbox and the run status. `call_model_async` still
-picks the next candidate. Those steps apply this package; they do not carry a
-second copy of the rules.
+registry 识别原始异常，errors 保留诊断，policy 决定动作，breaker 维护并发状态。
+worker 和模型路由只执行决策，不另建分类表。
 """
 
 from . import breaker
@@ -21,12 +14,15 @@ from .errors import (
     ErrorKind,
     ModelCapacityExceeded,
     ProviderError,
+    budget_text,
     classify,
-    classify_status,
     hands_off_to_worker,
+    observe_error,
     parse_retry_after,
-    provider_error_from_http,
-    translate_provider_error,
+    redact,
+    safe_text,
+    to_error_json,
+    tool_error_result,
 )
 from .policy import fallback_group, kind_policy
 
@@ -40,12 +36,15 @@ __all__ = [
     "ModelCapacityExceeded",
     "ProviderError",
     "breaker",
+    "budget_text",
     "classify",
-    "classify_status",
     "fallback_group",
     "hands_off_to_worker",
     "kind_policy",
+    "observe_error",
     "parse_retry_after",
-    "provider_error_from_http",
-    "translate_provider_error",
+    "redact",
+    "safe_text",
+    "to_error_json",
+    "tool_error_result",
 ]

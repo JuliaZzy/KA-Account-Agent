@@ -22,6 +22,7 @@ from email.message import EmailMessage
 from typing import Any
 
 from ..config import env
+from ..resilience import observe_error
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -186,10 +187,14 @@ def run(arguments: dict[str, Any], **_kwargs: Any) -> dict[str, Any]:
     refusal = preflight(arguments)
     if refusal is not None:
         raise MailError(*refusal)
-    data = send(
-        to=str(arguments.get("to") or ""),
-        subject=str(arguments.get("subject") or ""),
-        body=str(arguments.get("body") or ""),
-        cc=str(arguments.get("cc") or ""),
-    )
+    try:
+        data = send(
+            to=str(arguments.get("to") or ""),
+            subject=str(arguments.get("subject") or ""),
+            body=str(arguments.get("body") or ""),
+            cc=str(arguments.get("cc") or ""),
+        )
+    except Exception as exc:
+        observe_error(exc, boundary="smtp", provider="smtp", operation="smtp.send")
+        raise
     return {"ok": True, "data": data, "error": None}

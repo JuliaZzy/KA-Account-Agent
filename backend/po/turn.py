@@ -181,6 +181,7 @@ def order_result(prepared: PoPrepared, bundle: Bundle, *, clear_po: bool = False
         "summary": build_draft_summary(
             prepared.slots, check, bundle.settings, bundle.partnership.currency,
         ),
+        "submitted": False,
         "confirm_token": prepared.token,
         "confirm_hash": prepared.draft_hash,
         "confirm_expires_at": expires,

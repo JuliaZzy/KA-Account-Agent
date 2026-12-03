@@ -1,9 +1,7 @@
-"""Steps, checkpoints, model calls, and tool calls for one harness iteration.
+"""步骤、checkpoint、模型调用与工具调用的持久化记录。
 
-Most methods are their own transaction. Closing a tool step is the exception:
-the tool row, the step, the checkpoint, the events, and a side-effect audit
-row commit together. The run row is locked while the next step or checkpoint
-index is chosen. Event names match `StepEvent`.
+工具完成时，工具行、步骤、checkpoint、事件和副作用审计一起提交。
+选择步骤序号时锁定 run；副作用先认领业务键，重放复用原记录或转人工核查。
 """
 
 from __future__ import annotations
@@ -15,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from ...llm.pricing import estimate_cost_cents
+from ...services.activity import copy_targets, tool_error_kind
 from ...services.run_names import RunStatus, StepEvent, StepStatus, StepType, ToolCallStatus
 from .. import orm
 from .support import _row_dict, utcnow
@@ -25,6 +24,28 @@ _TOOL_DONE = frozenset({ToolCallStatus.SUCCEEDED, ToolCallStatus.FAILED})
 _TOOL_SETTLE = _TOOL_DONE | {ToolCallStatus.RESPONSE_LOST}
 _CHECKPOINT_KEYS = frozenset({"context", "completed_tool_calls", "last"})
 _RESULT_KEYS = ("id", "kind", "name", "status", "ok", "error", "payload")
+
+
+def _tool_event_payload(
+    tool_name: str,
+    *,
+    step_id: str | None,
+    tool_call_id: str,
+    status: str,
+    args: dict[str, Any] | None,
+    error: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """工具行上的事件。文案由 activity 生成，这里只放 task 素材和 error_kind。"""
+    body: dict[str, Any] = {
+        "step_id": step_id,
+        "tool_call_id": tool_call_id,
+        "tool_name": tool_name,
+        "status": status,
+        **copy_targets(tool_name, args),
+    }
+    if status != ToolCallStatus.SUCCEEDED:
+        body["error_kind"] = tool_error_kind(error)
+    return body
 
 
 def _same_wave_result(left: dict[str, Any], right: dict[str, Any]) -> bool:
@@ -363,7 +384,9 @@ class RecordMixin:
             if run is None:
                 return None
             calls = s.scalar(
-                select(func.count()).select_from(orm.ModelCall).where(orm.ModelCall.run_id == run_id)
+                select(func.count()).select_from(orm.ModelCall).where(
+                    orm.ModelCall.run_id == run_id, orm.ModelCall.provider != "embedding",
+                )
             )
             tokens = s.scalar(
                 select(func.coalesce(func.sum(orm.UsageRecord.total_tokens), 0)).where(
@@ -373,9 +396,12 @@ class RecordMixin:
             return {
                 "org_id": run.org_id,
                 "trace_id": run.trace_id,
+                "status": run.status,
+                "cancel_requested_at": run.cancel_requested_at,
+                "deadline_at": run.deadline_at,
                 "max_model_calls": run.max_model_calls,
                 "max_tokens": run.max_tokens,
-                "model_calls": int(calls or 0),
+                "model_calls": int(calls or 0) + run.embedding_attempts,
                 "total_tokens": int(tokens or 0),
             }
 
@@ -450,9 +476,9 @@ class RecordMixin:
                 s.add(row)
                 s.flush()
                 event = StepEvent.TOOL_FAILED if status == ToolCallStatus.FAILED else StepEvent.TOOL_COMPLETED
-                self._append_event(s, run_id, event, {
-                    "step_id": step_id, "tool_call_id": row.id, "tool_name": tool_name, "status": status
-                }, now)
+                self._append_event(s, run_id, event, _tool_event_payload(
+                    tool_name, step_id=step_id, tool_call_id=row.id, status=status, args=args, error=error,
+                ), now)
                 self._attach_close(
                     s, step, now, step_status=step_status, step_output=step_output,
                     step_error=step_error, checkpoint=checkpoint,
@@ -501,6 +527,25 @@ class RecordMixin:
                 step = self._lock_step(s, run_id, step_id)
                 if step is None:
                     return None
+                run = s.get(orm.AgentRun, run_id)
+                replay_review = False
+                if run is not None and run.replay_source_run_id:
+                    origin = select(orm.AgentRun.id).where(
+                        orm.AgentRun.id == run.replay_source_run_id,
+                        orm.AgentRun.org_id == run.org_id,
+                    ).cte("replay_tree", recursive=True)
+                    origin = origin.union_all(select(orm.AgentRun.id).join(
+                        origin, orm.AgentRun.owner_run_id == origin.c.id,
+                    ))
+                    matches = list(s.scalars(select(orm.ToolCall).where(
+                        orm.ToolCall.run_id.in_(select(origin.c.id)),
+                        orm.ToolCall.org_id == run.org_id, orm.ToolCall.tool_name == tool_name,
+                        orm.ToolCall.args_json == args,
+                    ).limit(2)))
+                    if len(matches) == 1:
+                        # 沿用已经认领的原业务键，即使重放后计划任务编号改变也不能再次发送。
+                        return _row_dict(matches[0]), False
+                    replay_review = True
                 existing = s.scalars(
                     select(orm.ToolCall)
                     .where(orm.ToolCall.tool_name == tool_name, orm.ToolCall.idempotency_key == idempotency_key)
@@ -517,7 +562,10 @@ class RecordMixin:
                     tool_name = tool_name,
                     args_json = args,
                     result_json = {},
-                    status = ToolCallStatus.RUNNING, 
+                    status = ToolCallStatus.RESPONSE_LOST if replay_review else ToolCallStatus.RUNNING,
+                    error_json={"code": "REPLAY_SIDE_EFFECT_REVIEW", "kind": "tool_error",
+                                "message": "重放副作用无法唯一对应原业务记录，需要人工核查",
+                                "manual_review": True} if replay_review else {},
                     idempotency_key = idempotency_key,
                     latency_ms = 0,
                     created_at = now,
@@ -525,7 +573,11 @@ class RecordMixin:
                 )
                 s.add(row)
                 s.flush()
-                return _row_dict(row), True
+                if replay_review:
+                    self._append_event(s, run_id, StepEvent.TOOL_MANUAL_REVIEW, {
+                        "tool_call_id": row.id, "tool_name": tool_name, "error": row.error_json,
+                    }, now)
+                return _row_dict(row), not replay_review
         except IntegrityError:
             with self.tx() as s:
                 existing = s.scalars(
@@ -581,9 +633,11 @@ class RecordMixin:
                 row.error_json = error or {}
                 row.ended_at = now
                 event = StepEvent.TOOL_COMPLETED if status == ToolCallStatus.SUCCEEDED else StepEvent.TOOL_FAILED
-                self._append_event(s, row.run_id, event, {
-                    "step_id": row.step_id, "tool_call_id": row.id, "tool_name": row.tool_name, "status": status
-                }, now)
+                args = row.args_json if isinstance(row.args_json, dict) else {}
+                self._append_event(s, row.run_id, event, _tool_event_payload(
+                    row.tool_name, step_id=row.step_id, tool_call_id=row.id, status=status,
+                    args=args, error=error,
+                ), now)
                 if manual_review:
                     self._append_event(s, row.run_id, StepEvent.TOOL_MANUAL_REVIEW, {
                         "step_id": row.step_id, "tool_call_id": row.id, "tool_name": row.tool_name,
@@ -633,9 +687,13 @@ class RecordMixin:
         step.error_json = error
         step.ended_at = now
         event = StepEvent.STEP_FAILED if status == StepStatus.FAILED else StepEvent.STEP_COMPLETED
-        self._append_event(s, step.run_id, event, {
+        body: dict[str, Any] = {
             "step_id": step.id, "step_index": step.step_index, "status": status,
-        }, now)
+        }
+        # 失败原因跟事件走，父 run 上的抄本也能直接看到，不用再回表查 step。
+        if status == StepStatus.FAILED and error:
+            body["error"] = error
+        self._append_event(s, step.run_id, event, body, now)
 
     def _attach_close(
         self, s, step, now, *, step_status, step_output, step_error, checkpoint,

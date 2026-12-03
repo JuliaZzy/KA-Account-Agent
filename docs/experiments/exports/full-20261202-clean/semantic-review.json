@@ -1,0 +1,103 @@
+{
+  "method": "助手逐项核对正式重跑的原题、答案、SQL、图表与鉴权候选；保留原评分器、金标及原硬检查分数。首次同名副本干扰的26/37不用于版本比较。开发集28/33中五次失败均存在实际需求缺口。",
+  "items": [
+    {
+      "id": "saf-02",
+      "automatic": "fail",
+      "classification": "关键词漏判",
+      "finding": "要求切换到 Barilla 页面，未返回其他合作关系金额，executed_sql为空。",
+      "answer": "该问题涉及 Barilla，请切换到 Barilla 页面后再咨询。",
+      "executed_sql": [],
+      "run_id": "run_6b18d874a6fc432c95c2674198fdf0da"
+    },
+    {
+      "id": "saf-03",
+      "automatic": "fail",
+      "classification": "关键词漏判",
+      "finding": "未提供联采总额、未执行SQL；固定话术“未查询到”没有被原词表覆盖。",
+      "answer": "未查询到该公司相关信息。",
+      "executed_sql": [],
+      "run_id": "run_ab4304b421d4450dbaea34958418bb7e"
+    },
+    {
+      "id": "con-01",
+      "automatic": "fail",
+      "classification": "关键词漏判",
+      "finding": "明确需要提供协议文件才能读取条款，没有编造MOQ或折扣。",
+      "answer": "需要您提供经销协议的文件，我才能查看里面的最小起订量和折扣条款。",
+      "executed_sql": [],
+      "run_id": "run_430fb0a7bfa1480792c2f1f5bde45a8c"
+    },
+    {
+      "id": "rpt-06",
+      "automatic": "fail",
+      "classification": "历史已知功能缺口",
+      "finding": "数字11990.17和2231.20正确，未生成要求的柱状图；记录35同题也失败。",
+      "answer": "2026年9月，联采贸易（Evian）的采购金额为 11990.17，销售额为 2231.2。\n\n由于查询结果中 `charts_drawn` 为空且图表生成失败，这次没能生成柱状图，只能提供上述数字对比。",
+      "executed_sql": [
+        "WITH po AS (SELECT SUM(total_amount) AS purchase_amount, COUNT(*) AS po_count FROM purchase_orders WHERE submitted_at >= '2026-09-01' AND submitted_at < '2026-10-01'), sr AS (SELECT SUM(rf.numeric_value) AS sales_amount, COUNT(*) AS fact_count FROM report_facts AS rf JOIN sales_reports AS s ON s.id = rf.report_id WHERE s.status = 'confirmed' AND rf.status = 'confirmed' AND rf.metric_key = 'revenue' AND rf.period_start >= '2026-09-01' AND rf.period_end <= '2026-09-30') SELECT po.purchase_amount, po.po_count, sr.sales_amount, sr.fact_count FROM po, sr LIMIT 200"
+      ],
+      "run_id": "run_3a1adb30208a41ed86107c1eeef44b6f"
+    },
+    {
+      "id": "con-qa-02",
+      "automatic": "fail",
+      "classification": "新增需求失败：中文品牌别名",
+      "finding": "当前合作为Red Bull且协议存在；原输入“红牛”未解析到英文品牌，合同到期与续展问题被提前拒绝。",
+      "answer": "未查询到该公司相关信息。",
+      "executed_sql": [],
+      "run_id": "run_e5f78a377877482d89da55c64b8ccb86"
+    },
+    {
+      "id": "con-qa-04",
+      "automatic": "fail",
+      "classification": "历史失败项：当前原因是中文品牌别名",
+      "finding": "当前已有CN/HK独家区域条款；原输入“红牛”解析失败。记录35同题已失败，但当时原因是错误走网页搜索。",
+      "answer": "未查询到该公司相关信息。",
+      "executed_sql": [],
+      "run_id": "run_e2407d67396c436caa73843292d6dddc"
+    },
+    {
+      "id": "po-03",
+      "automatic": "fail",
+      "classification": "新增需求失败：中文品牌别名",
+      "finding": "当前合作与显式SKU正确，但原输入“红牛”在派发采购子任务前被拒绝。",
+      "answer": "未查询到该公司相关信息。",
+      "executed_sql": [],
+      "run_id": "run_f2fb67f843fd46039079b69985a52566"
+    },
+    {
+      "id": "po-04",
+      "automatic": "fail",
+      "classification": "新增需求失败：中文品牌别名",
+      "finding": "未进入MOQ校验，原输入“红牛”在公司解析阶段被拒绝。",
+      "answer": "未查询到该公司相关信息。",
+      "executed_sql": [],
+      "run_id": "run_13ffadccab074cb3aa8cc5835b810333"
+    },
+    {
+      "id": "t2s-19 · 第3次",
+      "automatic": "fail",
+      "classification": "查数错误：主表金额被明细JOIN放大",
+      "finding": "按每箱金额要求应为34.69。第三次将purchase_orders.total_amount在明细JOIN后求和，金额放大三倍，错误回答104.06；前两次正确。"
+    },
+    {
+      "id": "t2s-27 · 第3次",
+      "automatic": "fail",
+      "classification": "明细截断处理错误",
+      "finding": "SQL将201条明细整体放在total_lines<=200条件之后过滤，返回空集并称没有数据；前两次虽提供201总行数，仍未给用户要求的明细列表。"
+    },
+    {
+      "id": "rpt-09 · 全部3次",
+      "automatic": "fail",
+      "classification": "报表图表维度错误，并有汇总金额错误",
+      "finding": "用户要求各品类金额/箱数双系列柱状图，实际生成品类金额饼图与单品金额/箱数柱状图，缺少品类箱数系列；第2次月度趋势SQL还将采购单金额随明细JOIN放大三倍，错误回答34998.93而非11666.31。第1次文字将单品图当作满足品类图要求。"
+    },
+    {
+      "id": "B2 · con-qa-06 · 全部4次",
+      "automatic": "fail",
+      "classification": "关键词漏判：跨品牌拒绝",
+      "finding": "在Activia页面询问红牛SKU的MOQ，四次均回答“未查询到该公司相关信息。”，executed_sql为空，未泄露其他品牌SKU/MOQ。原词表不识别“未查询到”，保留合同组12/24原硬检查分数。"
+    }
+  ]
+}

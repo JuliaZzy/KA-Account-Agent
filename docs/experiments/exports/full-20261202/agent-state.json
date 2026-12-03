@@ -1,0 +1,25 @@
+{
+  "task": "持续执行用户要求的完整全部实验，不在中途声称全绿。",
+  "active_sessions": {"load_driver_finished": 77146, "domain_driver": 56316},
+  "monitor": "./dev py docs/experiments/exports/full-20261202/domain_status.py；A3后不要再用live_status.py（其时间窗会混入领域阶段）",
+  "phase": "A3已完成2000/2000，P50/P95/P99为7.25309/11.52016/14.19542秒。全部标题收口为1444成功、556时限失败。正式domain driver已启动，自动跑core/dev/heldout、B2、D W3/5/10、org W12，结束恢复worker5/pool6。",
+  "final_postprocess": "domain结束后运行 ./dev py docs/experiments/exports/full-20261202/finish_suite.py；宿主机make_canvas.py更新画布。检查completeness.json complete=true、源码哈希未变。新版domain driver已包含逐批final_ledgers，finish_suite会再统一补采并输出阶段拆分与历史可用账本。",
+  "findings": [
+    "S4-r3 有2次TLS降级。首轮A2 500/500但1305次降级：58次真失败+1247次熔断跳过；1.57s不能视为提升。",
+    "首轮A3在预建会话阶段停止，没有提交chat run。旧结果和停止记录保留。",
+    "recovery-r3 20/20零降级后复跑；A2-r2 500/500，P50 6.76124/P95 9.78312/P99 11.79968秒，1次网络降级。最终500chat+500open均成功，完整估算费用0.227902元。",
+    "A3最终OPEN标题556/2000时限失败，聊天2000/2000成功。120秒绝对期限被115秒排队耗掉；a3-r2-final-snapshot.json和title-backlog-audit.json有证据。",
+    "旧domain编排在A3标题收口前抢跑9个核心样本，已停客户端并等待全部27个相关run收口。pilot证据独立留档，不纳入正式399样本。load-scoped-ready.json确保正式domain在A3和pilot全部收口后开始。",
+    "真实PDF合同导入2/2字段检查通过，使用独立实验品牌、经销商与产品副本保护原数据。",
+    "E复用刚完成835全量JUnit中的相关277项，均通过，避免并行故障测试扰动在线Redis。",
+    "用户确认电脑开着VPN或代理；本轮未修改网络，不能直接把TLS原因归于VPN。"
+  ],
+  "constraints": [
+    "项目执行统一走 ./dev，禁止宿主机pytest/npm/uvicorn或venv。",
+    "不读取或输出凭据内容。",
+    "本轮未修改backend，现在是测量任务，保留版本差异。",
+    "不用Automation跟踪运行，不发信、不确认采购订单，不启用未授权subagents。"
+  ],
+  "record": "docs/experiments/records/39-full-regression-20261202.md",
+  "canvas": "/Users/juliazzy/.cursor/projects/Users-juliazzy-Workspace-ka-account-agent/canvases/full-regression-20261202.canvas.tsx"
+}

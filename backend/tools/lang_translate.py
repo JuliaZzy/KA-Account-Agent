@@ -17,8 +17,7 @@ SYSTEM = """你是一名专业的翻译，请把用户给出的文字译成用�
 Source = Literal["message", "last_assistant", "report"]
 SOURCES = ("message", "last_assistant", "report")
 
-# Shown to the model (OpenAI tools=). `run` reads the same keys. `text` is optional
-# because source=report | last_assistant takes the string from session context.
+# 模型与 run 使用同一组参数；原文可从会话里的报告或上一条回复取得。
 SCHEMA: dict[str, Any] = {
     "type": "function",
     "function": {
@@ -55,8 +54,7 @@ def _source_key(raw: Any) -> Source:
 
 
 def resolve_text(arguments: dict[str, Any], context: dict[str, Any] | None) -> str:
-    """Pick the string to translate. Explicit `text` wins; otherwise `source` names a
-    field on `context` that the orchestrator already filled from the session."""
+    """优先使用显式原文，否则按 source 从已填入的会话上下文取文字。"""
     explicit = str(arguments.get("text") or "").strip()
     if explicit:
         return explicit
@@ -79,7 +77,7 @@ def resolve_text(arguments: dict[str, Any], context: dict[str, Any] | None) -> s
 
 
 async def translate(*, text: str, target_language: str) -> str:
-    """One cheap official chat call. The reply text is the translation."""
+    """通过一次低成本模型调用翻译，回复文本即译文。"""
     out = (await model_calls.qwen_text_async(
         system=SYSTEM,
         messages=[{"role": "user", "content": f"目标语言：{target_language}\n\n原文：\n{text}"}],
@@ -92,7 +90,7 @@ async def translate(*, text: str, target_language: str) -> str:
 
 
 def _target(arguments: dict[str, Any]) -> str:
-    """The planner often writes `target` or `language` instead of the schema key."""
+    """兼容计划器生成的 target、language 等语言字段别名。"""
     for key in ("target_language", "target_lang", "target", "language", "lang"):
         value = str(arguments.get(key) or "").strip()
         if value:
@@ -101,13 +99,10 @@ def _target(arguments: dict[str, Any]) -> str:
 
 
 async def run(arguments: dict[str, Any], *, llm: Any = None, context: dict[str, Any] | None = None) -> dict[str, Any]:
-    """`llm` is the chat model. Translation does not use it."""
+    """保留聊天模型参数以兼容工具接口，翻译使用自己的统一模型路由。"""
     del llm
     target = _target(arguments)
     if not target:
         return {"ok": False, "data": None, "error": "target_language required"}
-    try:
-        text = resolve_text(arguments, context)
-        return {"ok": True, "data": {"translation": await translate(text=text, target_language=target)}, "error": None}
-    except Exception as err:
-        return {"ok": False, "data": None, "error": str(err)}
+    text = resolve_text(arguments, context)
+    return {"ok": True, "data": {"translation": await translate(text=text, target_language=target)}, "error": None}

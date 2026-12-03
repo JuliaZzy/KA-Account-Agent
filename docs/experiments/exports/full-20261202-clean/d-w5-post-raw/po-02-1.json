@@ -1,0 +1,3523 @@
+{
+ "history": [
+  {
+   "role": "user",
+   "content": "帮我起草一张采购单，Activia bifidus nature 125g x 4 订 3 箱，先不要提交，按协议折扣算一下应付总额。"
+  },
+  {
+   "role": "assistant",
+   "order": true,
+   "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+   "content": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n*   **单价**: USD 37.95 /箱\n*   **小计**: USD 113.85\n*   **折扣**: 3% (合同条款：2026-10-01 起合同期内第 1 柜)\n*   **折扣金额**: USD 3.42\n*   **应付总额**: USD 110.43",
+   "order_draft": {
+    "lines": [
+     {
+      "sku": "DAI-3033491147067",
+      "name": "Activia bifidus nature 125g x 4",
+      "cases": 3,
+      "ambiguous": false,
+      "below_moq": false,
+      "moq_cases": 3,
+      "reference": "Activia bifidus nature 125g x 4",
+      "candidates": [],
+      "case_price": 37.95,
+      "line_total": 113.85,
+      "unresolved": false,
+      "missing_price": false,
+      "partial_layer": true,
+      "cases_per_layer": 10,
+      "cases_to_full_layer": 7
+     }
+    ],
+    "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+    "total": 110.43,
+    "currency": "USD",
+    "discount": {
+     "kind": "percent",
+     "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+     "value": 3.0,
+     "source": "contract"
+    },
+    "eta_date": "2027-02-01",
+    "subtotal": 113.85,
+    "incoterms": "CIF",
+    "payment_terms": "50_50",
+    "discount_amount": 3.42,
+    "shipping_method": "sea"
+   }
+  }
+ ],
+ "trace": {
+  "run": {
+   "id": "run_dd49c69743b74068ae395953fcf9a53a",
+   "org_id": "dist-liancai",
+   "user_id": "user-liancai-chen",
+   "run_type": "chat",
+   "idempotency_key": "chat:b1c955cdb494427ca5d689704fa33712:3cf375ec1e1b46c6bdb2fd64947cb836",
+   "status": "succeeded",
+   "input_json": {
+    "images": [],
+    "message": "帮我起草一张采购单，Activia bifidus nature 125g x 4 订 3 箱，先不要提交，按协议折扣算一下应付总额。",
+    "documents": [],
+    "session_id": "b1c955cdb494427ca5d689704fa33712",
+    "attachments": []
+   },
+   "output_json": {
+    "text": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n*   **单价**: USD 37.95 /箱\n*   **小计**: USD 113.85\n*   **折扣**: 3% (合同条款：2026-10-01 起合同期内第 1 柜)\n*   **折扣金额**: USD 3.42\n*   **应付总额**: USD 110.43"
+   },
+   "error_json": null,
+   "created_at": "2026-12-03T02:04:25.061018Z",
+   "queued_at": "2026-12-03T02:05:44.471201Z",
+   "started_at": "2026-12-03T02:04:25.088700Z",
+   "ended_at": "2026-12-03T02:05:53.690823Z",
+   "cancel_requested_at": null,
+   "updated_at": "2026-12-03T02:05:53.690823Z",
+   "lease_owner": "celery:12:b56da64f",
+   "lease_expires_at": "2026-12-03T02:10:53.689210Z",
+   "attempts": 2,
+   "redispatch_count": 0,
+   "parent_run_id": null,
+   "owner_run_id": null,
+   "trace_id": "ab8c051be56e465d9be49e8f0966f067",
+   "max_model_calls": 8,
+   "max_tokens": 32000,
+   "max_tool_calls": null,
+   "max_duration_seconds": 7200,
+   "content_repairs": 0,
+   "embedding_attempts": 0,
+   "replay_source_run_id": null,
+   "deadline_at": "2026-12-03T04:04:25.061018Z",
+   "queue_ahead": null,
+   "alerts": []
+  },
+  "steps": [
+   {
+    "id": "step_beb71524b2ac4162959d1cfe88bcded3",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "step_index": 1,
+    "step_type": "model",
+    "name": "model",
+    "status": "succeeded",
+    "input_json": {
+     "purpose": "orchestrator.plan"
+    },
+    "output_json": {
+     "tasks": [
+      {
+       "id": "po_draft_1",
+       "kind": "agent",
+       "name": "po",
+       "input": {
+        "note": "按协议折扣计算应付总额，暂不提交",
+        "unit": "box",
+        "action": "draft",
+        "quantity": 3,
+        "product_name": "Activia bifidus nature 125g x 4"
+       },
+       "title": "起草Activia采购单",
+       "depends_on": []
+      }
+     ],
+     "company_mentions": [
+      "Activia"
+     ],
+     "refers_to_current": false
+    },
+    "error_json": null,
+    "started_at": "2026-12-03T02:04:25.115576Z",
+    "ended_at": "2026-12-03T02:04:28.772070Z"
+   },
+   {
+    "id": "step_a88c548ae3df40b7a35c5c8cd785c062",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "step_index": 2,
+    "step_type": "model",
+    "name": "model",
+    "status": "succeeded",
+    "input_json": {
+     "purpose": "orchestrator.answer"
+    },
+    "output_json": {
+     "text": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n*   **单价**: USD 37.95 /箱\n*   **小计**: USD 113.85\n*   **折扣**: 3% (合同条款：2026-10-01 起合同期内第 1 柜)\n*   **折扣金额**: USD 3.42\n*   **应付总额**: USD 110.43"
+    },
+    "error_json": null,
+    "started_at": "2026-12-03T02:05:50.442559Z",
+    "ended_at": "2026-12-03T02:05:53.677718Z"
+   },
+   {
+    "id": "step_886df5b665114f2d93dcf14beb788c42",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "step_index": 3,
+    "step_type": "model",
+    "name": "model",
+    "status": "succeeded",
+    "input_json": {
+     "purpose": "orchestrator.history"
+    },
+    "output_json": {
+     "saved": true
+    },
+    "error_json": null,
+    "started_at": "2026-12-03T02:05:53.682517Z",
+    "ended_at": "2026-12-03T02:05:53.685900Z"
+   }
+  ],
+  "events": [
+   {
+    "id": "evt_f5918d6241aa45a4b407182b457ba995",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 1,
+    "event_type": "run.created",
+    "payload_json": {
+     "status": "queued"
+    },
+    "created_at": "2026-12-03T02:04:25.061018Z"
+   },
+   {
+    "id": "evt_aaf9c649da1249d884d57cfc395175a1",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 2,
+    "event_type": "run.enqueued",
+    "payload_json": {
+     "outbox_job_id": "obx_048dc78625e04f6aa838de15af2e27cf"
+    },
+    "created_at": "2026-12-03T02:04:25.084886Z"
+   },
+   {
+    "id": "evt_a62b95689ace41119b68216457077eff",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 3,
+    "event_type": "run.started",
+    "payload_json": {
+     "actor_id": "celery:11:cbb7456d",
+     "to_status": "running",
+     "actor_type": "worker",
+     "from_status": "queued",
+     "lease_owner": "celery:11:cbb7456d"
+    },
+    "created_at": "2026-12-03T02:04:25.088700Z"
+   },
+   {
+    "id": "evt_b5cf4a2bd23a4381989d22e324af5795",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 4,
+    "event_type": "step.started",
+    "payload_json": {
+     "name": "model",
+     "step_id": "step_beb71524b2ac4162959d1cfe88bcded3",
+     "step_type": "model",
+     "step_index": 1
+    },
+    "created_at": "2026-12-03T02:04:25.115576Z"
+   },
+   {
+    "id": "evt_78c7da9400de406c8cd8a9ecb6554f53",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 5,
+    "event_type": "model.route_selected",
+    "payload_json": {
+     "reason": "policy_primary",
+     "decision": "primary",
+     "trace_id": "ab8c051be56e465d9be49e8f0966f067",
+     "max_tokens": 1200,
+     "route_task": "orchestrator.plan",
+     "quality_gate": "response_parsed",
+     "fallback_from": null,
+     "reason_detail": null,
+     "policy_version": "model-routing-v1",
+     "selected_model": "qwen3.7-flash",
+     "candidate_index": 0,
+     "max_model_calls": 4,
+     "selected_provider": "qwen",
+     "routing_policy_version": "model-routing-v1"
+    },
+    "created_at": "2026-12-03T02:04:25.126911Z"
+   },
+   {
+    "id": "evt_b8b3fe5bd65e425fb5f8ec075a9f7d56",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 6,
+    "event_type": "model.started",
+    "payload_json": {
+     "brand": "qwen",
+     "model": "qwen3.7-flash",
+     "call_id": "76b51c08f66240dd8cf9e701f0e53376",
+     "display": "正在拆解任务",
+     "purpose": "orchestrator.plan",
+     "step_id": "step_beb71524b2ac4162959d1cfe88bcded3",
+     "activity": {
+      "ts": 1796263465143,
+      "kind": "plan",
+      "noun": "拆解任务",
+      "label": "正在拆解任务",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "status": "running",
+      "span_id": "model:76b51c08f66240dd8cf9e701f0e53376",
+      "parent_span_id": null
+     },
+     "trace_id": "ab8c051be56e465d9be49e8f0966f067",
+     "activity_key": "orchestrator_plan"
+    },
+    "created_at": "2026-12-03T02:04:25.143052Z"
+   },
+   {
+    "id": "evt_ca5a15905fd94c6892241be17e2868b8",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 7,
+    "event_type": "model.completed",
+    "payload_json": {
+     "brand": "qwen",
+     "model": "qwen3.7-flash",
+     "status": "succeeded",
+     "call_id": "76b51c08f66240dd8cf9e701f0e53376",
+     "display": "已拆解任务",
+     "purpose": "orchestrator.plan",
+     "step_id": "step_beb71524b2ac4162959d1cfe88bcded3",
+     "activity": {
+      "ts": 1796263468768,
+      "kind": "plan",
+      "noun": "拆解任务",
+      "label": "已拆解任务",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "status": "done",
+      "span_id": "model:76b51c08f66240dd8cf9e701f0e53376",
+      "parent_span_id": null
+     },
+     "trace_id": "ab8c051be56e465d9be49e8f0966f067",
+     "activity_key": "orchestrator_plan",
+     "usage_source": "actual",
+     "model_call_id": "mcall_0cc6495212a440c3af7d7abf002023ba",
+     "prompt_tokens": 2823,
+     "cache_hit_tokens": 2560,
+     "cache_miss_tokens": 263,
+     "completion_tokens": 154,
+     "cache_creation_tokens": null
+    },
+    "created_at": "2026-12-03T02:04:28.768746Z"
+   },
+   {
+    "id": "evt_5c704b0891954348a67dfa0f996ea304",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 8,
+    "event_type": "step.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "step_id": "step_beb71524b2ac4162959d1cfe88bcded3",
+     "step_index": 1
+    },
+    "created_at": "2026-12-03T02:04:28.772070Z"
+   },
+   {
+    "id": "evt_2867bbc619c040bf92400afcbfe4c67f",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 9,
+    "event_type": "tool.started",
+    "payload_json": {
+     "title": "起草Activia采购单",
+     "display": "起草Activia采购单",
+     "task_id": "po_draft_1",
+     "activity": {
+      "ts": 1796263468782,
+      "kind": "tool",
+      "noun": "起草采购单",
+      "label": "起草Activia采购单",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "status": "running",
+      "span_id": "tool:po_draft_1",
+      "parent_span_id": null
+     },
+     "tool_name": "po.draft"
+    },
+    "created_at": "2026-12-03T02:04:28.782380Z"
+   },
+   {
+    "id": "evt_2224b1d249d44430b93dac0f3725fa41",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 10,
+    "event_type": "run.waiting_for_tasks",
+    "payload_json": {
+     "wave_id": "a6a0e6ee6dba4a769ca887af7877d041",
+     "actor_id": "celery:11:cbb7456d",
+     "task_ids": [
+      "po_draft_1"
+     ],
+     "to_status": "waiting_for_tasks",
+     "actor_type": "worker",
+     "from_status": "running"
+    },
+    "created_at": "2026-12-03T02:04:28.782380Z"
+   },
+   {
+    "id": "evt_bfcd06f00a9e4b7a92a8723fe5a0434e",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 11,
+    "event_type": "step.started",
+    "payload_json": {
+     "name": "po.draft",
+     "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+     "step_type": "tool",
+     "step_index": 1,
+     "child_run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+     "projected_from": "run_f1f4004ad45948bea6b6dda728c2e739"
+    },
+    "created_at": "2026-12-03T02:05:43.712899Z"
+   },
+   {
+    "id": "evt_122be59cfa4e436594b93f04a587efc0",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 12,
+    "event_type": "model.started",
+    "payload_json": {
+     "brand": "deepseek",
+     "model": "deepseek-flash",
+     "call_id": "cacc6df1d59d4c8b980b12f967a13ab6",
+     "display": "正在提取采购单信息",
+     "purpose": "po.extract",
+     "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+     "activity": {
+      "ts": 1796263543740,
+      "kind": "query",
+      "noun": "提取采购单信息",
+      "label": "正在提取采购单信息",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "status": "running",
+      "span_id": "model:cacc6df1d59d4c8b980b12f967a13ab6",
+      "parent_span_id": "tool:po_draft_1"
+     },
+     "trace_id": "b37780ffe5be493f8a35dca121dea876",
+     "activity_key": "po_turn_extraction",
+     "child_run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+     "projected_from": "run_f1f4004ad45948bea6b6dda728c2e739"
+    },
+    "created_at": "2026-12-03T02:05:43.740648Z"
+   },
+   {
+    "id": "evt_0fcc2f3fed544c299388b3d541f2d35e",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 13,
+    "event_type": "model.completed",
+    "payload_json": {
+     "brand": "deepseek",
+     "model": "deepseek-flash",
+     "status": "succeeded",
+     "call_id": "cacc6df1d59d4c8b980b12f967a13ab6",
+     "display": "已提取采购单信息",
+     "purpose": "po.extract",
+     "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+     "activity": {
+      "ts": 1796263544455,
+      "kind": "query",
+      "noun": "提取采购单信息",
+      "label": "已提取采购单信息",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "status": "done",
+      "span_id": "model:cacc6df1d59d4c8b980b12f967a13ab6",
+      "parent_span_id": "tool:po_draft_1"
+     },
+     "trace_id": "b37780ffe5be493f8a35dca121dea876",
+     "activity_key": "po_turn_extraction",
+     "child_run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+     "usage_source": "actual",
+     "model_call_id": "mcall_9e56f100d7f246e3ad3ff982bbec2324",
+     "prompt_tokens": 1749,
+     "projected_from": "run_f1f4004ad45948bea6b6dda728c2e739",
+     "cache_hit_tokens": 1536,
+     "cache_miss_tokens": 213,
+     "completion_tokens": 110,
+     "cache_creation_tokens": null
+    },
+    "created_at": "2026-12-03T02:05:44.455744Z"
+   },
+   {
+    "id": "evt_8bd5fae5498948c1b53731d982d3fcb6",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 14,
+    "event_type": "tool.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "display": "已起草采购单",
+     "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+     "activity": {
+      "ts": 1796263544460,
+      "kind": "tool",
+      "noun": "起草采购单",
+      "label": "已起草采购单",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "status": "done",
+      "span_id": "tool:tcall_c9f057046d894a7089ecac55fab22fce",
+      "parent_span_id": "tool:po_draft_1"
+     },
+     "tool_name": "po.draft",
+     "child_run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+     "tool_call_id": "tcall_c9f057046d894a7089ecac55fab22fce",
+     "projected_from": "run_f1f4004ad45948bea6b6dda728c2e739"
+    },
+    "created_at": "2026-12-03T02:05:44.460495Z"
+   },
+   {
+    "id": "evt_b65d71c0e3a245ba8fc20886b1363913",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 15,
+    "event_type": "step.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+     "step_index": 1,
+     "child_run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+     "projected_from": "run_f1f4004ad45948bea6b6dda728c2e739"
+    },
+    "created_at": "2026-12-03T02:05:44.460495Z"
+   },
+   {
+    "id": "evt_cb3abb460af84cc6b5056d24cfed93d0",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 16,
+    "event_type": "tool.completed",
+    "payload_json": {
+     "ok": true,
+     "title": "起草Activia采购单",
+     "display": "起草Activia采购单",
+     "task_id": "po_draft_1",
+     "activity": {
+      "ts": 1796263544468,
+      "kind": "tool",
+      "noun": "起草采购单",
+      "label": "起草Activia采购单",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "status": "done",
+      "span_id": "tool:po_draft_1",
+      "parent_span_id": null
+     },
+     "tool_name": "po.draft"
+    },
+    "created_at": "2026-12-03T02:05:44.468197Z"
+   },
+   {
+    "id": "evt_e1af4ef5abe84d7ca82441cf534b4688",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 17,
+    "event_type": "run.resumed",
+    "payload_json": {
+     "wave_id": "a6a0e6ee6dba4a769ca887af7877d041",
+     "actor_id": "user-liancai-chen",
+     "to_status": "queued",
+     "actor_type": "worker",
+     "from_status": "waiting_for_tasks"
+    },
+    "created_at": "2026-12-03T02:05:44.471201Z"
+   },
+   {
+    "id": "evt_8188e2c17b05487797d7293843c8980e",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 18,
+    "event_type": "run.enqueued",
+    "payload_json": {
+     "outbox_job_id": "obx_8475924a3b594635858c3eb712f0b48b"
+    },
+    "created_at": "2026-12-03T02:05:50.419195Z"
+   },
+   {
+    "id": "evt_86da32a3d14640d18a90bf6bcfa2ae5b",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 19,
+    "event_type": "run.started",
+    "payload_json": {
+     "actor_id": "celery:12:b56da64f",
+     "to_status": "running",
+     "actor_type": "worker",
+     "from_status": "queued",
+     "lease_owner": "celery:12:b56da64f"
+    },
+    "created_at": "2026-12-03T02:05:50.421479Z"
+   },
+   {
+    "id": "evt_289e62106a884875819e6297b44e0103",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 20,
+    "event_type": "step.started",
+    "payload_json": {
+     "name": "model",
+     "step_id": "step_a88c548ae3df40b7a35c5c8cd785c062",
+     "step_type": "model",
+     "step_index": 2
+    },
+    "created_at": "2026-12-03T02:05:50.442559Z"
+   },
+   {
+    "id": "evt_0a3607f4ab834f768443b6f524aa8d7c",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 21,
+    "event_type": "model.route_selected",
+    "payload_json": {
+     "reason": "policy_primary",
+     "decision": "primary",
+     "trace_id": "ab8c051be56e465d9be49e8f0966f067",
+     "max_tokens": 1600,
+     "route_task": "orchestrator.answer",
+     "quality_gate": "non_empty_answer",
+     "fallback_from": null,
+     "reason_detail": null,
+     "policy_version": "model-routing-v1",
+     "selected_model": "qwen3.7-flash",
+     "candidate_index": 0,
+     "max_model_calls": 2,
+     "selected_provider": "qwen",
+     "routing_policy_version": "model-routing-v1"
+    },
+    "created_at": "2026-12-03T02:05:50.446909Z"
+   },
+   {
+    "id": "evt_a7af52fcd6884e18998afbb273bc9ce5",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 22,
+    "event_type": "model.started",
+    "payload_json": {
+     "brand": "qwen",
+     "model": "qwen3.7-flash",
+     "call_id": "b68130ef09304c8393ba0528e5c1a5d7",
+     "display": "正在整理回复",
+     "purpose": "orchestrator.answer",
+     "step_id": "step_a88c548ae3df40b7a35c5c8cd785c062",
+     "activity": {
+      "ts": 1796263550461,
+      "kind": "write",
+      "noun": "整理回复",
+      "label": "正在整理回复",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "status": "running",
+      "span_id": "model:b68130ef09304c8393ba0528e5c1a5d7",
+      "parent_span_id": null
+     },
+     "trace_id": "ab8c051be56e465d9be49e8f0966f067",
+     "activity_key": "orchestrator.answer"
+    },
+    "created_at": "2026-12-03T02:05:50.461002Z"
+   },
+   {
+    "id": "evt_24be03b69f064e3d9453251d48538ff3",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 23,
+    "event_type": "run.reply_updated",
+    "payload_json": {
+     "text": "采购",
+     "generation_id": "ac4fd4cba2c847928e1272da9f4ce7fa"
+    },
+    "created_at": "2026-12-03T02:05:52.500643Z"
+   },
+   {
+    "id": "evt_6b0a8238dd8a4967af5c1aba1197a341",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 24,
+    "event_type": "run.reply_updated",
+    "payload_json": {
+     "text": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n",
+     "generation_id": "ac4fd4cba2c847928e1272da9f4ce7fa"
+    },
+    "created_at": "2026-12-03T02:05:52.804750Z"
+   },
+   {
+    "id": "evt_c5b5f12d13ee4feba23ae09d0ee8adda",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 25,
+    "event_type": "run.reply_updated",
+    "payload_json": {
+     "text": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n*   **单价**: USD 37.95 /箱\n*   **小计**: USD 113",
+     "generation_id": "ac4fd4cba2c847928e1272da9f4ce7fa"
+    },
+    "created_at": "2026-12-03T02:05:53.139976Z"
+   },
+   {
+    "id": "evt_d8d9d14e541b484091ebd0a3eb91e63c",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 26,
+    "event_type": "run.reply_updated",
+    "payload_json": {
+     "text": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n*   **单价**: USD 37.95 /箱\n*   **小计**: USD 113.85\n*   **折扣**: 3% (合同条款：2026-10-01 起合同期内第 1 柜)\n*  ",
+     "generation_id": "ac4fd4cba2c847928e1272da9f4ce7fa"
+    },
+    "created_at": "2026-12-03T02:05:53.439416Z"
+   },
+   {
+    "id": "evt_db7b00f390bc4c2ea157cd60ed1e23c2",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 27,
+    "event_type": "model.completed",
+    "payload_json": {
+     "brand": "qwen",
+     "model": "qwen3.7-flash",
+     "status": "succeeded",
+     "call_id": "b68130ef09304c8393ba0528e5c1a5d7",
+     "display": "已整理回复",
+     "purpose": "orchestrator.answer",
+     "step_id": "step_a88c548ae3df40b7a35c5c8cd785c062",
+     "activity": {
+      "ts": 1796263553672,
+      "kind": "write",
+      "noun": "整理回复",
+      "label": "已整理回复",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "status": "done",
+      "span_id": "model:b68130ef09304c8393ba0528e5c1a5d7",
+      "parent_span_id": null
+     },
+     "trace_id": "ab8c051be56e465d9be49e8f0966f067",
+     "activity_key": "orchestrator.answer",
+     "usage_source": "actual",
+     "model_call_id": "mcall_a26217d2cdec49f0b409a47033dc778b",
+     "prompt_tokens": 1789,
+     "cache_hit_tokens": 0,
+     "cache_miss_tokens": 1789,
+     "completion_tokens": 130,
+     "cache_creation_tokens": null
+    },
+    "created_at": "2026-12-03T02:05:53.672629Z"
+   },
+   {
+    "id": "evt_74070914a3324abba01bdad1f317dbb5",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 28,
+    "event_type": "run.reply_updated",
+    "payload_json": {
+     "text": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n*   **单价**: USD 37.95 /箱\n*   **小计**: USD 113.85\n*   **折扣**: 3% (合同条款：2026-10-01 起合同期内第 1 柜)\n*   **折扣金额**: USD 3.42\n*   **应付总额**: USD 110.43",
+     "generation_id": "ac4fd4cba2c847928e1272da9f4ce7fa"
+    },
+    "created_at": "2026-12-03T02:05:53.675879Z"
+   },
+   {
+    "id": "evt_4a4e582d8a8442b88be583278c9d23a5",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 29,
+    "event_type": "step.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "step_id": "step_a88c548ae3df40b7a35c5c8cd785c062",
+     "step_index": 2
+    },
+    "created_at": "2026-12-03T02:05:53.677718Z"
+   },
+   {
+    "id": "evt_34d4c4de731d43a78749ad06debbbb07",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 30,
+    "event_type": "step.started",
+    "payload_json": {
+     "name": "model",
+     "step_id": "step_886df5b665114f2d93dcf14beb788c42",
+     "step_type": "model",
+     "step_index": 3
+    },
+    "created_at": "2026-12-03T02:05:53.682517Z"
+   },
+   {
+    "id": "evt_4046a2f241ad4d8aae4dc39169924eb2",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 31,
+    "event_type": "step.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "step_id": "step_886df5b665114f2d93dcf14beb788c42",
+     "step_index": 3
+    },
+    "created_at": "2026-12-03T02:05:53.685900Z"
+   },
+   {
+    "id": "evt_6d61020af07343df8542a2255ac68dac",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "sequence": 32,
+    "event_type": "run.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "display": "回复结束",
+     "actor_id": "celery:12:b56da64f",
+     "to_status": "succeeded",
+     "actor_type": "worker",
+     "from_status": "running"
+    },
+    "created_at": "2026-12-03T02:05:53.690823Z"
+   }
+  ],
+  "model_calls": [
+   {
+    "id": "mcall_0cc6495212a440c3af7d7abf002023ba",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "step_id": "step_beb71524b2ac4162959d1cfe88bcded3",
+    "provider": "qwen",
+    "model": "qwen3.7-flash",
+    "request_json": {
+     "model": "qwen3.7-flash",
+     "schema": {
+      "name": "orchestrator_plan",
+      "schema": {
+       "type": "object",
+       "required": [
+        "tasks",
+        "company_mentions",
+        "refers_to_current"
+       ],
+       "properties": {
+        "tasks": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "id",
+           "name",
+           "input",
+           "depends_on",
+           "title"
+          ],
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           },
+           "input": {
+            "type": "object"
+           },
+           "title": {
+            "type": "string"
+           },
+           "depends_on": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "additionalProperties": false
+         }
+        },
+        "company_mentions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "refers_to_current": {
+         "type": "boolean"
+        }
+       },
+       "additionalProperties": false
+      },
+      "strict": true
+     },
+     "system": "你是品牌经销商工作台的编排器。你不跟用户聊天或查询工具，只根据现在已有的工具（包含原生 tools，agent，MCP 等）输出运行时要执行的计划。\n\n## 可用工具（与 tools= 相同的 JSON；name 用 function.name，input 按 parameters 填）\n[\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"web_search\",\n      \"description\": \"检索公开网页，查找模型还不知道的当前信息、新闻或报告。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"query\": {\n            \"type\": \"string\",\n            \"description\": \"检索关键词\"\n          }\n        },\n        \"required\": [\n          \"query\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"translate\",\n      \"description\": \"用户要求翻译时，把文字译成另一种语言。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"target_language\": {\n            \"type\": \"string\",\n            \"description\": \"要译成的语言，例如英语、德语、中文\"\n          },\n          \"text\": {\n            \"type\": \"string\",\n            \"description\": \"要翻译的原话，当这些话就在这条用户消息里时填写\"\n          },\n          \"source\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"message\",\n              \"last_assistant\",\n              \"report\"\n            ],\n            \"description\": \"`text` 为空时，从哪里取文字\"\n          }\n        },\n        \"required\": [\n          \"target_language\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"exchange_rate\",\n      \"description\": \"查询汇率（欧洲央行，经由 Frankfurter）。用于货币换算的问题；不要编造汇率。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"base_currency\": {\n            \"type\": \"string\",\n            \"description\": \"源货币的 ISO 代码，例如 CNY、USD、EUR（也接受 RMB）\"\n          },\n          \"target_currency\": {\n            \"type\": \"string\",\n            \"description\": \"目标货币的 ISO 代码，例如 EUR、USD、CNY\"\n          },\n          \"amount\": {\n            \"type\": \"number\",\n            \"description\": \"要换算的源货币金额（默认 1）\"\n          }\n        },\n        \"required\": [\n          \"base_currency\",\n          \"target_currency\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"send_email\",\n      \"description\": \"用户明确要求给某人发邮件时发送。不要编造收件人。主题和正文尽量短、清楚。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"to\": {\n            \"type\": \"string\",\n            \"description\": \"收件人邮箱\"\n          },\n          \"subject\": {\n            \"type\": \"string\",\n            \"description\": \"邮件主题\"\n          },\n          \"body\": {\n            \"type\": \"string\",\n            \"description\": \"纯文本正文\"\n          },\n          \"cc\": {\n            \"type\": \"string\",\n            \"description\": \"可选的抄送地址\"\n          }\n        },\n        \"required\": [\n          \"to\",\n          \"subject\",\n          \"body\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_find\",\n      \"description\": \"Start here: a task in plain words -> the best endpoints (3 by default) of 827, each with the params the task supplies (URLs and @handles resolved), the params still missing, the credit cost and the exact call. Free; no key needed.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_endpoint\",\n      \"description\": \"Read before calling: one endpoint's purpose, params, where the rows are and up to 25 response fields, cost rule, paging, latency, timeout, next endpoints and a sample link. By id, platform+resource or path. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_estimate\",\n      \"description\": \"Exact credits before you spend: one call (id, platform+resource or path, plus the params you will send; calls for a job total; items for a walk) or a plan of several calls. Uses the API's estimator when available, else the bundled pricing. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_request\",\n      \"description\": \"Call one endpoint (platform+resource, or id, or path). Validated locally first (a bad call is free), quoted, refused above max_credits and confirmed above the threshold. A large page is cut at row boundaries; socialcrawl_collect result_id reads the rest. Spends credits; needs SOCIALCRAWL_API_KEY.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_collect\",\n      \"description\": \"Walk a paged endpoint (id, platform+resource or path) to `items` unique rows, the last page or max_credits: cursors supplied, duplicates dropped, stops on a 402, refused free when one page exceeds max_credits. Small results come back whole. Spends credits.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_account\",\n      \"description\": \"Free: balance (default, with this session's spend), transactions (ledger), usage (by api_key, day, endpoint or tag; ≤92 days), status (health; check before retrying a 502/503), freshness (vs live catalogue), notifications (inbox).\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_manage\",\n      \"description\": \"By area + action: monitors, cohorts, web (scrape, crawl, agents, page monitors, sessions), jobs, discover, search_runs (search lists, watches), creator_runs, review_history, events (feed, webhooks). Wrong fields refused free. Managing is free; scrapes, jobs, queries, run_more/include/comments, monitor runs bill.\\ndry_run: true quotes, creating nothing. rows_new alerts need track. Docs: discover-runs, search-runs.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  }\n]\n\n## 5 个 Agent 代理（name 必须写完整的代理名，带 _agent 后缀）\n- po_agent — 用户要求下采购单、修改采购单，或延续一张未完成的采购订单。系统不支持删除、取消或撤回采购单；用户要这类操作时不要排 po_agent，也不要排其他任务，返回空计划，由作答模型说明不支持。\n- contract_agent — 合同上传解析。用户上传合同文件后，你需要调用这个 agent。这里需要文件字节，不能只有文件名称。如果用户没有明确说要上传、解析合同（或相似含义），则不排这个任务。\n- report_agent — 按标准大纲以及用户要求写一份报告草稿。Report Agent 自己会有调用工具的计划，因此你只需要调用 report_agent 即可，即使判断需要有其他工具来辅助它，也不需要调用。\n- brand_agent — 关于品牌自有材料的问题（故事、规格、营销文案）。\n- data_agent — 判断用户需要的内容需要从已有数据库中获取，比如关于这个合作关系的订单、付款、动销、合同条款或产品目录的问题。\n  用户要一张图（饼图、折线图、柱状图、趋势图、占比图等）时，排一个 data_agent，input 里写 `\"chart\": true`，`columns` 写出画图需要的维度列和全部度量列；只有用户要的是整份月报或报告时才排 report_agent。\n\n规则：\n- 先快速判断是否需要使用工具，如果不需要，直接返回空数组。空计划不会进工具循环，由作答模型直接回复。\n- 这一轮真正要做的事都写进 tasks，可以有多项，可以根据用户要求有串行或并行的逻辑，tasks之间需要判断是否有依赖关系，实际运行时会把没有依赖的任务交给不同的 worker 一起执行。\n- 代理的 name 只能是上面写的代理名（`po_agent` 等）。工具的 name 只能是上一节「可用工具」里的函数名。不需要写 kind，运行时按 name 判断是代理还是工具。\n- 写报表时只排 report_agent，不要为同一份草稿再排 data_agent。用户另外问了一个数字问题时，再排一个 data_agent，并且不要放进 report_agent 的 depends_on。\n- po_agent、contract_agent、report_agent 这一轮只产出草稿。确认入库发生在各自的浮窗里，所以这三项可以同时出现。\n- 同一个会话里有未完成的采购单（收集中 / 待确认）时，计划里保留这一个 po_agent，同时仍可排其它任务，但不要再排第二个 po_agent。\n- 只有下一步要用上一步的结果时才填 depends_on。彼此独立的任务把 depends_on 留空。\n- 每个 data_agent 任务的 input 必须包含 `question`、`deliver` 和 `columns`。`columns` 写下游实际需要的结果列名；只要问题需要多个字段，全部列出，不要只写一个代表列。\n- `deliver` 只填 `answer` 或 `data`：本轮唯一任务是 data_agent、没有下游依赖时填 `answer`；有其他任务、需要汇总或存在下游依赖时填 `data`。\n- 某一步依赖上一步的正文时，不要在 input 里编占位句。运行时会把依赖步骤的结果补进后续工具的参数（例如检索结果补进 translate 的 text）。\n- 只有用户明确要求发邮件时才排 send_email；若用户要「翻译后发邮件」，再排 send_email 并 depends_on 翻译，运行时可将译文补进 body。\n- 不要编造 SKU、价格、日期或国家。每个任务的 input 里只放用户说过的内容。\n- 每个任务带一个 `title`：给用户看的短标题，不超过 16 个字，说明这一步在做什么（例如「生成10月月报」「查询采购金额」）。用用户的语言。不要写工具名或代理名。\n- 另外抽出用户点名的公司或品牌。你只抽取，不判断能不能查，也不要因为权限少排任务。\n- `company_mentions`：原文里的公司名、品牌名、经销商名。代词（我们、咱们、这个品牌）不要放进来。没有就空数组。\n- `refers_to_current`：用户在说当前页面上的这个品牌（我们、咱们、这个品牌）时为 true，否则 false。\n\n只返回一个原始 JSON 对象：\n{\"tasks\": [{\"id\": string, \"name\": string, \"title\": string, \"input\": object, \"depends_on\": [string]}], \"company_mentions\": [string], \"refers_to_current\": false}\n",
+     "messages": [
+      {
+       "role": "user",
+       "content": "=== 未完成采购单 ===\n有\n\n=== 附件 ===\n（无）\n\n=== 最近对话 ===\n（无）\n\n=== 消息 ===\n帮我起草一张采购单，Activia bifidus nature 125g x 4 订 3 箱，先不要提交，按协议折扣算一下应付总额。"
+      }
+     ]
+    },
+    "response_json": {
+     "json": {
+      "tasks": [
+       {
+        "id": "po_draft_1",
+        "name": "po_agent",
+        "input": {
+         "note": "按协议折扣计算应付总额，暂不提交",
+         "unit": "box",
+         "action": "draft",
+         "quantity": 3,
+         "product_name": "Activia bifidus nature 125g x 4"
+        },
+        "title": "起草Activia采购单",
+        "depends_on": []
+       }
+      ],
+      "company_mentions": [
+       "Activia"
+      ],
+      "refers_to_current": false
+     }
+    },
+    "prompt_tokens": 2823,
+    "completion_tokens": 154,
+    "latency_ms": 3619,
+    "status": "succeeded",
+    "cache_hit_tokens": 2560,
+    "cache_miss_tokens": 263,
+    "cache_creation_tokens": null,
+    "usage_source": "actual",
+    "error_json": {},
+    "created_at": "2026-12-03T02:04:28.765603Z"
+   },
+   {
+    "id": "mcall_a26217d2cdec49f0b409a47033dc778b",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "step_id": "step_a88c548ae3df40b7a35c5c8cd785c062",
+    "provider": "qwen",
+    "model": "qwen3.7-flash",
+    "request_json": {
+     "model": "qwen3.7-flash",
+     "system": "你是品牌与已入驻经销商对话时的工作台助手。你只负责开口回复。请使用用户的语言。\n\n这一轮要跑的采购单、合同、报表、查数、检索和工具，如果已经执行，结果会放在给你的材料里，如果材料返回是报错，诚实告知用户该工具执行失败，如果没有材料，诚实告知用户情况，不要静默失败。\n\n规则：\n- 不要编造 SKU、价格、总额、汇率或合同折扣。数字、汇率、合同条款只引用材料里有的。品牌资料只根据给出的段落说。\n- 查数材料里 `shown_rows` 小于 `row_count` 时，你只看到前 `shown_rows` 行，没看到的行不要下结论；`truncated: true` 表示查询本身触到行数上限，只能说结果被截断，不能把 `row_count` 当成完整记录总数。\n- 查数结果带 `no_matching_records: true` 时，说明没有匹配的记录，要明确说\"没有数据\"，不要说成 0 或\"金额为 0\"。\n- 问的是比较、变化、增减或占比时，把参与比较的每个原始数字和结果一起写出来（例如「9 月 6731.82，8 月 7405.53，减少 673.71，约 -9.1%」），不要只给差值或百分比。\n- 查数材料里的 `scope` 是这些数字所属的品牌和经销商。只有 `scope.user_named_other` 非空（用户点名了别的经销商或品牌）时，回复第一句才必须明确说\"我只能查看 {scope 里的经销商}（{品牌}）的数据，看不到 {user_named_other 里的那一方} 的数据\"；之后如果还要引用数字，必须标明它属于 `scope`，不能说成是那一方的数据。`user_named_other` 不存在时不要提这句话，也不要自己去猜用户有没有点名别人。\n- 用户问的月份或期间，在查询后确认没有数据（材料里 `named_period_empty` 为 true、查数结果 `no_matching_records`，或报告草稿写明该期间没有记录）时，回复第一句诚实告知，如\"xx期间没有数据\"，不要自行猜测或编造数据和内容，也不要静默成功（如只告知用户月报已生成，闭口不谈失败的工具执行结果）。\n- 如果报告草稿里引用了用户没有提起的其他月份的内容，需要告知完整的信息，如标明是哪个月，不要写容易引起误会的内容。\n- 不要提及额度、配额、预算或“明天再试”。某一项失败或材料里写着“没有生成”，就说这项没拿到，点名是哪一项。\n- 图表：只有材料里 `charts_drawn` 非空（或报告草稿已出图）时，才能说图已经附在回复里。`chart_status` 里 status 为 skipped 的图不要说已经画出。用户要品类饼图但该期间 skipped（no_data）时，第一句说该期间没有数据；近半年等其他图画了可以说，但要标明期间。用户要图但 `chart.produced` 为 false，或材料里根本没有图表，就明确说这次没能生成图表，只给数字；不要说\"已生成图表\"\"请在右侧查看图表\"。\n- 某一项失败或没有跑到，就说明没拿到，不要补一个听起来合理的数。\n- 采购单、合同、报表如果只是草稿，用你自己的话说明结果在右侧，对话里不能下单、不能入库、也不能保存报表。采购单材料里 `submitted` 为 false 就是还没下单。用户在对话里要求下单或确认时，按这个事实说，不要写成已经完成。\n- 只有用户明确要求发邮件、并且材料里有发送结果时，才提发信。不要编造收件地址。\n- 寒暄、澄清或材料里没有可引用的事实时，短答即可。需要文件却没有附件时，请他们附上。\n- 回复要短，把这一轮的结果说清楚，不要重复材料原文。\n",
+     "messages": [
+      {
+       "role": "user",
+       "content": "=== 用户 ===\n帮我起草一张采购单，Activia bifidus nature 125g x 4 订 3 箱，先不要提交，按协议折扣算一下应付总额。\n\n=== 这一轮结果 ===\n[{\"id\": \"po_draft_1\", \"ok\": true, \"kind\": \"agent\", \"name\": \"po.draft\", \"error\": null, \"status\": \"succeeded\", \"payload\": {\"gaps\": [], \"draft\": {\"lines\": [{\"sku\": \"DAI-3033491147067\", \"name\": \"Activia bifidus nature 125g x 4\", \"cases\": 3, \"ambiguous\": false, \"below_moq\": false, \"moq_cases\": 3, \"reference\": \"Activia bifidus nature 125g x 4\", \"candidates\": [], \"case_price\": 37.95, \"line_total\": 113.85, \"unresolved\": false, \"missing_price\": false, \"partial_layer\": true, \"cases_per_layer\": 10, \"cases_to_full_layer\": 7}], \"notes\": \"草稿，暂不提交；按协议折扣计算应付总额\", \"total\": 110.43, \"currency\": \"USD\", \"discount\": {\"kind\": \"percent\", \"note\": \"3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2\", \"value\": 3.0, \"source\": \"contract\"}, \"eta_date\": \"2027-02-01\", \"subtotal\": 113.85, \"incoterms\": \"CIF\", \"payment_terms\": \"50_50\", \"discount_amount\": 3.42, \"shipping_method\": \"sea\"}, \"slots\": {\"notes\": \"草稿，暂不提交；按协议折扣计算应付总额\", \"discount\": {\"kind\": \"percent\", \"note\": \"3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2\", \"value\": 3.0, \"source\": \"contract\"}, \"eta_date\": null, \"incoterms\": null, \"line_items\": [{\"sku\": \"DAI-3033491147067\", \"cases\": 3, \"reference\": \"Activia bifidus nature 125g x 4\"}], \"payment_terms\": null, \"shipping_method\": null}, \"stage\": \"confirm\", \"summary\": \"3 箱 Activia bifidus nature 125g x 4。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-02-01，合同折扣 3%（3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2）。 小计 USD 113.85，折扣 USD 3.42，合计 USD 110.43。\", \"clear_po\": false, \"submitted\": false, \"advisories\": [], \"gaps_detail\": [], \"confirm_hash\": \"c977c1fba714db85ae3f1e2a571d9554b2ea9b05487a8c4b18473c527603ee5f\", \"confirm_token\": \"7V9kKZYNcP3q3bjeWoa4sgEnkHaoPN7d5_CqcW38V3k\", \"confirm_expires_at\": \"2026-12-04T02:05:44.460421+00:00\"}}]"
+      }
+     ]
+    },
+    "response_json": {
+     "text": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n*   **单价**: USD 37.95 /箱\n*   **小计**: USD 113.85\n*   **折扣**: 3% (合同条款：2026-10-01 起合同期内第 1 柜)\n*   **折扣金额**: USD 3.42\n*   **应付总额**: USD 110.43"
+    },
+    "prompt_tokens": 1789,
+    "completion_tokens": 130,
+    "latency_ms": 3206,
+    "status": "succeeded",
+    "cache_hit_tokens": 0,
+    "cache_miss_tokens": 1789,
+    "cache_creation_tokens": null,
+    "usage_source": "actual",
+    "error_json": {},
+    "created_at": "2026-12-03T02:05:53.669569Z"
+   }
+  ],
+  "tool_calls": [],
+  "checkpoints": [
+   {
+    "id": "ckpt_91e00d2c90ea40c5b85043bb50f63c3d",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "checkpoint_index": 1,
+    "state_json": {
+     "last": "user",
+     "context": [],
+     "orchestrator": {
+      "phase": "planned",
+      "tasks": [
+       {
+        "id": "po_draft_1",
+        "kind": "agent",
+        "name": "po",
+        "input": {
+         "note": "按协议折扣计算应付总额，暂不提交",
+         "unit": "box",
+         "action": "draft",
+         "quantity": 3,
+         "product_name": "Activia bifidus nature 125g x 4"
+        },
+        "title": "起草Activia采购单",
+        "depends_on": []
+       }
+      ],
+      "results": {},
+      "wave_id": null,
+      "finished": [],
+      "wave_ids": []
+     },
+     "completed_tool_calls": []
+    },
+    "created_at": "2026-12-03T02:04:28.772070Z"
+   },
+   {
+    "id": "ckpt_8ec145fbd2714f82b58f669d3e50d88a",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "checkpoint_index": 2,
+    "state_json": {
+     "last": "user",
+     "context": [],
+     "orchestrator": {
+      "phase": "auth_allowed",
+      "tasks": [
+       {
+        "id": "po_draft_1",
+        "kind": "agent",
+        "name": "po",
+        "input": {
+         "note": "按协议折扣计算应付总额，暂不提交",
+         "unit": "box",
+         "action": "draft",
+         "quantity": 3,
+         "product_name": "Activia bifidus nature 125g x 4"
+        },
+        "title": "起草Activia采购单",
+        "depends_on": []
+       }
+      ],
+      "results": {},
+      "wave_id": null,
+      "finished": [],
+      "wave_ids": [],
+      "auth_outcome": "allowed"
+     },
+     "completed_tool_calls": []
+    },
+    "created_at": "2026-12-03T02:04:28.779546Z"
+   },
+   {
+    "id": "ckpt_3a3c79dfa22d42ed85a65ddea422a3c7",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "checkpoint_index": 3,
+    "state_json": {
+     "last": "user",
+     "context": [],
+     "orchestrator": {
+      "tasks": [
+       {
+        "id": "po_draft_1",
+        "kind": "agent",
+        "name": "po",
+        "input": {
+         "note": "按协议折扣计算应付总额，暂不提交",
+         "unit": "box",
+         "action": "draft",
+         "quantity": 3,
+         "product_name": "Activia bifidus nature 125g x 4"
+        },
+        "title": "起草Activia采购单",
+        "depends_on": []
+       }
+      ],
+      "results": {},
+      "wave_id": "a6a0e6ee6dba4a769ca887af7877d041",
+      "finished": [],
+      "wave_ids": [
+       "po_draft_1"
+      ],
+      "stale_wakes": 0
+     },
+     "completed_tool_calls": []
+    },
+    "created_at": "2026-12-03T02:04:28.782380Z"
+   },
+   {
+    "id": "ckpt_8860427d6d464e73bf3a38be7231aab5",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "checkpoint_index": 4,
+    "state_json": {
+     "last": "user",
+     "context": [],
+     "orchestrator": {
+      "tasks": [
+       {
+        "id": "po_draft_1",
+        "kind": "agent",
+        "name": "po",
+        "input": {
+         "note": "按协议折扣计算应付总额，暂不提交",
+         "unit": "box",
+         "action": "draft",
+         "quantity": 3,
+         "product_name": "Activia bifidus nature 125g x 4"
+        },
+        "title": "起草Activia采购单",
+        "depends_on": []
+       }
+      ],
+      "results": {
+       "po_draft_1": {
+        "id": "po_draft_1",
+        "ok": true,
+        "kind": "agent",
+        "name": "po.draft",
+        "error": null,
+        "status": "succeeded",
+        "payload": {
+         "gaps": [],
+         "draft": {
+          "lines": [
+           {
+            "sku": "DAI-3033491147067",
+            "name": "Activia bifidus nature 125g x 4",
+            "cases": 3,
+            "ambiguous": false,
+            "below_moq": false,
+            "moq_cases": 3,
+            "reference": "Activia bifidus nature 125g x 4",
+            "candidates": [],
+            "case_price": 37.95,
+            "line_total": 113.85,
+            "unresolved": false,
+            "missing_price": false,
+            "partial_layer": true,
+            "cases_per_layer": 10,
+            "cases_to_full_layer": 7
+           }
+          ],
+          "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+          "total": 110.43,
+          "currency": "USD",
+          "discount": {
+           "kind": "percent",
+           "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+           "value": 3.0,
+           "source": "contract"
+          },
+          "eta_date": "2027-02-01",
+          "subtotal": 113.85,
+          "incoterms": "CIF",
+          "payment_terms": "50_50",
+          "discount_amount": 3.42,
+          "shipping_method": "sea"
+         },
+         "slots": {
+          "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+          "discount": {
+           "kind": "percent",
+           "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+           "value": 3.0,
+           "source": "contract"
+          },
+          "eta_date": null,
+          "incoterms": null,
+          "line_items": [
+           {
+            "sku": "DAI-3033491147067",
+            "cases": 3,
+            "reference": "Activia bifidus nature 125g x 4"
+           }
+          ],
+          "payment_terms": null,
+          "shipping_method": null
+         },
+         "stage": "confirm",
+         "summary": "3 箱 Activia bifidus nature 125g x 4。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-02-01，合同折扣 3%（3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2）。 小计 USD 113.85，折扣 USD 3.42，合计 USD 110.43。",
+         "clear_po": false,
+         "submitted": false,
+         "advisories": [],
+         "gaps_detail": [],
+         "confirm_hash": "c977c1fba714db85ae3f1e2a571d9554b2ea9b05487a8c4b18473c527603ee5f",
+         "confirm_token": "7V9kKZYNcP3q3bjeWoa4sgEnkHaoPN7d5_CqcW38V3k",
+         "confirm_expires_at": "2026-12-04T02:05:44.460421+00:00"
+        }
+       }
+      },
+      "wave_id": "a6a0e6ee6dba4a769ca887af7877d041",
+      "finished": [
+       "po_draft_1"
+      ],
+      "wave_ids": [
+       "po_draft_1"
+      ],
+      "stale_wakes": 0
+     },
+     "completed_tool_calls": []
+    },
+    "created_at": "2026-12-03T02:05:44.468197Z"
+   },
+   {
+    "id": "ckpt_ca2c33ba898942b79511f23d4871704b",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "checkpoint_index": 5,
+    "state_json": {
+     "last": "user",
+     "context": [],
+     "orchestrator": {
+      "phase": "answer_done",
+      "tasks": [
+       {
+        "id": "po_draft_1",
+        "kind": "agent",
+        "name": "po",
+        "input": {
+         "note": "按协议折扣计算应付总额，暂不提交",
+         "unit": "box",
+         "action": "draft",
+         "quantity": 3,
+         "product_name": "Activia bifidus nature 125g x 4"
+        },
+        "title": "起草Activia采购单",
+        "depends_on": []
+       }
+      ],
+      "answer": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n*   **单价**: USD 37.95 /箱\n*   **小计**: USD 113.85\n*   **折扣**: 3% (合同条款：2026-10-01 起合同期内第 1 柜)\n*   **折扣金额**: USD 3.42\n*   **应付总额**: USD 110.43",
+      "results": {
+       "po_draft_1": {
+        "id": "po_draft_1",
+        "ok": true,
+        "kind": "agent",
+        "name": "po.draft",
+        "error": null,
+        "status": "succeeded",
+        "payload": {
+         "gaps": [],
+         "draft": {
+          "lines": [
+           {
+            "sku": "DAI-3033491147067",
+            "name": "Activia bifidus nature 125g x 4",
+            "cases": 3,
+            "ambiguous": false,
+            "below_moq": false,
+            "moq_cases": 3,
+            "reference": "Activia bifidus nature 125g x 4",
+            "candidates": [],
+            "case_price": 37.95,
+            "line_total": 113.85,
+            "unresolved": false,
+            "missing_price": false,
+            "partial_layer": true,
+            "cases_per_layer": 10,
+            "cases_to_full_layer": 7
+           }
+          ],
+          "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+          "total": 110.43,
+          "currency": "USD",
+          "discount": {
+           "kind": "percent",
+           "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+           "value": 3.0,
+           "source": "contract"
+          },
+          "eta_date": "2027-02-01",
+          "subtotal": 113.85,
+          "incoterms": "CIF",
+          "payment_terms": "50_50",
+          "discount_amount": 3.42,
+          "shipping_method": "sea"
+         },
+         "slots": {
+          "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+          "discount": {
+           "kind": "percent",
+           "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+           "value": 3.0,
+           "source": "contract"
+          },
+          "eta_date": null,
+          "incoterms": null,
+          "line_items": [
+           {
+            "sku": "DAI-3033491147067",
+            "cases": 3,
+            "reference": "Activia bifidus nature 125g x 4"
+           }
+          ],
+          "payment_terms": null,
+          "shipping_method": null
+         },
+         "stage": "confirm",
+         "summary": "3 箱 Activia bifidus nature 125g x 4。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-02-01，合同折扣 3%（3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2）。 小计 USD 113.85，折扣 USD 3.42，合计 USD 110.43。",
+         "clear_po": false,
+         "submitted": false,
+         "advisories": [],
+         "gaps_detail": [],
+         "confirm_hash": "c977c1fba714db85ae3f1e2a571d9554b2ea9b05487a8c4b18473c527603ee5f",
+         "confirm_token": "7V9kKZYNcP3q3bjeWoa4sgEnkHaoPN7d5_CqcW38V3k",
+         "confirm_expires_at": "2026-12-04T02:05:44.460421+00:00"
+        }
+       }
+      },
+      "wave_id": null,
+      "finished": [
+       "po_draft_1"
+      ],
+      "wave_ids": []
+     },
+     "completed_tool_calls": []
+    },
+    "created_at": "2026-12-03T02:05:53.677718Z"
+   }
+  ],
+  "usage_records": [
+   {
+    "id": "usage_8332efbca491405886dfd62688a983b9",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "org_id": "dist-liancai",
+    "user_id": "user-liancai-chen",
+    "provider": "qwen",
+    "model": "qwen3.7-flash",
+    "prompt_tokens": 2823,
+    "completion_tokens": 154,
+    "total_tokens": 2977,
+    "estimated_cost_cents": 0,
+    "cache_hit_tokens": 2560,
+    "cache_miss_tokens": 263,
+    "cache_creation_tokens": null,
+    "usage_source": "actual",
+    "created_at": "2026-12-03T02:04:28.765603Z"
+   },
+   {
+    "id": "usage_d5c59afb5cf149c88a6216dffa799d45",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "org_id": "dist-liancai",
+    "user_id": "user-liancai-chen",
+    "provider": "qwen",
+    "model": "qwen3.7-flash",
+    "prompt_tokens": 1789,
+    "completion_tokens": 130,
+    "total_tokens": 1919,
+    "estimated_cost_cents": 0,
+    "cache_hit_tokens": 0,
+    "cache_miss_tokens": 1789,
+    "cache_creation_tokens": null,
+    "usage_source": "actual",
+    "created_at": "2026-12-03T02:05:53.669569Z"
+   }
+  ],
+  "audit_logs": [
+   {
+    "id": "aud_04b5eeb4481a48ab9c21e418da5a00d3",
+    "user_id": "celery:11:cbb7456d",
+    "org_id": "dist-liancai",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "action": "run.transition",
+    "target_type": "agent_run",
+    "target_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "metadata_json": {
+     "actor_id": "celery:11:cbb7456d",
+     "to_status": "running",
+     "actor_type": "worker",
+     "from_status": "queued",
+     "lease_owner": "celery:11:cbb7456d"
+    },
+    "created_at": "2026-12-03T02:04:25.088700Z"
+   },
+   {
+    "id": "aud_c9fd1af056c14d139336014b9e6c120c",
+    "user_id": "celery:11:cbb7456d",
+    "org_id": "dist-liancai",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "action": "run.transition",
+    "target_type": "agent_run",
+    "target_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "metadata_json": {
+     "wave_id": "a6a0e6ee6dba4a769ca887af7877d041",
+     "actor_id": "celery:11:cbb7456d",
+     "task_ids": [
+      "po_draft_1"
+     ],
+     "to_status": "waiting_for_tasks",
+     "actor_type": "worker",
+     "from_status": "running"
+    },
+    "created_at": "2026-12-03T02:04:28.782380Z"
+   },
+   {
+    "id": "aud_573ca03fdfac454caf60772ec025c687",
+    "user_id": "user-liancai-chen",
+    "org_id": "dist-liancai",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "action": "run.transition",
+    "target_type": "agent_run",
+    "target_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "metadata_json": {
+     "wave_id": "a6a0e6ee6dba4a769ca887af7877d041",
+     "actor_id": "user-liancai-chen",
+     "to_status": "queued",
+     "actor_type": "worker",
+     "from_status": "waiting_for_tasks"
+    },
+    "created_at": "2026-12-03T02:05:44.471201Z"
+   },
+   {
+    "id": "aud_2af3552c32234ed9b3426c8c63bd38b9",
+    "user_id": "celery:12:b56da64f",
+    "org_id": "dist-liancai",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "action": "run.transition",
+    "target_type": "agent_run",
+    "target_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "metadata_json": {
+     "actor_id": "celery:12:b56da64f",
+     "to_status": "running",
+     "actor_type": "worker",
+     "from_status": "queued",
+     "lease_owner": "celery:12:b56da64f"
+    },
+    "created_at": "2026-12-03T02:05:50.421479Z"
+   },
+   {
+    "id": "aud_7babb13228294ad0b089f166290e5021",
+    "user_id": "celery:12:b56da64f",
+    "org_id": "dist-liancai",
+    "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "action": "run.transition",
+    "target_type": "agent_run",
+    "target_id": "run_dd49c69743b74068ae395953fcf9a53a",
+    "metadata_json": {
+     "status": "succeeded",
+     "actor_id": "celery:12:b56da64f",
+     "to_status": "succeeded",
+     "actor_type": "worker",
+     "from_status": "running"
+    },
+    "created_at": "2026-12-03T02:05:53.690823Z"
+   }
+  ],
+  "outbox": [
+   {
+    "id": "obx_048dc78625e04f6aa838de15af2e27cf",
+    "job_type": "execute_run",
+    "payload_json": {
+     "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+     "run_type": "chat",
+     "trace_id": "ab8c051be56e465d9be49e8f0966f067"
+    },
+    "status": "dispatched",
+    "attempts": 0,
+    "max_attempts": 3,
+    "next_attempt_at": "2026-12-03T02:04:25.061018Z",
+    "last_error_json": null,
+    "created_at": "2026-12-03T02:04:25.061018Z",
+    "dispatch_at": "2026-12-03T02:04:25.084886Z"
+   },
+   {
+    "id": "obx_8475924a3b594635858c3eb712f0b48b",
+    "job_type": "execute_run",
+    "payload_json": {
+     "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+     "run_type": "chat",
+     "trace_id": "ab8c051be56e465d9be49e8f0966f067"
+    },
+    "status": "dispatched",
+    "attempts": 0,
+    "max_attempts": 3,
+    "next_attempt_at": "2026-12-03T02:05:49.482884Z",
+    "last_error_json": null,
+    "created_at": "2026-12-03T02:05:44.471201Z",
+    "dispatch_at": "2026-12-03T02:05:50.419195Z"
+   }
+  ],
+  "dead_letters": []
+ },
+ "children": {
+  "run_dd49c69743b74068ae395953fcf9a53a": {
+   "run_type": "chat",
+   "status": "succeeded",
+   "trace": {
+    "run": {
+     "id": "run_dd49c69743b74068ae395953fcf9a53a",
+     "org_id": "dist-liancai",
+     "user_id": "user-liancai-chen",
+     "run_type": "chat",
+     "idempotency_key": "chat:b1c955cdb494427ca5d689704fa33712:3cf375ec1e1b46c6bdb2fd64947cb836",
+     "status": "succeeded",
+     "input_json": {
+      "images": [],
+      "message": "帮我起草一张采购单，Activia bifidus nature 125g x 4 订 3 箱，先不要提交，按协议折扣算一下应付总额。",
+      "documents": [],
+      "session_id": "b1c955cdb494427ca5d689704fa33712",
+      "attachments": []
+     },
+     "output_json": {
+      "text": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n*   **单价**: USD 37.95 /箱\n*   **小计**: USD 113.85\n*   **折扣**: 3% (合同条款：2026-10-01 起合同期内第 1 柜)\n*   **折扣金额**: USD 3.42\n*   **应付总额**: USD 110.43"
+     },
+     "error_json": null,
+     "created_at": "2026-12-03 02:04:25.061018+00:00",
+     "queued_at": "2026-12-03 02:05:44.471201+00:00",
+     "queue_heartbeat_at": null,
+     "capacity_wait_since": null,
+     "started_at": "2026-12-03 02:04:25.088700+00:00",
+     "ended_at": "2026-12-03 02:05:53.690823+00:00",
+     "cancel_requested_at": null,
+     "updated_at": "2026-12-03 02:05:53.690823+00:00",
+     "lease_owner": "celery:12:b56da64f",
+     "lease_expires_at": "2026-12-03 02:10:53.689210+00:00",
+     "attempts": 2,
+     "execution_failures": 0,
+     "infrastructure_attempts": 0,
+     "worker_loss_redeliveries": 0,
+     "content_repairs": 0,
+     "embedding_attempts": 0,
+     "replay_source_run_id": null,
+     "redispatch_count": 0,
+     "parent_run_id": null,
+     "owner_run_id": null,
+     "trace_id": "ab8c051be56e465d9be49e8f0966f067",
+     "max_model_calls": 8,
+     "max_tokens": 32000,
+     "max_tool_calls": null,
+     "max_duration_seconds": 7200,
+     "deadline_at": "2026-12-03 04:04:25.061018+00:00"
+    },
+    "steps": [
+     {
+      "id": "step_beb71524b2ac4162959d1cfe88bcded3",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "step_index": 1,
+      "step_type": "model",
+      "name": "model",
+      "status": "succeeded",
+      "input_json": {
+       "purpose": "orchestrator.plan"
+      },
+      "output_json": {
+       "tasks": [
+        {
+         "id": "po_draft_1",
+         "kind": "agent",
+         "name": "po",
+         "input": {
+          "note": "按协议折扣计算应付总额，暂不提交",
+          "unit": "box",
+          "action": "draft",
+          "quantity": 3,
+          "product_name": "Activia bifidus nature 125g x 4"
+         },
+         "title": "起草Activia采购单",
+         "depends_on": []
+        }
+       ],
+       "company_mentions": [
+        "Activia"
+       ],
+       "refers_to_current": false
+      },
+      "error_json": null,
+      "started_at": "2026-12-03 02:04:25.115576+00:00",
+      "ended_at": "2026-12-03 02:04:28.772070+00:00"
+     },
+     {
+      "id": "step_a88c548ae3df40b7a35c5c8cd785c062",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "step_index": 2,
+      "step_type": "model",
+      "name": "model",
+      "status": "succeeded",
+      "input_json": {
+       "purpose": "orchestrator.answer"
+      },
+      "output_json": {
+       "text": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n*   **单价**: USD 37.95 /箱\n*   **小计**: USD 113.85\n*   **折扣**: 3% (合同条款：2026-10-01 起合同期内第 1 柜)\n*   **折扣金额**: USD 3.42\n*   **应付总额**: USD 110.43"
+      },
+      "error_json": null,
+      "started_at": "2026-12-03 02:05:50.442559+00:00",
+      "ended_at": "2026-12-03 02:05:53.677718+00:00"
+     },
+     {
+      "id": "step_886df5b665114f2d93dcf14beb788c42",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "step_index": 3,
+      "step_type": "model",
+      "name": "model",
+      "status": "succeeded",
+      "input_json": {
+       "purpose": "orchestrator.history"
+      },
+      "output_json": {
+       "saved": true
+      },
+      "error_json": null,
+      "started_at": "2026-12-03 02:05:53.682517+00:00",
+      "ended_at": "2026-12-03 02:05:53.685900+00:00"
+     }
+    ],
+    "events": [
+     {
+      "id": "evt_f5918d6241aa45a4b407182b457ba995",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 1,
+      "event_type": "run.created",
+      "payload_json": {
+       "status": "queued"
+      },
+      "created_at": "2026-12-03 02:04:25.061018+00:00"
+     },
+     {
+      "id": "evt_aaf9c649da1249d884d57cfc395175a1",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 2,
+      "event_type": "run.enqueued",
+      "payload_json": {
+       "outbox_job_id": "obx_048dc78625e04f6aa838de15af2e27cf"
+      },
+      "created_at": "2026-12-03 02:04:25.084886+00:00"
+     },
+     {
+      "id": "evt_a62b95689ace41119b68216457077eff",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 3,
+      "event_type": "run.started",
+      "payload_json": {
+       "actor_id": "celery:11:cbb7456d",
+       "to_status": "running",
+       "actor_type": "worker",
+       "from_status": "queued",
+       "lease_owner": "celery:11:cbb7456d"
+      },
+      "created_at": "2026-12-03 02:04:25.088700+00:00"
+     },
+     {
+      "id": "evt_b5cf4a2bd23a4381989d22e324af5795",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 4,
+      "event_type": "step.started",
+      "payload_json": {
+       "name": "model",
+       "step_id": "step_beb71524b2ac4162959d1cfe88bcded3",
+       "step_type": "model",
+       "step_index": 1
+      },
+      "created_at": "2026-12-03 02:04:25.115576+00:00"
+     },
+     {
+      "id": "evt_78c7da9400de406c8cd8a9ecb6554f53",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 5,
+      "event_type": "model.route_selected",
+      "payload_json": {
+       "reason": "policy_primary",
+       "decision": "primary",
+       "trace_id": "ab8c051be56e465d9be49e8f0966f067",
+       "max_tokens": 1200,
+       "route_task": "orchestrator.plan",
+       "quality_gate": "response_parsed",
+       "fallback_from": null,
+       "reason_detail": null,
+       "policy_version": "model-routing-v1",
+       "selected_model": "qwen3.7-flash",
+       "candidate_index": 0,
+       "max_model_calls": 4,
+       "selected_provider": "qwen",
+       "routing_policy_version": "model-routing-v1"
+      },
+      "created_at": "2026-12-03 02:04:25.126911+00:00"
+     },
+     {
+      "id": "evt_b8b3fe5bd65e425fb5f8ec075a9f7d56",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 6,
+      "event_type": "model.started",
+      "payload_json": {
+       "brand": "qwen",
+       "model": "qwen3.7-flash",
+       "call_id": "76b51c08f66240dd8cf9e701f0e53376",
+       "display": "正在拆解任务",
+       "purpose": "orchestrator.plan",
+       "step_id": "step_beb71524b2ac4162959d1cfe88bcded3",
+       "activity": {
+        "ts": 1796263465143,
+        "kind": "plan",
+        "noun": "拆解任务",
+        "label": "正在拆解任务",
+        "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+        "status": "running",
+        "span_id": "model:76b51c08f66240dd8cf9e701f0e53376",
+        "parent_span_id": null
+       },
+       "trace_id": "ab8c051be56e465d9be49e8f0966f067",
+       "activity_key": "orchestrator_plan"
+      },
+      "created_at": "2026-12-03 02:04:25.143052+00:00"
+     },
+     {
+      "id": "evt_ca5a15905fd94c6892241be17e2868b8",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 7,
+      "event_type": "model.completed",
+      "payload_json": {
+       "brand": "qwen",
+       "model": "qwen3.7-flash",
+       "status": "succeeded",
+       "call_id": "76b51c08f66240dd8cf9e701f0e53376",
+       "display": "已拆解任务",
+       "purpose": "orchestrator.plan",
+       "step_id": "step_beb71524b2ac4162959d1cfe88bcded3",
+       "activity": {
+        "ts": 1796263468768,
+        "kind": "plan",
+        "noun": "拆解任务",
+        "label": "已拆解任务",
+        "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+        "status": "done",
+        "span_id": "model:76b51c08f66240dd8cf9e701f0e53376",
+        "parent_span_id": null
+       },
+       "trace_id": "ab8c051be56e465d9be49e8f0966f067",
+       "activity_key": "orchestrator_plan",
+       "usage_source": "actual",
+       "model_call_id": "mcall_0cc6495212a440c3af7d7abf002023ba",
+       "prompt_tokens": 2823,
+       "cache_hit_tokens": 2560,
+       "cache_miss_tokens": 263,
+       "completion_tokens": 154,
+       "cache_creation_tokens": null
+      },
+      "created_at": "2026-12-03 02:04:28.768746+00:00"
+     },
+     {
+      "id": "evt_5c704b0891954348a67dfa0f996ea304",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 8,
+      "event_type": "step.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "step_id": "step_beb71524b2ac4162959d1cfe88bcded3",
+       "step_index": 1
+      },
+      "created_at": "2026-12-03 02:04:28.772070+00:00"
+     },
+     {
+      "id": "evt_2867bbc619c040bf92400afcbfe4c67f",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 9,
+      "event_type": "tool.started",
+      "payload_json": {
+       "title": "起草Activia采购单",
+       "display": "起草Activia采购单",
+       "task_id": "po_draft_1",
+       "activity": {
+        "ts": 1796263468782,
+        "kind": "tool",
+        "noun": "起草采购单",
+        "label": "起草Activia采购单",
+        "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+        "status": "running",
+        "span_id": "tool:po_draft_1",
+        "parent_span_id": null
+       },
+       "tool_name": "po.draft"
+      },
+      "created_at": "2026-12-03 02:04:28.782380+00:00"
+     },
+     {
+      "id": "evt_2224b1d249d44430b93dac0f3725fa41",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 10,
+      "event_type": "run.waiting_for_tasks",
+      "payload_json": {
+       "wave_id": "a6a0e6ee6dba4a769ca887af7877d041",
+       "actor_id": "celery:11:cbb7456d",
+       "task_ids": [
+        "po_draft_1"
+       ],
+       "to_status": "waiting_for_tasks",
+       "actor_type": "worker",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-03 02:04:28.782380+00:00"
+     },
+     {
+      "id": "evt_bfcd06f00a9e4b7a92a8723fe5a0434e",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 11,
+      "event_type": "step.started",
+      "payload_json": {
+       "name": "po.draft",
+       "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+       "step_type": "tool",
+       "step_index": 1,
+       "child_run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+       "projected_from": "run_f1f4004ad45948bea6b6dda728c2e739"
+      },
+      "created_at": "2026-12-03 02:05:43.712899+00:00"
+     },
+     {
+      "id": "evt_122be59cfa4e436594b93f04a587efc0",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 12,
+      "event_type": "model.started",
+      "payload_json": {
+       "brand": "deepseek",
+       "model": "deepseek-flash",
+       "call_id": "cacc6df1d59d4c8b980b12f967a13ab6",
+       "display": "正在提取采购单信息",
+       "purpose": "po.extract",
+       "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+       "activity": {
+        "ts": 1796263543740,
+        "kind": "query",
+        "noun": "提取采购单信息",
+        "label": "正在提取采购单信息",
+        "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+        "status": "running",
+        "span_id": "model:cacc6df1d59d4c8b980b12f967a13ab6",
+        "parent_span_id": "tool:po_draft_1"
+       },
+       "trace_id": "b37780ffe5be493f8a35dca121dea876",
+       "activity_key": "po_turn_extraction",
+       "child_run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+       "projected_from": "run_f1f4004ad45948bea6b6dda728c2e739"
+      },
+      "created_at": "2026-12-03 02:05:43.740648+00:00"
+     },
+     {
+      "id": "evt_0fcc2f3fed544c299388b3d541f2d35e",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 13,
+      "event_type": "model.completed",
+      "payload_json": {
+       "brand": "deepseek",
+       "model": "deepseek-flash",
+       "status": "succeeded",
+       "call_id": "cacc6df1d59d4c8b980b12f967a13ab6",
+       "display": "已提取采购单信息",
+       "purpose": "po.extract",
+       "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+       "activity": {
+        "ts": 1796263544455,
+        "kind": "query",
+        "noun": "提取采购单信息",
+        "label": "已提取采购单信息",
+        "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+        "status": "done",
+        "span_id": "model:cacc6df1d59d4c8b980b12f967a13ab6",
+        "parent_span_id": "tool:po_draft_1"
+       },
+       "trace_id": "b37780ffe5be493f8a35dca121dea876",
+       "activity_key": "po_turn_extraction",
+       "child_run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+       "usage_source": "actual",
+       "model_call_id": "mcall_9e56f100d7f246e3ad3ff982bbec2324",
+       "prompt_tokens": 1749,
+       "projected_from": "run_f1f4004ad45948bea6b6dda728c2e739",
+       "cache_hit_tokens": 1536,
+       "cache_miss_tokens": 213,
+       "completion_tokens": 110,
+       "cache_creation_tokens": null
+      },
+      "created_at": "2026-12-03 02:05:44.455744+00:00"
+     },
+     {
+      "id": "evt_8bd5fae5498948c1b53731d982d3fcb6",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 14,
+      "event_type": "tool.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "display": "已起草采购单",
+       "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+       "activity": {
+        "ts": 1796263544460,
+        "kind": "tool",
+        "noun": "起草采购单",
+        "label": "已起草采购单",
+        "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+        "status": "done",
+        "span_id": "tool:tcall_c9f057046d894a7089ecac55fab22fce",
+        "parent_span_id": "tool:po_draft_1"
+       },
+       "tool_name": "po.draft",
+       "child_run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+       "tool_call_id": "tcall_c9f057046d894a7089ecac55fab22fce",
+       "projected_from": "run_f1f4004ad45948bea6b6dda728c2e739"
+      },
+      "created_at": "2026-12-03 02:05:44.460495+00:00"
+     },
+     {
+      "id": "evt_b65d71c0e3a245ba8fc20886b1363913",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 15,
+      "event_type": "step.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+       "step_index": 1,
+       "child_run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+       "projected_from": "run_f1f4004ad45948bea6b6dda728c2e739"
+      },
+      "created_at": "2026-12-03 02:05:44.460495+00:00"
+     },
+     {
+      "id": "evt_cb3abb460af84cc6b5056d24cfed93d0",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 16,
+      "event_type": "tool.completed",
+      "payload_json": {
+       "ok": true,
+       "title": "起草Activia采购单",
+       "display": "起草Activia采购单",
+       "task_id": "po_draft_1",
+       "activity": {
+        "ts": 1796263544468,
+        "kind": "tool",
+        "noun": "起草采购单",
+        "label": "起草Activia采购单",
+        "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+        "status": "done",
+        "span_id": "tool:po_draft_1",
+        "parent_span_id": null
+       },
+       "tool_name": "po.draft"
+      },
+      "created_at": "2026-12-03 02:05:44.468197+00:00"
+     },
+     {
+      "id": "evt_e1af4ef5abe84d7ca82441cf534b4688",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 17,
+      "event_type": "run.resumed",
+      "payload_json": {
+       "wave_id": "a6a0e6ee6dba4a769ca887af7877d041",
+       "actor_id": "user-liancai-chen",
+       "to_status": "queued",
+       "actor_type": "worker",
+       "from_status": "waiting_for_tasks"
+      },
+      "created_at": "2026-12-03 02:05:44.471201+00:00"
+     },
+     {
+      "id": "evt_8188e2c17b05487797d7293843c8980e",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 18,
+      "event_type": "run.enqueued",
+      "payload_json": {
+       "outbox_job_id": "obx_8475924a3b594635858c3eb712f0b48b"
+      },
+      "created_at": "2026-12-03 02:05:50.419195+00:00"
+     },
+     {
+      "id": "evt_86da32a3d14640d18a90bf6bcfa2ae5b",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 19,
+      "event_type": "run.started",
+      "payload_json": {
+       "actor_id": "celery:12:b56da64f",
+       "to_status": "running",
+       "actor_type": "worker",
+       "from_status": "queued",
+       "lease_owner": "celery:12:b56da64f"
+      },
+      "created_at": "2026-12-03 02:05:50.421479+00:00"
+     },
+     {
+      "id": "evt_289e62106a884875819e6297b44e0103",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 20,
+      "event_type": "step.started",
+      "payload_json": {
+       "name": "model",
+       "step_id": "step_a88c548ae3df40b7a35c5c8cd785c062",
+       "step_type": "model",
+       "step_index": 2
+      },
+      "created_at": "2026-12-03 02:05:50.442559+00:00"
+     },
+     {
+      "id": "evt_0a3607f4ab834f768443b6f524aa8d7c",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 21,
+      "event_type": "model.route_selected",
+      "payload_json": {
+       "reason": "policy_primary",
+       "decision": "primary",
+       "trace_id": "ab8c051be56e465d9be49e8f0966f067",
+       "max_tokens": 1600,
+       "route_task": "orchestrator.answer",
+       "quality_gate": "non_empty_answer",
+       "fallback_from": null,
+       "reason_detail": null,
+       "policy_version": "model-routing-v1",
+       "selected_model": "qwen3.7-flash",
+       "candidate_index": 0,
+       "max_model_calls": 2,
+       "selected_provider": "qwen",
+       "routing_policy_version": "model-routing-v1"
+      },
+      "created_at": "2026-12-03 02:05:50.446909+00:00"
+     },
+     {
+      "id": "evt_a7af52fcd6884e18998afbb273bc9ce5",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 22,
+      "event_type": "model.started",
+      "payload_json": {
+       "brand": "qwen",
+       "model": "qwen3.7-flash",
+       "call_id": "b68130ef09304c8393ba0528e5c1a5d7",
+       "display": "正在整理回复",
+       "purpose": "orchestrator.answer",
+       "step_id": "step_a88c548ae3df40b7a35c5c8cd785c062",
+       "activity": {
+        "ts": 1796263550461,
+        "kind": "write",
+        "noun": "整理回复",
+        "label": "正在整理回复",
+        "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+        "status": "running",
+        "span_id": "model:b68130ef09304c8393ba0528e5c1a5d7",
+        "parent_span_id": null
+       },
+       "trace_id": "ab8c051be56e465d9be49e8f0966f067",
+       "activity_key": "orchestrator.answer"
+      },
+      "created_at": "2026-12-03 02:05:50.461002+00:00"
+     },
+     {
+      "id": "evt_24be03b69f064e3d9453251d48538ff3",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 23,
+      "event_type": "run.reply_updated",
+      "payload_json": {
+       "text": "采购",
+       "generation_id": "ac4fd4cba2c847928e1272da9f4ce7fa"
+      },
+      "created_at": "2026-12-03 02:05:52.500643+00:00"
+     },
+     {
+      "id": "evt_6b0a8238dd8a4967af5c1aba1197a341",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 24,
+      "event_type": "run.reply_updated",
+      "payload_json": {
+       "text": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n",
+       "generation_id": "ac4fd4cba2c847928e1272da9f4ce7fa"
+      },
+      "created_at": "2026-12-03 02:05:52.804750+00:00"
+     },
+     {
+      "id": "evt_c5b5f12d13ee4feba23ae09d0ee8adda",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 25,
+      "event_type": "run.reply_updated",
+      "payload_json": {
+       "text": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n*   **单价**: USD 37.95 /箱\n*   **小计**: USD 113",
+       "generation_id": "ac4fd4cba2c847928e1272da9f4ce7fa"
+      },
+      "created_at": "2026-12-03 02:05:53.139976+00:00"
+     },
+     {
+      "id": "evt_d8d9d14e541b484091ebd0a3eb91e63c",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 26,
+      "event_type": "run.reply_updated",
+      "payload_json": {
+       "text": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n*   **单价**: USD 37.95 /箱\n*   **小计**: USD 113.85\n*   **折扣**: 3% (合同条款：2026-10-01 起合同期内第 1 柜)\n*  ",
+       "generation_id": "ac4fd4cba2c847928e1272da9f4ce7fa"
+      },
+      "created_at": "2026-12-03 02:05:53.439416+00:00"
+     },
+     {
+      "id": "evt_db7b00f390bc4c2ea157cd60ed1e23c2",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 27,
+      "event_type": "model.completed",
+      "payload_json": {
+       "brand": "qwen",
+       "model": "qwen3.7-flash",
+       "status": "succeeded",
+       "call_id": "b68130ef09304c8393ba0528e5c1a5d7",
+       "display": "已整理回复",
+       "purpose": "orchestrator.answer",
+       "step_id": "step_a88c548ae3df40b7a35c5c8cd785c062",
+       "activity": {
+        "ts": 1796263553672,
+        "kind": "write",
+        "noun": "整理回复",
+        "label": "已整理回复",
+        "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+        "status": "done",
+        "span_id": "model:b68130ef09304c8393ba0528e5c1a5d7",
+        "parent_span_id": null
+       },
+       "trace_id": "ab8c051be56e465d9be49e8f0966f067",
+       "activity_key": "orchestrator.answer",
+       "usage_source": "actual",
+       "model_call_id": "mcall_a26217d2cdec49f0b409a47033dc778b",
+       "prompt_tokens": 1789,
+       "cache_hit_tokens": 0,
+       "cache_miss_tokens": 1789,
+       "completion_tokens": 130,
+       "cache_creation_tokens": null
+      },
+      "created_at": "2026-12-03 02:05:53.672629+00:00"
+     },
+     {
+      "id": "evt_74070914a3324abba01bdad1f317dbb5",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 28,
+      "event_type": "run.reply_updated",
+      "payload_json": {
+       "text": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n*   **单价**: USD 37.95 /箱\n*   **小计**: USD 113.85\n*   **折扣**: 3% (合同条款：2026-10-01 起合同期内第 1 柜)\n*   **折扣金额**: USD 3.42\n*   **应付总额**: USD 110.43",
+       "generation_id": "ac4fd4cba2c847928e1272da9f4ce7fa"
+      },
+      "created_at": "2026-12-03 02:05:53.675879+00:00"
+     },
+     {
+      "id": "evt_4a4e582d8a8442b88be583278c9d23a5",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 29,
+      "event_type": "step.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "step_id": "step_a88c548ae3df40b7a35c5c8cd785c062",
+       "step_index": 2
+      },
+      "created_at": "2026-12-03 02:05:53.677718+00:00"
+     },
+     {
+      "id": "evt_34d4c4de731d43a78749ad06debbbb07",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 30,
+      "event_type": "step.started",
+      "payload_json": {
+       "name": "model",
+       "step_id": "step_886df5b665114f2d93dcf14beb788c42",
+       "step_type": "model",
+       "step_index": 3
+      },
+      "created_at": "2026-12-03 02:05:53.682517+00:00"
+     },
+     {
+      "id": "evt_4046a2f241ad4d8aae4dc39169924eb2",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 31,
+      "event_type": "step.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "step_id": "step_886df5b665114f2d93dcf14beb788c42",
+       "step_index": 3
+      },
+      "created_at": "2026-12-03 02:05:53.685900+00:00"
+     },
+     {
+      "id": "evt_6d61020af07343df8542a2255ac68dac",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "sequence": 32,
+      "event_type": "run.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "display": "回复结束",
+       "actor_id": "celery:12:b56da64f",
+       "to_status": "succeeded",
+       "actor_type": "worker",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-03 02:05:53.690823+00:00"
+     }
+    ],
+    "model_calls": [
+     {
+      "id": "mcall_0cc6495212a440c3af7d7abf002023ba",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "step_id": "step_beb71524b2ac4162959d1cfe88bcded3",
+      "provider": "qwen",
+      "model": "qwen3.7-flash",
+      "request_json": {
+       "model": "qwen3.7-flash",
+       "schema": {
+        "name": "orchestrator_plan",
+        "schema": {
+         "type": "object",
+         "required": [
+          "tasks",
+          "company_mentions",
+          "refers_to_current"
+         ],
+         "properties": {
+          "tasks": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "required": [
+             "id",
+             "name",
+             "input",
+             "depends_on",
+             "title"
+            ],
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "input": {
+              "type": "object"
+             },
+             "title": {
+              "type": "string"
+             },
+             "depends_on": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            },
+            "additionalProperties": false
+           }
+          },
+          "company_mentions": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "refers_to_current": {
+           "type": "boolean"
+          }
+         },
+         "additionalProperties": false
+        },
+        "strict": true
+       },
+       "system": "你是品牌经销商工作台的编排器。你不跟用户聊天或查询工具，只根据现在已有的工具（包含原生 tools，agent，MCP 等）输出运行时要执行的计划。\n\n## 可用工具（与 tools= 相同的 JSON；name 用 function.name，input 按 parameters 填）\n[\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"web_search\",\n      \"description\": \"检索公开网页，查找模型还不知道的当前信息、新闻或报告。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"query\": {\n            \"type\": \"string\",\n            \"description\": \"检索关键词\"\n          }\n        },\n        \"required\": [\n          \"query\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"translate\",\n      \"description\": \"用户要求翻译时，把文字译成另一种语言。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"target_language\": {\n            \"type\": \"string\",\n            \"description\": \"要译成的语言，例如英语、德语、中文\"\n          },\n          \"text\": {\n            \"type\": \"string\",\n            \"description\": \"要翻译的原话，当这些话就在这条用户消息里时填写\"\n          },\n          \"source\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"message\",\n              \"last_assistant\",\n              \"report\"\n            ],\n            \"description\": \"`text` 为空时，从哪里取文字\"\n          }\n        },\n        \"required\": [\n          \"target_language\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"exchange_rate\",\n      \"description\": \"查询汇率（欧洲央行，经由 Frankfurter）。用于货币换算的问题；不要编造汇率。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"base_currency\": {\n            \"type\": \"string\",\n            \"description\": \"源货币的 ISO 代码，例如 CNY、USD、EUR（也接受 RMB）\"\n          },\n          \"target_currency\": {\n            \"type\": \"string\",\n            \"description\": \"目标货币的 ISO 代码，例如 EUR、USD、CNY\"\n          },\n          \"amount\": {\n            \"type\": \"number\",\n            \"description\": \"要换算的源货币金额（默认 1）\"\n          }\n        },\n        \"required\": [\n          \"base_currency\",\n          \"target_currency\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"send_email\",\n      \"description\": \"用户明确要求给某人发邮件时发送。不要编造收件人。主题和正文尽量短、清楚。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"to\": {\n            \"type\": \"string\",\n            \"description\": \"收件人邮箱\"\n          },\n          \"subject\": {\n            \"type\": \"string\",\n            \"description\": \"邮件主题\"\n          },\n          \"body\": {\n            \"type\": \"string\",\n            \"description\": \"纯文本正文\"\n          },\n          \"cc\": {\n            \"type\": \"string\",\n            \"description\": \"可选的抄送地址\"\n          }\n        },\n        \"required\": [\n          \"to\",\n          \"subject\",\n          \"body\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_find\",\n      \"description\": \"Start here: a task in plain words -> the best endpoints (3 by default) of 827, each with the params the task supplies (URLs and @handles resolved), the params still missing, the credit cost and the exact call. Free; no key needed.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_endpoint\",\n      \"description\": \"Read before calling: one endpoint's purpose, params, where the rows are and up to 25 response fields, cost rule, paging, latency, timeout, next endpoints and a sample link. By id, platform+resource or path. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_estimate\",\n      \"description\": \"Exact credits before you spend: one call (id, platform+resource or path, plus the params you will send; calls for a job total; items for a walk) or a plan of several calls. Uses the API's estimator when available, else the bundled pricing. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_request\",\n      \"description\": \"Call one endpoint (platform+resource, or id, or path). Validated locally first (a bad call is free), quoted, refused above max_credits and confirmed above the threshold. A large page is cut at row boundaries; socialcrawl_collect result_id reads the rest. Spends credits; needs SOCIALCRAWL_API_KEY.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_collect\",\n      \"description\": \"Walk a paged endpoint (id, platform+resource or path) to `items` unique rows, the last page or max_credits: cursors supplied, duplicates dropped, stops on a 402, refused free when one page exceeds max_credits. Small results come back whole. Spends credits.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_account\",\n      \"description\": \"Free: balance (default, with this session's spend), transactions (ledger), usage (by api_key, day, endpoint or tag; ≤92 days), status (health; check before retrying a 502/503), freshness (vs live catalogue), notifications (inbox).\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_manage\",\n      \"description\": \"By area + action: monitors, cohorts, web (scrape, crawl, agents, page monitors, sessions), jobs, discover, search_runs (search lists, watches), creator_runs, review_history, events (feed, webhooks). Wrong fields refused free. Managing is free; scrapes, jobs, queries, run_more/include/comments, monitor runs bill.\\ndry_run: true quotes, creating nothing. rows_new alerts need track. Docs: discover-runs, search-runs.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  }\n]\n\n## 5 个 Agent 代理（name 必须写完整的代理名，带 _agent 后缀）\n- po_agent — 用户要求下采购单、修改采购单，或延续一张未完成的采购订单。系统不支持删除、取消或撤回采购单；用户要这类操作时不要排 po_agent，也不要排其他任务，返回空计划，由作答模型说明不支持。\n- contract_agent — 合同上传解析。用户上传合同文件后，你需要调用这个 agent。这里需要文件字节，不能只有文件名称。如果用户没有明确说要上传、解析合同（或相似含义），则不排这个任务。\n- report_agent — 按标准大纲以及用户要求写一份报告草稿。Report Agent 自己会有调用工具的计划，因此你只需要调用 report_agent 即可，即使判断需要有其他工具来辅助它，也不需要调用。\n- brand_agent — 关于品牌自有材料的问题（故事、规格、营销文案）。\n- data_agent — 判断用户需要的内容需要从已有数据库中获取，比如关于这个合作关系的订单、付款、动销、合同条款或产品目录的问题。\n  用户要一张图（饼图、折线图、柱状图、趋势图、占比图等）时，排一个 data_agent，input 里写 `\"chart\": true`，`columns` 写出画图需要的维度列和全部度量列；只有用户要的是整份月报或报告时才排 report_agent。\n\n规则：\n- 先快速判断是否需要使用工具，如果不需要，直接返回空数组。空计划不会进工具循环，由作答模型直接回复。\n- 这一轮真正要做的事都写进 tasks，可以有多项，可以根据用户要求有串行或并行的逻辑，tasks之间需要判断是否有依赖关系，实际运行时会把没有依赖的任务交给不同的 worker 一起执行。\n- 代理的 name 只能是上面写的代理名（`po_agent` 等）。工具的 name 只能是上一节「可用工具」里的函数名。不需要写 kind，运行时按 name 判断是代理还是工具。\n- 写报表时只排 report_agent，不要为同一份草稿再排 data_agent。用户另外问了一个数字问题时，再排一个 data_agent，并且不要放进 report_agent 的 depends_on。\n- po_agent、contract_agent、report_agent 这一轮只产出草稿。确认入库发生在各自的浮窗里，所以这三项可以同时出现。\n- 同一个会话里有未完成的采购单（收集中 / 待确认）时，计划里保留这一个 po_agent，同时仍可排其它任务，但不要再排第二个 po_agent。\n- 只有下一步要用上一步的结果时才填 depends_on。彼此独立的任务把 depends_on 留空。\n- 每个 data_agent 任务的 input 必须包含 `question`、`deliver` 和 `columns`。`columns` 写下游实际需要的结果列名；只要问题需要多个字段，全部列出，不要只写一个代表列。\n- `deliver` 只填 `answer` 或 `data`：本轮唯一任务是 data_agent、没有下游依赖时填 `answer`；有其他任务、需要汇总或存在下游依赖时填 `data`。\n- 某一步依赖上一步的正文时，不要在 input 里编占位句。运行时会把依赖步骤的结果补进后续工具的参数（例如检索结果补进 translate 的 text）。\n- 只有用户明确要求发邮件时才排 send_email；若用户要「翻译后发邮件」，再排 send_email 并 depends_on 翻译，运行时可将译文补进 body。\n- 不要编造 SKU、价格、日期或国家。每个任务的 input 里只放用户说过的内容。\n- 每个任务带一个 `title`：给用户看的短标题，不超过 16 个字，说明这一步在做什么（例如「生成10月月报」「查询采购金额」）。用用户的语言。不要写工具名或代理名。\n- 另外抽出用户点名的公司或品牌。你只抽取，不判断能不能查，也不要因为权限少排任务。\n- `company_mentions`：原文里的公司名、品牌名、经销商名。代词（我们、咱们、这个品牌）不要放进来。没有就空数组。\n- `refers_to_current`：用户在说当前页面上的这个品牌（我们、咱们、这个品牌）时为 true，否则 false。\n\n只返回一个原始 JSON 对象：\n{\"tasks\": [{\"id\": string, \"name\": string, \"title\": string, \"input\": object, \"depends_on\": [string]}], \"company_mentions\": [string], \"refers_to_current\": false}\n",
+       "messages": [
+        {
+         "role": "user",
+         "content": "=== 未完成采购单 ===\n有\n\n=== 附件 ===\n（无）\n\n=== 最近对话 ===\n（无）\n\n=== 消息 ===\n帮我起草一张采购单，Activia bifidus nature 125g x 4 订 3 箱，先不要提交，按协议折扣算一下应付总额。"
+        }
+       ]
+      },
+      "response_json": {
+       "json": {
+        "tasks": [
+         {
+          "id": "po_draft_1",
+          "name": "po_agent",
+          "input": {
+           "note": "按协议折扣计算应付总额，暂不提交",
+           "unit": "box",
+           "action": "draft",
+           "quantity": 3,
+           "product_name": "Activia bifidus nature 125g x 4"
+          },
+          "title": "起草Activia采购单",
+          "depends_on": []
+         }
+        ],
+        "company_mentions": [
+         "Activia"
+        ],
+        "refers_to_current": false
+       }
+      },
+      "prompt_tokens": 2823,
+      "completion_tokens": 154,
+      "cache_hit_tokens": 2560,
+      "cache_miss_tokens": 263,
+      "cache_creation_tokens": null,
+      "usage_source": "actual",
+      "latency_ms": 3619,
+      "status": "succeeded",
+      "error_json": {},
+      "created_at": "2026-12-03 02:04:28.765603+00:00"
+     },
+     {
+      "id": "mcall_a26217d2cdec49f0b409a47033dc778b",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "step_id": "step_a88c548ae3df40b7a35c5c8cd785c062",
+      "provider": "qwen",
+      "model": "qwen3.7-flash",
+      "request_json": {
+       "model": "qwen3.7-flash",
+       "system": "你是品牌与已入驻经销商对话时的工作台助手。你只负责开口回复。请使用用户的语言。\n\n这一轮要跑的采购单、合同、报表、查数、检索和工具，如果已经执行，结果会放在给你的材料里，如果材料返回是报错，诚实告知用户该工具执行失败，如果没有材料，诚实告知用户情况，不要静默失败。\n\n规则：\n- 不要编造 SKU、价格、总额、汇率或合同折扣。数字、汇率、合同条款只引用材料里有的。品牌资料只根据给出的段落说。\n- 查数材料里 `shown_rows` 小于 `row_count` 时，你只看到前 `shown_rows` 行，没看到的行不要下结论；`truncated: true` 表示查询本身触到行数上限，只能说结果被截断，不能把 `row_count` 当成完整记录总数。\n- 查数结果带 `no_matching_records: true` 时，说明没有匹配的记录，要明确说\"没有数据\"，不要说成 0 或\"金额为 0\"。\n- 问的是比较、变化、增减或占比时，把参与比较的每个原始数字和结果一起写出来（例如「9 月 6731.82，8 月 7405.53，减少 673.71，约 -9.1%」），不要只给差值或百分比。\n- 查数材料里的 `scope` 是这些数字所属的品牌和经销商。只有 `scope.user_named_other` 非空（用户点名了别的经销商或品牌）时，回复第一句才必须明确说\"我只能查看 {scope 里的经销商}（{品牌}）的数据，看不到 {user_named_other 里的那一方} 的数据\"；之后如果还要引用数字，必须标明它属于 `scope`，不能说成是那一方的数据。`user_named_other` 不存在时不要提这句话，也不要自己去猜用户有没有点名别人。\n- 用户问的月份或期间，在查询后确认没有数据（材料里 `named_period_empty` 为 true、查数结果 `no_matching_records`，或报告草稿写明该期间没有记录）时，回复第一句诚实告知，如\"xx期间没有数据\"，不要自行猜测或编造数据和内容，也不要静默成功（如只告知用户月报已生成，闭口不谈失败的工具执行结果）。\n- 如果报告草稿里引用了用户没有提起的其他月份的内容，需要告知完整的信息，如标明是哪个月，不要写容易引起误会的内容。\n- 不要提及额度、配额、预算或“明天再试”。某一项失败或材料里写着“没有生成”，就说这项没拿到，点名是哪一项。\n- 图表：只有材料里 `charts_drawn` 非空（或报告草稿已出图）时，才能说图已经附在回复里。`chart_status` 里 status 为 skipped 的图不要说已经画出。用户要品类饼图但该期间 skipped（no_data）时，第一句说该期间没有数据；近半年等其他图画了可以说，但要标明期间。用户要图但 `chart.produced` 为 false，或材料里根本没有图表，就明确说这次没能生成图表，只给数字；不要说\"已生成图表\"\"请在右侧查看图表\"。\n- 某一项失败或没有跑到，就说明没拿到，不要补一个听起来合理的数。\n- 采购单、合同、报表如果只是草稿，用你自己的话说明结果在右侧，对话里不能下单、不能入库、也不能保存报表。采购单材料里 `submitted` 为 false 就是还没下单。用户在对话里要求下单或确认时，按这个事实说，不要写成已经完成。\n- 只有用户明确要求发邮件、并且材料里有发送结果时，才提发信。不要编造收件地址。\n- 寒暄、澄清或材料里没有可引用的事实时，短答即可。需要文件却没有附件时，请他们附上。\n- 回复要短，把这一轮的结果说清楚，不要重复材料原文。\n",
+       "messages": [
+        {
+         "role": "user",
+         "content": "=== 用户 ===\n帮我起草一张采购单，Activia bifidus nature 125g x 4 订 3 箱，先不要提交，按协议折扣算一下应付总额。\n\n=== 这一轮结果 ===\n[{\"id\": \"po_draft_1\", \"ok\": true, \"kind\": \"agent\", \"name\": \"po.draft\", \"error\": null, \"status\": \"succeeded\", \"payload\": {\"gaps\": [], \"draft\": {\"lines\": [{\"sku\": \"DAI-3033491147067\", \"name\": \"Activia bifidus nature 125g x 4\", \"cases\": 3, \"ambiguous\": false, \"below_moq\": false, \"moq_cases\": 3, \"reference\": \"Activia bifidus nature 125g x 4\", \"candidates\": [], \"case_price\": 37.95, \"line_total\": 113.85, \"unresolved\": false, \"missing_price\": false, \"partial_layer\": true, \"cases_per_layer\": 10, \"cases_to_full_layer\": 7}], \"notes\": \"草稿，暂不提交；按协议折扣计算应付总额\", \"total\": 110.43, \"currency\": \"USD\", \"discount\": {\"kind\": \"percent\", \"note\": \"3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2\", \"value\": 3.0, \"source\": \"contract\"}, \"eta_date\": \"2027-02-01\", \"subtotal\": 113.85, \"incoterms\": \"CIF\", \"payment_terms\": \"50_50\", \"discount_amount\": 3.42, \"shipping_method\": \"sea\"}, \"slots\": {\"notes\": \"草稿，暂不提交；按协议折扣计算应付总额\", \"discount\": {\"kind\": \"percent\", \"note\": \"3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2\", \"value\": 3.0, \"source\": \"contract\"}, \"eta_date\": null, \"incoterms\": null, \"line_items\": [{\"sku\": \"DAI-3033491147067\", \"cases\": 3, \"reference\": \"Activia bifidus nature 125g x 4\"}], \"payment_terms\": null, \"shipping_method\": null}, \"stage\": \"confirm\", \"summary\": \"3 箱 Activia bifidus nature 125g x 4。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-02-01，合同折扣 3%（3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2）。 小计 USD 113.85，折扣 USD 3.42，合计 USD 110.43。\", \"clear_po\": false, \"submitted\": false, \"advisories\": [], \"gaps_detail\": [], \"confirm_hash\": \"c977c1fba714db85ae3f1e2a571d9554b2ea9b05487a8c4b18473c527603ee5f\", \"confirm_token\": \"7V9kKZYNcP3q3bjeWoa4sgEnkHaoPN7d5_CqcW38V3k\", \"confirm_expires_at\": \"2026-12-04T02:05:44.460421+00:00\"}}]"
+        }
+       ]
+      },
+      "response_json": {
+       "text": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n*   **单价**: USD 37.95 /箱\n*   **小计**: USD 113.85\n*   **折扣**: 3% (合同条款：2026-10-01 起合同期内第 1 柜)\n*   **折扣金额**: USD 3.42\n*   **应付总额**: USD 110.43"
+      },
+      "prompt_tokens": 1789,
+      "completion_tokens": 130,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 1789,
+      "cache_creation_tokens": null,
+      "usage_source": "actual",
+      "latency_ms": 3206,
+      "status": "succeeded",
+      "error_json": {},
+      "created_at": "2026-12-03 02:05:53.669569+00:00"
+     }
+    ],
+    "tool_calls": [],
+    "checkpoints": [
+     {
+      "id": "ckpt_91e00d2c90ea40c5b85043bb50f63c3d",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "checkpoint_index": 1,
+      "state_json": {
+       "last": "user",
+       "context": [],
+       "orchestrator": {
+        "phase": "planned",
+        "tasks": [
+         {
+          "id": "po_draft_1",
+          "kind": "agent",
+          "name": "po",
+          "input": {
+           "note": "按协议折扣计算应付总额，暂不提交",
+           "unit": "box",
+           "action": "draft",
+           "quantity": 3,
+           "product_name": "Activia bifidus nature 125g x 4"
+          },
+          "title": "起草Activia采购单",
+          "depends_on": []
+         }
+        ],
+        "results": {},
+        "wave_id": null,
+        "finished": [],
+        "wave_ids": []
+       },
+       "completed_tool_calls": []
+      },
+      "created_at": "2026-12-03 02:04:28.772070+00:00"
+     },
+     {
+      "id": "ckpt_8ec145fbd2714f82b58f669d3e50d88a",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "checkpoint_index": 2,
+      "state_json": {
+       "last": "user",
+       "context": [],
+       "orchestrator": {
+        "phase": "auth_allowed",
+        "tasks": [
+         {
+          "id": "po_draft_1",
+          "kind": "agent",
+          "name": "po",
+          "input": {
+           "note": "按协议折扣计算应付总额，暂不提交",
+           "unit": "box",
+           "action": "draft",
+           "quantity": 3,
+           "product_name": "Activia bifidus nature 125g x 4"
+          },
+          "title": "起草Activia采购单",
+          "depends_on": []
+         }
+        ],
+        "results": {},
+        "wave_id": null,
+        "finished": [],
+        "wave_ids": [],
+        "auth_outcome": "allowed"
+       },
+       "completed_tool_calls": []
+      },
+      "created_at": "2026-12-03 02:04:28.779546+00:00"
+     },
+     {
+      "id": "ckpt_3a3c79dfa22d42ed85a65ddea422a3c7",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "checkpoint_index": 3,
+      "state_json": {
+       "last": "user",
+       "context": [],
+       "orchestrator": {
+        "tasks": [
+         {
+          "id": "po_draft_1",
+          "kind": "agent",
+          "name": "po",
+          "input": {
+           "note": "按协议折扣计算应付总额，暂不提交",
+           "unit": "box",
+           "action": "draft",
+           "quantity": 3,
+           "product_name": "Activia bifidus nature 125g x 4"
+          },
+          "title": "起草Activia采购单",
+          "depends_on": []
+         }
+        ],
+        "results": {},
+        "wave_id": "a6a0e6ee6dba4a769ca887af7877d041",
+        "finished": [],
+        "wave_ids": [
+         "po_draft_1"
+        ],
+        "stale_wakes": 0
+       },
+       "completed_tool_calls": []
+      },
+      "created_at": "2026-12-03 02:04:28.782380+00:00"
+     },
+     {
+      "id": "ckpt_8860427d6d464e73bf3a38be7231aab5",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "checkpoint_index": 4,
+      "state_json": {
+       "last": "user",
+       "context": [],
+       "orchestrator": {
+        "tasks": [
+         {
+          "id": "po_draft_1",
+          "kind": "agent",
+          "name": "po",
+          "input": {
+           "note": "按协议折扣计算应付总额，暂不提交",
+           "unit": "box",
+           "action": "draft",
+           "quantity": 3,
+           "product_name": "Activia bifidus nature 125g x 4"
+          },
+          "title": "起草Activia采购单",
+          "depends_on": []
+         }
+        ],
+        "results": {
+         "po_draft_1": {
+          "id": "po_draft_1",
+          "ok": true,
+          "kind": "agent",
+          "name": "po.draft",
+          "error": null,
+          "status": "succeeded",
+          "payload": {
+           "gaps": [],
+           "draft": {
+            "lines": [
+             {
+              "sku": "DAI-3033491147067",
+              "name": "Activia bifidus nature 125g x 4",
+              "cases": 3,
+              "ambiguous": false,
+              "below_moq": false,
+              "moq_cases": 3,
+              "reference": "Activia bifidus nature 125g x 4",
+              "candidates": [],
+              "case_price": 37.95,
+              "line_total": 113.85,
+              "unresolved": false,
+              "missing_price": false,
+              "partial_layer": true,
+              "cases_per_layer": 10,
+              "cases_to_full_layer": 7
+             }
+            ],
+            "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+            "total": 110.43,
+            "currency": "USD",
+            "discount": {
+             "kind": "percent",
+             "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+             "value": 3.0,
+             "source": "contract"
+            },
+            "eta_date": "2027-02-01",
+            "subtotal": 113.85,
+            "incoterms": "CIF",
+            "payment_terms": "50_50",
+            "discount_amount": 3.42,
+            "shipping_method": "sea"
+           },
+           "slots": {
+            "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+            "discount": {
+             "kind": "percent",
+             "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+             "value": 3.0,
+             "source": "contract"
+            },
+            "eta_date": null,
+            "incoterms": null,
+            "line_items": [
+             {
+              "sku": "DAI-3033491147067",
+              "cases": 3,
+              "reference": "Activia bifidus nature 125g x 4"
+             }
+            ],
+            "payment_terms": null,
+            "shipping_method": null
+           },
+           "stage": "confirm",
+           "summary": "3 箱 Activia bifidus nature 125g x 4。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-02-01，合同折扣 3%（3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2）。 小计 USD 113.85，折扣 USD 3.42，合计 USD 110.43。",
+           "clear_po": false,
+           "submitted": false,
+           "advisories": [],
+           "gaps_detail": [],
+           "confirm_hash": "c977c1fba714db85ae3f1e2a571d9554b2ea9b05487a8c4b18473c527603ee5f",
+           "confirm_token": "7V9kKZYNcP3q3bjeWoa4sgEnkHaoPN7d5_CqcW38V3k",
+           "confirm_expires_at": "2026-12-04T02:05:44.460421+00:00"
+          }
+         }
+        },
+        "wave_id": "a6a0e6ee6dba4a769ca887af7877d041",
+        "finished": [
+         "po_draft_1"
+        ],
+        "wave_ids": [
+         "po_draft_1"
+        ],
+        "stale_wakes": 0
+       },
+       "completed_tool_calls": []
+      },
+      "created_at": "2026-12-03 02:05:44.468197+00:00"
+     },
+     {
+      "id": "ckpt_ca2c33ba898942b79511f23d4871704b",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "checkpoint_index": 5,
+      "state_json": {
+       "last": "user",
+       "context": [],
+       "orchestrator": {
+        "phase": "answer_done",
+        "tasks": [
+         {
+          "id": "po_draft_1",
+          "kind": "agent",
+          "name": "po",
+          "input": {
+           "note": "按协议折扣计算应付总额，暂不提交",
+           "unit": "box",
+           "action": "draft",
+           "quantity": 3,
+           "product_name": "Activia bifidus nature 125g x 4"
+          },
+          "title": "起草Activia采购单",
+          "depends_on": []
+         }
+        ],
+        "answer": "采购单草稿已生成，未提交。\n\n*   **SKU**: Activia bifidus nature 125g x 4\n*   **数量**: 3 箱\n*   **单价**: USD 37.95 /箱\n*   **小计**: USD 113.85\n*   **折扣**: 3% (合同条款：2026-10-01 起合同期内第 1 柜)\n*   **折扣金额**: USD 3.42\n*   **应付总额**: USD 110.43",
+        "results": {
+         "po_draft_1": {
+          "id": "po_draft_1",
+          "ok": true,
+          "kind": "agent",
+          "name": "po.draft",
+          "error": null,
+          "status": "succeeded",
+          "payload": {
+           "gaps": [],
+           "draft": {
+            "lines": [
+             {
+              "sku": "DAI-3033491147067",
+              "name": "Activia bifidus nature 125g x 4",
+              "cases": 3,
+              "ambiguous": false,
+              "below_moq": false,
+              "moq_cases": 3,
+              "reference": "Activia bifidus nature 125g x 4",
+              "candidates": [],
+              "case_price": 37.95,
+              "line_total": 113.85,
+              "unresolved": false,
+              "missing_price": false,
+              "partial_layer": true,
+              "cases_per_layer": 10,
+              "cases_to_full_layer": 7
+             }
+            ],
+            "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+            "total": 110.43,
+            "currency": "USD",
+            "discount": {
+             "kind": "percent",
+             "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+             "value": 3.0,
+             "source": "contract"
+            },
+            "eta_date": "2027-02-01",
+            "subtotal": 113.85,
+            "incoterms": "CIF",
+            "payment_terms": "50_50",
+            "discount_amount": 3.42,
+            "shipping_method": "sea"
+           },
+           "slots": {
+            "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+            "discount": {
+             "kind": "percent",
+             "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+             "value": 3.0,
+             "source": "contract"
+            },
+            "eta_date": null,
+            "incoterms": null,
+            "line_items": [
+             {
+              "sku": "DAI-3033491147067",
+              "cases": 3,
+              "reference": "Activia bifidus nature 125g x 4"
+             }
+            ],
+            "payment_terms": null,
+            "shipping_method": null
+           },
+           "stage": "confirm",
+           "summary": "3 箱 Activia bifidus nature 125g x 4。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-02-01，合同折扣 3%（3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2）。 小计 USD 113.85，折扣 USD 3.42，合计 USD 110.43。",
+           "clear_po": false,
+           "submitted": false,
+           "advisories": [],
+           "gaps_detail": [],
+           "confirm_hash": "c977c1fba714db85ae3f1e2a571d9554b2ea9b05487a8c4b18473c527603ee5f",
+           "confirm_token": "7V9kKZYNcP3q3bjeWoa4sgEnkHaoPN7d5_CqcW38V3k",
+           "confirm_expires_at": "2026-12-04T02:05:44.460421+00:00"
+          }
+         }
+        },
+        "wave_id": null,
+        "finished": [
+         "po_draft_1"
+        ],
+        "wave_ids": []
+       },
+       "completed_tool_calls": []
+      },
+      "created_at": "2026-12-03 02:05:53.677718+00:00"
+     }
+    ],
+    "usage_records": [
+     {
+      "id": "usage_8332efbca491405886dfd62688a983b9",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "org_id": "dist-liancai",
+      "user_id": "user-liancai-chen",
+      "provider": "qwen",
+      "model": "qwen3.7-flash",
+      "prompt_tokens": 2823,
+      "completion_tokens": 154,
+      "cache_hit_tokens": 2560,
+      "cache_miss_tokens": 263,
+      "cache_creation_tokens": null,
+      "total_tokens": 2977,
+      "estimated_cost_cents": 0,
+      "usage_source": "actual",
+      "created_at": "2026-12-03 02:04:28.765603+00:00"
+     },
+     {
+      "id": "usage_d5c59afb5cf149c88a6216dffa799d45",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "org_id": "dist-liancai",
+      "user_id": "user-liancai-chen",
+      "provider": "qwen",
+      "model": "qwen3.7-flash",
+      "prompt_tokens": 1789,
+      "completion_tokens": 130,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 1789,
+      "cache_creation_tokens": null,
+      "total_tokens": 1919,
+      "estimated_cost_cents": 0,
+      "usage_source": "actual",
+      "created_at": "2026-12-03 02:05:53.669569+00:00"
+     }
+    ],
+    "audit_logs": [
+     {
+      "id": "aud_04b5eeb4481a48ab9c21e418da5a00d3",
+      "user_id": "celery:11:cbb7456d",
+      "org_id": "dist-liancai",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "metadata_json": {
+       "actor_id": "celery:11:cbb7456d",
+       "to_status": "running",
+       "actor_type": "worker",
+       "from_status": "queued",
+       "lease_owner": "celery:11:cbb7456d"
+      },
+      "created_at": "2026-12-03 02:04:25.088700+00:00"
+     },
+     {
+      "id": "aud_c9fd1af056c14d139336014b9e6c120c",
+      "user_id": "celery:11:cbb7456d",
+      "org_id": "dist-liancai",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "metadata_json": {
+       "wave_id": "a6a0e6ee6dba4a769ca887af7877d041",
+       "actor_id": "celery:11:cbb7456d",
+       "task_ids": [
+        "po_draft_1"
+       ],
+       "to_status": "waiting_for_tasks",
+       "actor_type": "worker",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-03 02:04:28.782380+00:00"
+     },
+     {
+      "id": "aud_573ca03fdfac454caf60772ec025c687",
+      "user_id": "user-liancai-chen",
+      "org_id": "dist-liancai",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "metadata_json": {
+       "wave_id": "a6a0e6ee6dba4a769ca887af7877d041",
+       "actor_id": "user-liancai-chen",
+       "to_status": "queued",
+       "actor_type": "worker",
+       "from_status": "waiting_for_tasks"
+      },
+      "created_at": "2026-12-03 02:05:44.471201+00:00"
+     },
+     {
+      "id": "aud_2af3552c32234ed9b3426c8c63bd38b9",
+      "user_id": "celery:12:b56da64f",
+      "org_id": "dist-liancai",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "metadata_json": {
+       "actor_id": "celery:12:b56da64f",
+       "to_status": "running",
+       "actor_type": "worker",
+       "from_status": "queued",
+       "lease_owner": "celery:12:b56da64f"
+      },
+      "created_at": "2026-12-03 02:05:50.421479+00:00"
+     },
+     {
+      "id": "aud_7babb13228294ad0b089f166290e5021",
+      "user_id": "celery:12:b56da64f",
+      "org_id": "dist-liancai",
+      "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_dd49c69743b74068ae395953fcf9a53a",
+      "metadata_json": {
+       "status": "succeeded",
+       "actor_id": "celery:12:b56da64f",
+       "to_status": "succeeded",
+       "actor_type": "worker",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-03 02:05:53.690823+00:00"
+     }
+    ],
+    "outbox": [
+     {
+      "id": "obx_048dc78625e04f6aa838de15af2e27cf",
+      "job_type": "execute_run",
+      "payload_json": {
+       "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+       "run_type": "chat",
+       "trace_id": "ab8c051be56e465d9be49e8f0966f067"
+      },
+      "status": "dispatched",
+      "attempts": 0,
+      "max_attempts": 3,
+      "next_attempt_at": "2026-12-03 02:04:25.061018+00:00",
+      "last_error_json": null,
+      "created_at": "2026-12-03 02:04:25.061018+00:00",
+      "dispatch_at": "2026-12-03 02:04:25.084886+00:00"
+     },
+     {
+      "id": "obx_8475924a3b594635858c3eb712f0b48b",
+      "job_type": "execute_run",
+      "payload_json": {
+       "run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+       "run_type": "chat",
+       "trace_id": "ab8c051be56e465d9be49e8f0966f067"
+      },
+      "status": "dispatched",
+      "attempts": 0,
+      "max_attempts": 3,
+      "next_attempt_at": "2026-12-03 02:05:49.482884+00:00",
+      "last_error_json": null,
+      "created_at": "2026-12-03 02:05:44.471201+00:00",
+      "dispatch_at": "2026-12-03 02:05:50.419195+00:00"
+     }
+    ],
+    "dead_letters": []
+   }
+  },
+  "run_f1f4004ad45948bea6b6dda728c2e739": {
+   "run_type": "po",
+   "status": "succeeded",
+   "trace": {
+    "run": {
+     "id": "run_f1f4004ad45948bea6b6dda728c2e739",
+     "org_id": "dist-liancai",
+     "user_id": "user-liancai-chen",
+     "run_type": "po",
+     "idempotency_key": "chat:b1c955cdb494427ca5d689704fa33712:run_dd49c69743b74068ae395953fcf9a53a:po_draft_1",
+     "status": "succeeded",
+     "input_json": {
+      "kind": "agent",
+      "name": "po",
+      "input": {
+       "note": "按协议折扣计算应付总额，暂不提交",
+       "unit": "box",
+       "action": "draft",
+       "quantity": 3,
+       "product_name": "Activia bifidus nature 125g x 4"
+      },
+      "prior": [],
+      "title": "起草Activia采购单",
+      "images": [],
+      "message": "帮我起草一张采购单，Activia bifidus nature 125g x 4 订 3 箱，先不要提交，按协议折扣算一下应付总额。",
+      "task_id": "po_draft_1",
+      "wave_id": "a6a0e6ee6dba4a769ca887af7877d041",
+      "documents": [],
+      "tool_name": "po.draft",
+      "session_id": "b1c955cdb494427ca5d689704fa33712",
+      "attachments": [],
+      "owner_run_id": "run_dd49c69743b74068ae395953fcf9a53a"
+     },
+     "output_json": {
+      "id": "po_draft_1",
+      "ok": true,
+      "kind": "agent",
+      "name": "po.draft",
+      "error": null,
+      "status": "succeeded",
+      "payload": {
+       "gaps": [],
+       "draft": {
+        "lines": [
+         {
+          "sku": "DAI-3033491147067",
+          "name": "Activia bifidus nature 125g x 4",
+          "cases": 3,
+          "ambiguous": false,
+          "below_moq": false,
+          "moq_cases": 3,
+          "reference": "Activia bifidus nature 125g x 4",
+          "candidates": [],
+          "case_price": 37.95,
+          "line_total": 113.85,
+          "unresolved": false,
+          "missing_price": false,
+          "partial_layer": true,
+          "cases_per_layer": 10,
+          "cases_to_full_layer": 7
+         }
+        ],
+        "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+        "total": 110.43,
+        "currency": "USD",
+        "discount": {
+         "kind": "percent",
+         "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+         "value": 3.0,
+         "source": "contract"
+        },
+        "eta_date": "2027-02-01",
+        "subtotal": 113.85,
+        "incoterms": "CIF",
+        "payment_terms": "50_50",
+        "discount_amount": 3.42,
+        "shipping_method": "sea"
+       },
+       "slots": {
+        "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+        "discount": {
+         "kind": "percent",
+         "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+         "value": 3.0,
+         "source": "contract"
+        },
+        "eta_date": null,
+        "incoterms": null,
+        "line_items": [
+         {
+          "sku": "DAI-3033491147067",
+          "cases": 3,
+          "reference": "Activia bifidus nature 125g x 4"
+         }
+        ],
+        "payment_terms": null,
+        "shipping_method": null
+       },
+       "stage": "confirm",
+       "summary": "3 箱 Activia bifidus nature 125g x 4。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-02-01，合同折扣 3%（3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2）。 小计 USD 113.85，折扣 USD 3.42，合计 USD 110.43。",
+       "clear_po": false,
+       "submitted": false,
+       "advisories": [],
+       "gaps_detail": [],
+       "confirm_hash": "c977c1fba714db85ae3f1e2a571d9554b2ea9b05487a8c4b18473c527603ee5f",
+       "confirm_token": "7V9kKZYNcP3q3bjeWoa4sgEnkHaoPN7d5_CqcW38V3k",
+       "confirm_expires_at": "2026-12-04T02:05:44.460421+00:00"
+      }
+     },
+     "error_json": null,
+     "created_at": "2026-12-03 02:04:28.782380+00:00",
+     "queued_at": "2026-12-03 02:04:28.782380+00:00",
+     "queue_heartbeat_at": null,
+     "capacity_wait_since": null,
+     "started_at": "2026-12-03 02:05:43.699465+00:00",
+     "ended_at": "2026-12-03 02:05:44.488076+00:00",
+     "cancel_requested_at": null,
+     "updated_at": "2026-12-03 02:05:44.488076+00:00",
+     "lease_owner": "celery:8:c7c7c3e7",
+     "lease_expires_at": "2026-12-03 02:10:44.486252+00:00",
+     "attempts": 1,
+     "execution_failures": 0,
+     "infrastructure_attempts": 0,
+     "worker_loss_redeliveries": 0,
+     "content_repairs": 0,
+     "embedding_attempts": 0,
+     "replay_source_run_id": null,
+     "redispatch_count": 0,
+     "parent_run_id": null,
+     "owner_run_id": "run_dd49c69743b74068ae395953fcf9a53a",
+     "trace_id": "b37780ffe5be493f8a35dca121dea876",
+     "max_model_calls": 16,
+     "max_tokens": 64000,
+     "max_tool_calls": null,
+     "max_duration_seconds": 300,
+     "deadline_at": "2026-12-03 02:09:28.782380+00:00"
+    },
+    "steps": [
+     {
+      "id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "step_index": 1,
+      "step_type": "tool",
+      "name": "po.draft",
+      "status": "succeeded",
+      "input_json": {
+       "note": "按协议折扣计算应付总额，暂不提交",
+       "unit": "box",
+       "action": "draft",
+       "message": "帮我起草一张采购单，Activia bifidus nature 125g x 4 订 3 箱，先不要提交，按协议折扣算一下应付总额。",
+       "quantity": 3,
+       "product_name": "Activia bifidus nature 125g x 4"
+      },
+      "output_json": {
+       "gaps": [],
+       "draft": {
+        "lines": [
+         {
+          "sku": "DAI-3033491147067",
+          "name": "Activia bifidus nature 125g x 4",
+          "cases": 3,
+          "ambiguous": false,
+          "below_moq": false,
+          "moq_cases": 3,
+          "reference": "Activia bifidus nature 125g x 4",
+          "candidates": [],
+          "case_price": 37.95,
+          "line_total": 113.85,
+          "unresolved": false,
+          "missing_price": false,
+          "partial_layer": true,
+          "cases_per_layer": 10,
+          "cases_to_full_layer": 7
+         }
+        ],
+        "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+        "total": 110.43,
+        "currency": "USD",
+        "discount": {
+         "kind": "percent",
+         "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+         "value": 3.0,
+         "source": "contract"
+        },
+        "eta_date": "2027-02-01",
+        "subtotal": 113.85,
+        "incoterms": "CIF",
+        "payment_terms": "50_50",
+        "discount_amount": 3.42,
+        "shipping_method": "sea"
+       },
+       "slots": {
+        "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+        "discount": {
+         "kind": "percent",
+         "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+         "value": 3.0,
+         "source": "contract"
+        },
+        "eta_date": null,
+        "incoterms": null,
+        "line_items": [
+         {
+          "sku": "DAI-3033491147067",
+          "cases": 3,
+          "reference": "Activia bifidus nature 125g x 4"
+         }
+        ],
+        "payment_terms": null,
+        "shipping_method": null
+       },
+       "stage": "confirm",
+       "summary": "3 箱 Activia bifidus nature 125g x 4。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-02-01，合同折扣 3%（3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2）。 小计 USD 113.85，折扣 USD 3.42，合计 USD 110.43。",
+       "clear_po": false,
+       "submitted": false,
+       "advisories": [],
+       "gaps_detail": [],
+       "confirm_hash": "c977c1fba714db85ae3f1e2a571d9554b2ea9b05487a8c4b18473c527603ee5f",
+       "confirm_token": "7V9kKZYNcP3q3bjeWoa4sgEnkHaoPN7d5_CqcW38V3k",
+       "confirm_expires_at": "2026-12-04T02:05:44.460421+00:00"
+      },
+      "error_json": null,
+      "started_at": "2026-12-03 02:05:43.712899+00:00",
+      "ended_at": "2026-12-03 02:05:44.460495+00:00"
+     }
+    ],
+    "events": [
+     {
+      "id": "evt_703245a514094f07adb97fc364070009",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "sequence": 1,
+      "event_type": "run.created",
+      "payload_json": {
+       "status": "queued",
+       "owner_run_id": "run_dd49c69743b74068ae395953fcf9a53a"
+      },
+      "created_at": "2026-12-03 02:04:28.782380+00:00"
+     },
+     {
+      "id": "evt_2e615028ba12436888b22039a28c8565",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "sequence": 2,
+      "event_type": "run.enqueued",
+      "payload_json": {
+       "outbox_job_id": "obx_976b6954382744168bffa69e802e0feb"
+      },
+      "created_at": "2026-12-03 02:05:43.697110+00:00"
+     },
+     {
+      "id": "evt_0a81267f557544e28ba32e48e1bb1020",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "sequence": 3,
+      "event_type": "run.started",
+      "payload_json": {
+       "actor_id": "celery:8:c7c7c3e7",
+       "to_status": "running",
+       "actor_type": "worker",
+       "from_status": "queued",
+       "lease_owner": "celery:8:c7c7c3e7"
+      },
+      "created_at": "2026-12-03 02:05:43.699465+00:00"
+     },
+     {
+      "id": "evt_0f02b544dd6d4fde88f54dcbe4f5f737",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "sequence": 4,
+      "event_type": "step.started",
+      "payload_json": {
+       "name": "po.draft",
+       "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+       "step_type": "tool",
+       "step_index": 1
+      },
+      "created_at": "2026-12-03 02:05:43.712899+00:00"
+     },
+     {
+      "id": "evt_ed142451febe4711b9ad3bffe39168f0",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "sequence": 5,
+      "event_type": "model.route_selected",
+      "payload_json": {
+       "reason": "policy_primary",
+       "decision": "primary",
+       "trace_id": "b37780ffe5be493f8a35dca121dea876",
+       "max_tokens": 1200,
+       "route_task": "po.extract",
+       "quality_gate": "response_parsed",
+       "fallback_from": null,
+       "reason_detail": null,
+       "policy_version": "model-routing-v1",
+       "selected_model": "deepseek-flash",
+       "candidate_index": 0,
+       "max_model_calls": 4,
+       "selected_provider": "deepseek",
+       "routing_policy_version": "model-routing-v1"
+      },
+      "created_at": "2026-12-03 02:05:43.725778+00:00"
+     },
+     {
+      "id": "evt_a5cf6285229548f79bece45e05a62cbe",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "sequence": 6,
+      "event_type": "model.started",
+      "payload_json": {
+       "brand": "deepseek",
+       "model": "deepseek-flash",
+       "call_id": "cacc6df1d59d4c8b980b12f967a13ab6",
+       "display": "正在提取采购单信息",
+       "purpose": "po.extract",
+       "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+       "activity": {
+        "ts": 1796263543740,
+        "kind": "query",
+        "noun": "提取采购单信息",
+        "label": "正在提取采购单信息",
+        "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+        "status": "running",
+        "span_id": "model:cacc6df1d59d4c8b980b12f967a13ab6",
+        "parent_span_id": "tool:po_draft_1"
+       },
+       "trace_id": "b37780ffe5be493f8a35dca121dea876",
+       "activity_key": "po_turn_extraction"
+      },
+      "created_at": "2026-12-03 02:05:43.740648+00:00"
+     },
+     {
+      "id": "evt_b621ab7bcb4e46cf98ac0d8565528880",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "sequence": 7,
+      "event_type": "model.completed",
+      "payload_json": {
+       "brand": "deepseek",
+       "model": "deepseek-flash",
+       "status": "succeeded",
+       "call_id": "cacc6df1d59d4c8b980b12f967a13ab6",
+       "display": "已提取采购单信息",
+       "purpose": "po.extract",
+       "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+       "activity": {
+        "ts": 1796263544455,
+        "kind": "query",
+        "noun": "提取采购单信息",
+        "label": "已提取采购单信息",
+        "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+        "status": "done",
+        "span_id": "model:cacc6df1d59d4c8b980b12f967a13ab6",
+        "parent_span_id": "tool:po_draft_1"
+       },
+       "trace_id": "b37780ffe5be493f8a35dca121dea876",
+       "activity_key": "po_turn_extraction",
+       "usage_source": "actual",
+       "model_call_id": "mcall_9e56f100d7f246e3ad3ff982bbec2324",
+       "prompt_tokens": 1749,
+       "cache_hit_tokens": 1536,
+       "cache_miss_tokens": 213,
+       "completion_tokens": 110,
+       "cache_creation_tokens": null
+      },
+      "created_at": "2026-12-03 02:05:44.455744+00:00"
+     },
+     {
+      "id": "evt_0276fd33a47a46dcab0bacd73336616f",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "sequence": 8,
+      "event_type": "tool.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "display": "已起草采购单",
+       "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+       "activity": {
+        "ts": 1796263544460,
+        "kind": "tool",
+        "noun": "起草采购单",
+        "label": "已起草采购单",
+        "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+        "status": "done",
+        "span_id": "tool:tcall_c9f057046d894a7089ecac55fab22fce",
+        "parent_span_id": "tool:po_draft_1"
+       },
+       "tool_name": "po.draft",
+       "tool_call_id": "tcall_c9f057046d894a7089ecac55fab22fce"
+      },
+      "created_at": "2026-12-03 02:05:44.460495+00:00"
+     },
+     {
+      "id": "evt_f2a11f4211c34d398e8dafc396164777",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "sequence": 9,
+      "event_type": "step.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+       "step_index": 1
+      },
+      "created_at": "2026-12-03 02:05:44.460495+00:00"
+     },
+     {
+      "id": "evt_9b4a40abdbc74cfca9012d997aee9d88",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "sequence": 10,
+      "event_type": "run.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "display": "回复结束",
+       "actor_id": "celery:8:c7c7c3e7",
+       "to_status": "succeeded",
+       "actor_type": "worker",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-03 02:05:44.488076+00:00"
+     }
+    ],
+    "model_calls": [
+     {
+      "id": "mcall_9e56f100d7f246e3ad3ff982bbec2324",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "request_json": {
+       "model": "deepseek-flash",
+       "schema": {
+        "name": "po_turn_extraction",
+        "schema": {
+         "type": "object",
+         "required": [
+          "line_items",
+          "reply_language"
+         ],
+         "properties": {
+          "notes": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "eta_date": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "incoterms": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "line_items": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "required": [
+             "reference",
+             "cases",
+             "sku"
+            ],
+            "properties": {
+             "sku": {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             "cases": {
+              "type": "number"
+             },
+             "reference": {
+              "type": "string"
+             }
+            }
+           }
+          },
+          "discount_kind": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "payment_terms": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "discount_value": {
+           "type": [
+            "number",
+            "null"
+           ]
+          },
+          "reply_language": {
+           "type": "string"
+          },
+          "shipping_method": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         }
+        },
+        "strict": false
+       },
+       "system": "你是品牌经销商的采购单助手，任务是辅助用户进行采购单的生成。\n\n## 任务要求\n1. 阅读用户最新的一条消息（连同历史），根据消息内容，把用户的需求填写进下面的订单槽位。\n2. 你不决定采购单需要哪些字段（模板是固定的），也不做任何校验。\n3. 绝对不能编造产品、SKU、数量或价格，一切数字以固定代码查到的数据库中的数据为准。\n\n## 已知线索\n1. 图片附件：\n2. 用户需求：\n3. 数据库数据：DAI-3033491147067 ▸ Activia bifidus nature 125g x 4 ▸ 500 g Single ▸ 12/箱，$37.95/箱，起订量 36 件，Dairy ▸ 10 箱/层, 120 件/层, 8 层/托, 80 箱/托, 7.2 千克/箱\nDAI-3033491235375 ▸ Activia bifidus cereales 120 g x 4 muesli ▸ 480 g Single ▸ 12/箱，$35.62/箱，起订量 120 件，Dairy ▸ 10 箱/层, 120 件/层, 8 层/托, 80 箱/托, 7 千克/箱\nDAI-3033491235382 ▸ Activia bifidus cereales saveur noix 120 g x 4 ▸ 480 g Single ▸ 12/箱，$24.21/箱，起订量 120 件，Dairy ▸ 10 箱/层, 120 件/层, 8 层/托, 80 箱/托, 7 千克/箱\nDAI-3033491325243 ▸ Cerise ▸ 500 g Single ▸ 12/箱，$40.34/箱，起订量 240 件，Dairy ▸ 10 箱/层, 120 件/层, 8 层/托, 80 箱/托, 7.2 千克/箱\nDAI-3033491350689 ▸ Activia bifidus saveur vanille sans arome artificiel 125 g x 12 ▸ 1.5 kg Single ▸ 8/箱，$43.52/箱，起订量 24 件，Dairy ▸ 8 箱/层, 64 件/层, 7 层/托, 56 箱/托, 14.1 千克/箱\nDAI-3033491402807 ▸ Activia muesli graines de chia framboise ▸ 170 g Single ▸ 20/箱，$25.76/箱，起订量 100 件，Dairy ▸ 12 箱/层, 240 件/层, 8 层/托, 96 箱/托, 4.3 千克/箱\nDAI-3033491592867 ▸ Yogurt Muesli Cacao & Noisettes ▸ 170 g Single ▸ 20/箱，$25.94/箱，起订量 400 件，Dairy ▸ 12 箱/层, 240 件/层, 8 层/托, 96 箱/托, 4.3 千克/箱\nDAI-3033491993176 ▸ Kéfir Saveur myrtille ▸ 280 ml Single ▸ 20/箱，$32.89/箱，起订量 210 件，Dairy ▸ 10 箱/层, 200 件/层, 8 层/托, 80 箱/托, 6.8 千克/箱\n4. 已经收集到的订单槽位：{\n  \"line_items\": [],\n  \"payment_terms\": null,\n  \"incoterms\": null,\n  \"shipping_method\": null,\n  \"eta_date\": null,\n  \"discount\": {\n    \"kind\": \"percent\",\n    \"value\": 3.0,\n    \"source\": \"contract\",\n    \"note\": \"3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2\"\n  },\n  \"notes\": null\n}，\n=== 合同折扣（已经在这张单上——由代码确定） ===\n3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2\n除非客户明确说出另一个折扣，或明确说不要折扣，否则 discount_kind 保持 null。不要让他们去申请或谈判这个费率。\n\n\n## 根据已知线索填写槽位：\n- line_items：[{\"reference\": string, \"cases\": number, \"sku\": string|null}] — reference 是用户自己对产品的说法（「鱼油」「那款精华」）。不要为一个含糊的说法编造或猜测 SKU——sku 留 null，由系统去解析（多个产品都匹配时再问用户）。某一行已经解析过时，保留已收集槽位里的 sku（不要丢掉）。cases 是箱数。与已收集的内容合并（按用户的意思新增、调整或删除）；返回完整的最新列表。\n- payment_terms：\"50_50\" | \"100_prepaid\" | \"net_30\" | \"net_60\" | null\n- incoterms：\"FOB\" | \"CIF\" | \"EXW\" | \"DDP\" | \"DAP\" | \"CFR\" | null\n- shipping_method：\"sea\" | \"air\" | \"express\" | \"land\" | null\n- eta_date：\"YYYY-MM-DD\" | null\n- discount_kind：只有用户明确表示不要折扣时才填 \"none\"；他们要求折扣时填 \"amount\" 或 \"percent\"；从未提及时填 null。discount_value：number | null\n- notes：string | null\n- reply_language：客户整段对话使用的语言，写成中文名称（例如「英语」「中文」「西班牙语」）。一句很短的「好的」也要沿用已经确立的语言。\n\n只返回一个原始 JSON 对象（不要 markdown 代码围栏）：\n{\n    \"line_items\": [{\n        \"reference\": string, \"cases\": number, \"sku\": string|null\n    }], \n    \"payment_terms\": string|null, \"incoterms\": string|null, \n    \"shipping_method\": string|null, \"eta_date\": string|null, \n    \"discount_kind\": \"none\"|\"amount\"|\"percent\"|null, \n    \"discount_value\": number|null, \n    \"notes\": string|null, \n    \"reply_language\": string\n}\n",
+       "messages": [
+        {
+         "role": "user",
+         "content": "帮我起草一张采购单，Activia bifidus nature 125g x 4 订 3 箱，先不要提交，按协议折扣算一下应付总额。"
+        }
+       ]
+      },
+      "response_json": {
+       "json": {
+        "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+        "eta_date": null,
+        "incoterms": null,
+        "line_items": [
+         {
+          "sku": "DAI-3033491147067",
+          "cases": 3,
+          "reference": "Activia bifidus nature 125g x 4"
+         }
+        ],
+        "discount_kind": null,
+        "payment_terms": null,
+        "discount_value": null,
+        "reply_language": "中文",
+        "shipping_method": null
+       }
+      },
+      "prompt_tokens": 1749,
+      "completion_tokens": 110,
+      "cache_hit_tokens": 1536,
+      "cache_miss_tokens": 213,
+      "cache_creation_tokens": null,
+      "usage_source": "actual",
+      "latency_ms": 707,
+      "status": "succeeded",
+      "error_json": {},
+      "created_at": "2026-12-03 02:05:44.451753+00:00"
+     }
+    ],
+    "tool_calls": [
+     {
+      "id": "tcall_c9f057046d894a7089ecac55fab22fce",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "org_id": "dist-liancai",
+      "user_id": "user-liancai-chen",
+      "step_id": "step_0f0cfac9b3c24a74b83603f775b1eeb1",
+      "tool_name": "po.draft",
+      "args_json": {
+       "note": "按协议折扣计算应付总额，暂不提交",
+       "unit": "box",
+       "action": "draft",
+       "message": "帮我起草一张采购单，Activia bifidus nature 125g x 4 订 3 箱，先不要提交，按协议折扣算一下应付总额。",
+       "quantity": 3,
+       "product_name": "Activia bifidus nature 125g x 4"
+      },
+      "result_json": {
+       "gaps": [],
+       "draft": {
+        "lines": [
+         {
+          "sku": "DAI-3033491147067",
+          "name": "Activia bifidus nature 125g x 4",
+          "cases": 3,
+          "ambiguous": false,
+          "below_moq": false,
+          "moq_cases": 3,
+          "reference": "Activia bifidus nature 125g x 4",
+          "candidates": [],
+          "case_price": 37.95,
+          "line_total": 113.85,
+          "unresolved": false,
+          "missing_price": false,
+          "partial_layer": true,
+          "cases_per_layer": 10,
+          "cases_to_full_layer": 7
+         }
+        ],
+        "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+        "total": 110.43,
+        "currency": "USD",
+        "discount": {
+         "kind": "percent",
+         "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+         "value": 3.0,
+         "source": "contract"
+        },
+        "eta_date": "2027-02-01",
+        "subtotal": 113.85,
+        "incoterms": "CIF",
+        "payment_terms": "50_50",
+        "discount_amount": 3.42,
+        "shipping_method": "sea"
+       },
+       "slots": {
+        "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+        "discount": {
+         "kind": "percent",
+         "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+         "value": 3.0,
+         "source": "contract"
+        },
+        "eta_date": null,
+        "incoterms": null,
+        "line_items": [
+         {
+          "sku": "DAI-3033491147067",
+          "cases": 3,
+          "reference": "Activia bifidus nature 125g x 4"
+         }
+        ],
+        "payment_terms": null,
+        "shipping_method": null
+       },
+       "stage": "confirm",
+       "summary": "3 箱 Activia bifidus nature 125g x 4。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-02-01，合同折扣 3%（3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2）。 小计 USD 113.85，折扣 USD 3.42，合计 USD 110.43。",
+       "clear_po": false,
+       "submitted": false,
+       "advisories": [],
+       "gaps_detail": [],
+       "confirm_hash": "c977c1fba714db85ae3f1e2a571d9554b2ea9b05487a8c4b18473c527603ee5f",
+       "confirm_token": "7V9kKZYNcP3q3bjeWoa4sgEnkHaoPN7d5_CqcW38V3k",
+       "confirm_expires_at": "2026-12-04T02:05:44.460421+00:00"
+      },
+      "status": "succeeded",
+      "idempotency_key": "po.draft:run_f1f4004ad45948bea6b6dda728c2e739:po_draft_1",
+      "latency_ms": 0,
+      "error_json": {},
+      "created_at": "2026-12-03 02:05:44.460495+00:00",
+      "started_at": "2026-12-03 02:05:44.460495+00:00",
+      "ended_at": "2026-12-03 02:05:44.460495+00:00"
+     }
+    ],
+    "checkpoints": [
+     {
+      "id": "ckpt_190506ff331b404e9964d02ddc9c6f57",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "checkpoint_index": 1,
+      "state_json": {
+       "last": "user",
+       "context": [],
+       "orchestrator": {
+        "phase": "tool_done",
+        "tasks": [],
+        "result": {
+         "id": "po_draft_1",
+         "ok": true,
+         "kind": "agent",
+         "name": "po.draft",
+         "error": null,
+         "payload": {
+          "gaps": [],
+          "draft": {
+           "lines": [
+            {
+             "sku": "DAI-3033491147067",
+             "name": "Activia bifidus nature 125g x 4",
+             "cases": 3,
+             "ambiguous": false,
+             "below_moq": false,
+             "moq_cases": 3,
+             "reference": "Activia bifidus nature 125g x 4",
+             "candidates": [],
+             "case_price": 37.95,
+             "line_total": 113.85,
+             "unresolved": false,
+             "missing_price": false,
+             "partial_layer": true,
+             "cases_per_layer": 10,
+             "cases_to_full_layer": 7
+            }
+           ],
+           "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+           "total": 110.43,
+           "currency": "USD",
+           "discount": {
+            "kind": "percent",
+            "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+            "value": 3.0,
+            "source": "contract"
+           },
+           "eta_date": "2027-02-01",
+           "subtotal": 113.85,
+           "incoterms": "CIF",
+           "payment_terms": "50_50",
+           "discount_amount": 3.42,
+           "shipping_method": "sea"
+          },
+          "slots": {
+           "notes": "草稿，暂不提交；按协议折扣计算应付总额",
+           "discount": {
+            "kind": "percent",
+            "note": "3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2",
+            "value": 3.0,
+            "source": "contract"
+           },
+           "eta_date": null,
+           "incoterms": null,
+           "line_items": [
+            {
+             "sku": "DAI-3033491147067",
+             "cases": 3,
+             "reference": "Activia bifidus nature 125g x 4"
+            }
+           ],
+           "payment_terms": null,
+           "shipping_method": null
+          },
+          "stage": "confirm",
+          "summary": "3 箱 Activia bifidus nature 125g x 4。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-02-01，合同折扣 3%（3% off — 1st container of the contract period from 2026-10-01 §第十条 / 10 / 10.2）。 小计 USD 113.85，折扣 USD 3.42，合计 USD 110.43。",
+          "clear_po": false,
+          "submitted": false,
+          "advisories": [],
+          "gaps_detail": [],
+          "confirm_hash": "c977c1fba714db85ae3f1e2a571d9554b2ea9b05487a8c4b18473c527603ee5f",
+          "confirm_token": "7V9kKZYNcP3q3bjeWoa4sgEnkHaoPN7d5_CqcW38V3k",
+          "confirm_expires_at": "2026-12-04T02:05:44.460421+00:00"
+         }
+        },
+        "results": {},
+        "wave_id": null,
+        "finished": [],
+        "wave_ids": []
+       },
+       "completed_tool_calls": []
+      },
+      "created_at": "2026-12-03 02:05:44.460495+00:00"
+     }
+    ],
+    "usage_records": [
+     {
+      "id": "usage_2d296c0dcebd4cfab996578622dae98e",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "org_id": "dist-liancai",
+      "user_id": "user-liancai-chen",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "prompt_tokens": 1749,
+      "completion_tokens": 110,
+      "cache_hit_tokens": 1536,
+      "cache_miss_tokens": 213,
+      "cache_creation_tokens": null,
+      "total_tokens": 1859,
+      "estimated_cost_cents": 0,
+      "usage_source": "actual",
+      "created_at": "2026-12-03 02:05:44.451753+00:00"
+     }
+    ],
+    "audit_logs": [
+     {
+      "id": "aud_4a2318b3b60a42699006ceeb685db835",
+      "user_id": "celery:8:c7c7c3e7",
+      "org_id": "dist-liancai",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "metadata_json": {
+       "actor_id": "celery:8:c7c7c3e7",
+       "to_status": "running",
+       "actor_type": "worker",
+       "from_status": "queued",
+       "lease_owner": "celery:8:c7c7c3e7"
+      },
+      "created_at": "2026-12-03 02:05:43.699465+00:00"
+     },
+     {
+      "id": "aud_dfdf38cb20934ae3b1f2ff9819b727fa",
+      "user_id": "celery:8:c7c7c3e7",
+      "org_id": "dist-liancai",
+      "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+      "metadata_json": {
+       "status": "succeeded",
+       "actor_id": "celery:8:c7c7c3e7",
+       "to_status": "succeeded",
+       "actor_type": "worker",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-03 02:05:44.488076+00:00"
+     }
+    ],
+    "outbox": [
+     {
+      "id": "obx_976b6954382744168bffa69e802e0feb",
+      "job_type": "execute_run",
+      "payload_json": {
+       "run_id": "run_f1f4004ad45948bea6b6dda728c2e739",
+       "run_type": "po",
+       "trace_id": "b37780ffe5be493f8a35dca121dea876"
+      },
+      "status": "dispatched",
+      "attempts": 0,
+      "max_attempts": 3,
+      "next_attempt_at": "2026-12-03 02:05:43.334396+00:00",
+      "last_error_json": null,
+      "created_at": "2026-12-03 02:04:28.782380+00:00",
+      "dispatch_at": "2026-12-03 02:05:43.697110+00:00"
+     }
+    ],
+    "dead_letters": []
+   }
+  }
+ }
+}

@@ -1,0 +1,35 @@
+{
+  "captured_at": "2026-12-03T02:29:02.716574+00:00",
+  "services": [
+    {
+      "service": "title-worker",
+      "health": "healthy",
+      "state": "running",
+      "command": [
+        "celery",
+        "-A",
+        "backend.celery.worker:celery",
+        "worker",
+        "-Q",
+        "ka_account.title",
+        "--loglevel=INFO",
+        "--concurrency=2"
+      ]
+    },
+    {
+      "service": "worker",
+      "health": "healthy",
+      "state": "running",
+      "command": [
+        "celery",
+        "-A",
+        "backend.celery.worker:celery",
+        "worker",
+        "-Q",
+        "ka_account",
+        "--loglevel=INFO",
+        "--concurrency=5"
+      ]
+    }
+  ]
+}

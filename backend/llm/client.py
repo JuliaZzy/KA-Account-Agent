@@ -289,6 +289,12 @@ class QwenClient:
         resp = await self._client.responses.create(**kwargs)
         return _finish_async_response(self, resp, stream=stream)
 
+    async def aclose(self) -> None:
+        """关掉这次调用自己打开的 HTTP 客户端。调用方传入的客户端不走这里。"""
+        close = getattr(self._client, "close", None)
+        if close is not None:
+            await close()
+
 # 定义异步任务列表
 """
 async def task(question):
@@ -491,19 +497,17 @@ class GLMOCRClient:
             "model": "glm-ocr",
             "file": "data:application/pdf;base64," + base64.b64encode(data).decode(),
         }
+        from ..resilience import observe_error
+
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
-                resp = await client.post(
-                    self.url, json=body,
-                    headers={"Authorization": f"Bearer {self.api_key}"},
-                )
+                resp = await client.post(self.url, json=body,
+                    headers={"Authorization": f"Bearer {self.api_key}"})
                 resp.raise_for_status()
                 payload = resp.json()
-        except httpx.HTTPStatusError as err:
-            detail = err.response.text[:300]
-            raise ValueError(f"GLM-OCR HTTP {err.response.status_code}: {detail}") from err
-        except httpx.HTTPError as err:
-            raise ValueError(f"GLM-OCR request failed: {err}") from err
+        except Exception as err:
+            observe_error(err, boundary="ocr", provider="glm", model="glm-ocr", operation="document.ocr")
+            raise
         if not isinstance(payload, dict):
             raise ValueError("GLM-OCR returned a non-object response.")
         if payload.get("error"):

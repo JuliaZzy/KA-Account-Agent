@@ -1,0 +1,2452 @@
+{
+ "history": [
+  {
+   "role": "user",
+   "content": "起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 9 箱，不要提交。"
+  },
+  {
+   "role": "assistant",
+   "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+   "content": "未查询到该公司相关信息。"
+  }
+ ],
+ "trace": {
+  "run": {
+   "id": "run_4cdda0d4378d48879e4373e514b1bd33",
+   "org_id": "dist-liancai",
+   "user_id": "user-liancai-zhou",
+   "run_type": "chat",
+   "idempotency_key": "chat:3d1466344a394ff3bd3bd8cce0077eb7:79ac86f8460c4820b19f60c2c0892273",
+   "status": "succeeded",
+   "input_json": {
+    "images": [],
+    "message": "起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 9 箱，不要提交。",
+    "documents": [],
+    "session_id": "3d1466344a394ff3bd3bd8cce0077eb7",
+    "attachments": []
+   },
+   "output_json": {
+    "text": "未查询到该公司相关信息。"
+   },
+   "error_json": null,
+   "created_at": "2026-12-02T16:28:11.012898Z",
+   "queued_at": "2026-12-02T16:28:11.012898Z",
+   "started_at": "2026-12-02T16:28:18.419901Z",
+   "ended_at": "2026-12-02T16:28:20.072594Z",
+   "cancel_requested_at": null,
+   "updated_at": "2026-12-02T16:28:20.072594Z",
+   "lease_owner": "celery:12:eb691274",
+   "lease_expires_at": "2026-12-02T16:33:20.070738Z",
+   "attempts": 1,
+   "redispatch_count": 0,
+   "parent_run_id": null,
+   "owner_run_id": null,
+   "trace_id": "bb938b87d9034777889b8c1c164532a2",
+   "max_model_calls": 8,
+   "max_tokens": 32000,
+   "max_tool_calls": null,
+   "max_duration_seconds": 7200,
+   "content_repairs": 1,
+   "embedding_attempts": 0,
+   "replay_source_run_id": null,
+   "deadline_at": "2026-12-02T18:28:11.012898Z",
+   "queue_ahead": null,
+   "alerts": []
+  },
+  "steps": [
+   {
+    "id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "step_index": 1,
+    "step_type": "model",
+    "name": "model",
+    "status": "succeeded",
+    "input_json": {
+     "purpose": "orchestrator.plan"
+    },
+    "output_json": {
+     "tasks": [
+      {
+       "id": "po1",
+       "kind": "agent",
+       "name": "po",
+       "input": {
+        "note": "仅起草，不要提交",
+        "draft": true,
+        "items": [
+         {
+          "sku": "BEV-90435324",
+          "unit": "箱",
+          "product": "Energy Drink 250 ml",
+          "quantity": 9
+         }
+        ],
+        "submit": false
+       },
+       "title": "起草红牛采购单",
+       "depends_on": []
+      }
+     ],
+     "repairs": 1,
+     "company_mentions": [
+      "红牛"
+     ],
+     "refers_to_current": false
+    },
+    "error_json": null,
+    "started_at": "2026-12-02T16:28:18.441560Z",
+    "ended_at": "2026-12-02T16:28:20.054021Z"
+   },
+   {
+    "id": "step_e67c9081a6f24e13b3cf366992428b7d",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "step_index": 2,
+    "step_type": "model",
+    "name": "model",
+    "status": "succeeded",
+    "input_json": {
+     "purpose": "orchestrator.history"
+    },
+    "output_json": {
+     "saved": true
+    },
+    "error_json": null,
+    "started_at": "2026-12-02T16:28:20.064428Z",
+    "ended_at": "2026-12-02T16:28:20.067821Z"
+   }
+  ],
+  "events": [
+   {
+    "id": "evt_5ed8126a3c4545e48aa59cc2735f65a4",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 1,
+    "event_type": "run.created",
+    "payload_json": {
+     "status": "queued"
+    },
+    "created_at": "2026-12-02T16:28:11.012898Z"
+   },
+   {
+    "id": "evt_dfdfe7b82b7d418e93f30f38fda3532e",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 2,
+    "event_type": "run.enqueued",
+    "payload_json": {
+     "outbox_job_id": "obx_b64ac3ea1f1c46558d203ef1a2cf60da"
+    },
+    "created_at": "2026-12-02T16:28:18.416474Z"
+   },
+   {
+    "id": "evt_63501c46368e4a9c93d7f89a75964c79",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 3,
+    "event_type": "run.started",
+    "payload_json": {
+     "actor_id": "celery:12:eb691274",
+     "to_status": "running",
+     "actor_type": "worker",
+     "from_status": "queued",
+     "lease_owner": "celery:12:eb691274"
+    },
+    "created_at": "2026-12-02T16:28:18.419901Z"
+   },
+   {
+    "id": "evt_60300da1bdf3400d993cbd3d48b44a1c",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 4,
+    "event_type": "step.started",
+    "payload_json": {
+     "name": "model",
+     "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+     "step_type": "model",
+     "step_index": 1
+    },
+    "created_at": "2026-12-02T16:28:18.441560Z"
+   },
+   {
+    "id": "evt_2bcbd34d7944419ea98c22791dc578fb",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 5,
+    "event_type": "model.route_selected",
+    "payload_json": {
+     "reason": "policy_primary",
+     "decision": "primary",
+     "trace_id": "bb938b87d9034777889b8c1c164532a2",
+     "max_tokens": 1200,
+     "route_task": "orchestrator.plan",
+     "quality_gate": "response_parsed",
+     "fallback_from": null,
+     "reason_detail": null,
+     "policy_version": "model-routing-v1",
+     "selected_model": "qwen3.7-flash",
+     "candidate_index": 0,
+     "max_model_calls": 4,
+     "selected_provider": "qwen",
+     "routing_policy_version": "model-routing-v1"
+    },
+    "created_at": "2026-12-02T16:28:18.449204Z"
+   },
+   {
+    "id": "evt_fc078cfe1af5403bad5321698d2b8163",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 6,
+    "event_type": "model.started",
+    "payload_json": {
+     "brand": "qwen",
+     "model": "qwen3.7-flash",
+     "call_id": "3077311605564ca4be4048e841e90808",
+     "display": "正在拆解任务",
+     "purpose": "orchestrator.plan",
+     "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+     "activity": {
+      "ts": 1796228898464,
+      "kind": "plan",
+      "noun": "拆解任务",
+      "label": "正在拆解任务",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "status": "running",
+      "span_id": "model:3077311605564ca4be4048e841e90808",
+      "parent_span_id": null
+     },
+     "trace_id": "bb938b87d9034777889b8c1c164532a2",
+     "activity_key": "orchestrator_plan"
+    },
+    "created_at": "2026-12-02T16:28:18.464396Z"
+   },
+   {
+    "id": "evt_1d1d24984cd841e78e7a8e781b83e1bb",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 7,
+    "event_type": "model.failed",
+    "payload_json": {
+     "kind": "circuit_open",
+     "brand": "qwen",
+     "error": "PROVIDER_CIRCUIT_OPEN",
+     "model": "qwen3.7-flash",
+     "status": "failed",
+     "call_id": "3077311605564ca4be4048e841e90808",
+     "display": "拆解任务未成功（调用失败）",
+     "purpose": "orchestrator.plan",
+     "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+     "activity": {
+      "ts": 1796228898466,
+      "kind": "plan",
+      "noun": "拆解任务",
+      "label": "拆解任务未成功（调用失败）",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "status": "failed",
+      "span_id": "model:3077311605564ca4be4048e841e90808",
+      "parent_span_id": null
+     },
+     "trace_id": "bb938b87d9034777889b8c1c164532a2",
+     "retryable": false,
+     "error_json": {
+      "body": null,
+      "code": "PROVIDER_CIRCUIT_OPEN",
+      "kind": "circuit_open",
+      "cause": null,
+      "model": "qwen3.7-flash",
+      "status": null,
+      "message": "circuit_open from qwen qwen3.7-flash",
+      "boundary": "provider",
+      "exc_type": "ProviderError",
+      "provider": "qwen",
+      "exception": "backend.resilience.errors.ProviderError",
+      "operation": null,
+      "retryable": false,
+      "smtp_code": null,
+      "traceback": "backend.resilience.errors.ProviderError: circuit_open from qwen qwen3.7-flash\n",
+      "cause_type": null,
+      "exc_module": "backend.resilience.errors",
+      "request_id": null,
+      "cause_chain": [],
+      "provider_code": null,
+      "smtp_response": null,
+      "upstream_code": "PROVIDER_CIRCUIT_OPEN",
+      "retry_after_seconds": null
+     },
+     "error_kind": "circuit_open",
+     "activity_key": "orchestrator_plan"
+    },
+    "created_at": "2026-12-02T16:28:18.466567Z"
+   },
+   {
+    "id": "evt_1de34c1832c24abcb811e4175a259fc7",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 8,
+    "event_type": "recovery.decided",
+    "payload_json": {
+     "mode": "none",
+     "error": {
+      "body": null,
+      "code": "PROVIDER_CIRCUIT_OPEN",
+      "kind": "circuit_open",
+      "cause": null,
+      "model": "qwen3.7-flash",
+      "status": null,
+      "message": "circuit_open from qwen qwen3.7-flash",
+      "boundary": "provider",
+      "exc_type": "ProviderError",
+      "provider": "qwen",
+      "exception": "backend.resilience.errors.ProviderError",
+      "operation": null,
+      "retryable": false,
+      "smtp_code": null,
+      "traceback": "Traceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 1479, in call_model_async\n    result = await _wait(_call_model_once(*call_args, **call_kwargs))\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 336, in _wait\n    return await value\n           ^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 1185, in _call_model_once\n    return await _call_model_once_open(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 1254, in _call_model_once_open\n    raise closed\nbackend.resilience.errors.ProviderError: circuit_open from qwen qwen3.7-flash\n",
+      "cause_type": null,
+      "exc_module": "backend.resilience.errors",
+      "request_id": null,
+      "cause_chain": [],
+      "provider_code": null,
+      "smtp_response": null,
+      "upstream_code": "PROVIDER_CIRCUIT_OPEN",
+      "retry_after_seconds": null
+     },
+     "action": "fallback",
+     "reason": "circuit_open_candidate_failed",
+     "budgets": {
+      "content_repairs": 0,
+      "execution_failures": 0,
+      "infrastructure_attempts": 0
+     },
+     "remaining": 1,
+     "wait_seconds": 0,
+     "policy_version": "recovery-v1"
+    },
+    "created_at": "2026-12-02T16:28:18.469388Z"
+   },
+   {
+    "id": "evt_dafb2f7a9dad465b82ba4a6f5771bbe8",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 9,
+    "event_type": "model.route_fallback",
+    "payload_json": {
+     "reason": "provider",
+     "decision": "fallback",
+     "trace_id": "bb938b87d9034777889b8c1c164532a2",
+     "max_tokens": 1200,
+     "route_task": "orchestrator.plan",
+     "quality_gate": "response_parsed",
+     "fallback_from": "qwen3.7-flash",
+     "reason_detail": "circuit_open",
+     "policy_version": "model-routing-v1",
+     "selected_model": "deepseek-flash",
+     "candidate_index": 1,
+     "max_model_calls": 4,
+     "selected_provider": "deepseek",
+     "routing_policy_version": "model-routing-v1"
+    },
+    "created_at": "2026-12-02T16:28:18.475673Z"
+   },
+   {
+    "id": "evt_aba138c1cf78494ca946b27b4c2ccc4a",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 10,
+    "event_type": "model.started",
+    "payload_json": {
+     "brand": "deepseek",
+     "model": "deepseek-flash",
+     "call_id": "d2d400fe22f043199e3c7f856c1faee3",
+     "display": "正在拆解任务",
+     "purpose": "orchestrator.plan",
+     "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+     "activity": {
+      "ts": 1796228898490,
+      "kind": "plan",
+      "noun": "拆解任务",
+      "label": "正在拆解任务",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "status": "running",
+      "span_id": "model:d2d400fe22f043199e3c7f856c1faee3",
+      "parent_span_id": null
+     },
+     "trace_id": "bb938b87d9034777889b8c1c164532a2",
+     "activity_key": "orchestrator_plan"
+    },
+    "created_at": "2026-12-02T16:28:18.490373Z"
+   },
+   {
+    "id": "evt_95618f24bf32448f92ccaa019e401b4d",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 11,
+    "event_type": "model.failed",
+    "payload_json": {
+     "brand": "deepseek",
+     "error": "INVALID_JSON",
+     "model": "deepseek-flash",
+     "status": "failed",
+     "call_id": "d2d400fe22f043199e3c7f856c1faee3",
+     "display": "拆解任务未成功（输出格式有误）",
+     "purpose": "orchestrator.plan",
+     "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+     "activity": {
+      "ts": 1796228899170,
+      "kind": "plan",
+      "noun": "拆解任务",
+      "label": "拆解任务未成功（输出格式有误）",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "status": "failed",
+      "span_id": "model:d2d400fe22f043199e3c7f856c1faee3",
+      "parent_span_id": null
+     },
+     "trace_id": "bb938b87d9034777889b8c1c164532a2",
+     "error_json": {
+      "body": null,
+      "code": "INVALID_JSON",
+      "kind": "invalid_json",
+      "cause": "Expecting ',' delimiter: line 1 column 225 (char 224)",
+      "model": "deepseek-flash",
+      "status": null,
+      "message": "model did not return valid JSON",
+      "boundary": "model_output",
+      "exc_type": "ModelOutputError",
+      "provider": "deepseek",
+      "exception": "backend.llm.calls.ModelOutputError",
+      "operation": null,
+      "retryable": true,
+      "smtp_code": null,
+      "traceback": "Traceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 915, in _interpret\n    parsed = parse_json_loose(text)\n             ^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/parse.py\", line 20, in parse_json_loose\n    return json.loads(m.group(1) if m else trimmed)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/__init__.py\", line 346, in loads\n    return _default_decoder.decode(s)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/decoder.py\", line 338, in decode\n    obj, end = self.raw_decode(s, idx=_w(s, 0).end())\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/decoder.py\", line 354, in raw_decode\n    obj, end = self.scan_once(s, idx)\n               ^^^^^^^^^^^^^^^^^^^^^^\njson.decoder.JSONDecodeError: Expecting ',' delimiter: line 1 column 225 (char 224)\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 1315, in _call_model_once_open\n    body, text = _interpret(expect, carried.response, getattr(carried, \"tool_alias\", None))\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 917, in _interpret\n    raise ModelOutputError(\"model did not return valid JSON\", raw=text) from err\nbackend.llm.calls.ModelOutputError: model did not return valid JSON\n",
+      "cause_type": "JSONDecodeError",
+      "exc_module": "backend.llm.calls",
+      "request_id": null,
+      "cause_chain": [
+       {
+        "type": "json.decoder.JSONDecodeError",
+        "message": "Expecting ',' delimiter: line 1 column 225 (char 224)"
+       }
+      ],
+      "provider_code": null,
+      "smtp_response": null,
+      "upstream_code": null,
+      "retry_after_seconds": null
+     },
+     "error_kind": "invalid_json",
+     "activity_key": "orchestrator_plan",
+     "usage_source": "actual",
+     "model_call_id": "mcall_3dedac4978ea44d2b8176cadcd29a0ee",
+     "prompt_tokens": 2648,
+     "cache_hit_tokens": 2432,
+     "cache_miss_tokens": 216,
+     "completion_tokens": 118,
+     "cache_creation_tokens": null
+    },
+    "created_at": "2026-12-02T16:28:19.170673Z"
+   },
+   {
+    "id": "evt_ffff01795f9f4f8e930f52c8bd522288",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 12,
+    "event_type": "recovery.decided",
+    "payload_json": {
+     "mode": "none",
+     "error": {
+      "body": null,
+      "code": "INVALID_JSON",
+      "kind": "invalid_json",
+      "cause": "Expecting ',' delimiter: line 1 column 225 (char 224)",
+      "model": null,
+      "status": null,
+      "message": "model did not return valid JSON",
+      "boundary": "model_output",
+      "exc_type": "ModelOutputError",
+      "provider": null,
+      "exception": "backend.llm.calls.ModelOutputError",
+      "operation": null,
+      "retryable": true,
+      "smtp_code": null,
+      "traceback": "Traceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 915, in _interpret\n    parsed = parse_json_loose(text)\n             ^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/parse.py\", line 20, in parse_json_loose\n    return json.loads(m.group(1) if m else trimmed)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/__init__.py\", line 346, in loads\n    return _default_decoder.decode(s)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/decoder.py\", line 338, in decode\n    obj, end = self.raw_decode(s, idx=_w(s, 0).end())\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/decoder.py\", line 354, in raw_decode\n    obj, end = self.scan_once(s, idx)\n               ^^^^^^^^^^^^^^^^^^^^^^\njson.decoder.JSONDecodeError: Expecting ',' delimiter: line 1 column 225 (char 224)\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 1479, in call_model_async\n    result = await _wait(_call_model_once(*call_args, **call_kwargs))\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 336, in _wait\n    return await value\n           ^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 1185, in _call_model_once\n    return await _call_model_once_open(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 1315, in _call_model_once_open\n    body, text = _interpret(expect, carried.response, getattr(carried, \"tool_alias\", None))\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 917, in _interpret\n    raise ModelOutputError(\"model did not return valid JSON\", raw=text) from err\nbackend.llm.calls.ModelOutputError: model did not return valid JSON\n",
+      "cause_type": "JSONDecodeError",
+      "exc_module": "backend.llm.calls",
+      "request_id": null,
+      "cause_chain": [
+       {
+        "type": "json.decoder.JSONDecodeError",
+        "message": "Expecting ',' delimiter: line 1 column 225 (char 224)"
+       }
+      ],
+      "provider_code": null,
+      "smtp_response": null,
+      "upstream_code": null,
+      "retry_after_seconds": null
+     },
+     "action": "fail",
+     "reason": "attempts_exhausted",
+     "budgets": {
+      "content_repairs": 0,
+      "execution_failures": 0,
+      "infrastructure_attempts": 0
+     },
+     "remaining": 0,
+     "wait_seconds": 0,
+     "policy_version": "recovery-v1"
+    },
+    "created_at": "2026-12-02T16:28:19.174303Z"
+   },
+   {
+    "id": "evt_ac91119bdaa24a42b2a4753f2e69dc97",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 13,
+    "event_type": "recovery.decided",
+    "payload_json": {
+     "mode": "none",
+     "error": {
+      "kind": "invalid_json",
+      "message": "PLAN 修复",
+      "boundary": "content"
+     },
+     "action": "repair",
+     "reason": "invalid_json_content_invalid",
+     "budgets": {
+      "content_repairs": 1,
+      "execution_failures": 0,
+      "infrastructure_attempts": 0
+     },
+     "remaining": 3,
+     "wait_seconds": 0,
+     "policy_version": "recovery-v1"
+    },
+    "created_at": "2026-12-02T16:28:19.175982Z"
+   },
+   {
+    "id": "evt_1f3d40d8acb646b993805d3903527fd8",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 14,
+    "event_type": "model.route_selected",
+    "payload_json": {
+     "reason": "policy_primary",
+     "decision": "primary",
+     "trace_id": "bb938b87d9034777889b8c1c164532a2",
+     "max_tokens": 1200,
+     "route_task": "orchestrator.plan",
+     "quality_gate": "response_parsed",
+     "fallback_from": null,
+     "reason_detail": null,
+     "policy_version": "model-routing-v1",
+     "selected_model": "qwen3.7-flash",
+     "candidate_index": 0,
+     "max_model_calls": 4,
+     "selected_provider": "qwen",
+     "routing_policy_version": "model-routing-v1"
+    },
+    "created_at": "2026-12-02T16:28:19.182384Z"
+   },
+   {
+    "id": "evt_3c5e8f95f6b248b48fc0e8d0609d4b55",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 15,
+    "event_type": "model.started",
+    "payload_json": {
+     "brand": "qwen",
+     "model": "qwen3.7-flash",
+     "call_id": "bad87dd9f47e439f932cb71a493397e5",
+     "display": "正在拆解任务",
+     "purpose": "orchestrator.plan",
+     "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+     "activity": {
+      "ts": 1796228899196,
+      "kind": "plan",
+      "noun": "拆解任务",
+      "label": "正在拆解任务",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "status": "running",
+      "span_id": "model:bad87dd9f47e439f932cb71a493397e5",
+      "parent_span_id": null
+     },
+     "trace_id": "bb938b87d9034777889b8c1c164532a2",
+     "activity_key": "orchestrator_plan"
+    },
+    "created_at": "2026-12-02T16:28:19.196236Z"
+   },
+   {
+    "id": "evt_73dd4121802f4ad8a675d04f694dcd93",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 16,
+    "event_type": "model.failed",
+    "payload_json": {
+     "kind": "circuit_open",
+     "brand": "qwen",
+     "error": "PROVIDER_CIRCUIT_OPEN",
+     "model": "qwen3.7-flash",
+     "status": "failed",
+     "call_id": "bad87dd9f47e439f932cb71a493397e5",
+     "display": "拆解任务未成功（调用失败）",
+     "purpose": "orchestrator.plan",
+     "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+     "activity": {
+      "ts": 1796228899198,
+      "kind": "plan",
+      "noun": "拆解任务",
+      "label": "拆解任务未成功（调用失败）",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "status": "failed",
+      "span_id": "model:bad87dd9f47e439f932cb71a493397e5",
+      "parent_span_id": null
+     },
+     "trace_id": "bb938b87d9034777889b8c1c164532a2",
+     "retryable": false,
+     "error_json": {
+      "body": null,
+      "code": "PROVIDER_CIRCUIT_OPEN",
+      "kind": "circuit_open",
+      "cause": null,
+      "model": "qwen3.7-flash",
+      "status": null,
+      "message": "circuit_open from qwen qwen3.7-flash",
+      "boundary": "provider",
+      "exc_type": "ProviderError",
+      "provider": "qwen",
+      "exception": "backend.resilience.errors.ProviderError",
+      "operation": null,
+      "retryable": false,
+      "smtp_code": null,
+      "traceback": "backend.resilience.errors.ProviderError: circuit_open from qwen qwen3.7-flash\n",
+      "cause_type": null,
+      "exc_module": "backend.resilience.errors",
+      "request_id": null,
+      "cause_chain": [],
+      "provider_code": null,
+      "smtp_response": null,
+      "upstream_code": "PROVIDER_CIRCUIT_OPEN",
+      "retry_after_seconds": null
+     },
+     "error_kind": "circuit_open",
+     "activity_key": "orchestrator_plan"
+    },
+    "created_at": "2026-12-02T16:28:19.198185Z"
+   },
+   {
+    "id": "evt_df68bddbacd549269f6d9e633a40dc70",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 17,
+    "event_type": "recovery.decided",
+    "payload_json": {
+     "mode": "none",
+     "error": {
+      "body": null,
+      "code": "PROVIDER_CIRCUIT_OPEN",
+      "kind": "circuit_open",
+      "cause": null,
+      "model": "qwen3.7-flash",
+      "status": null,
+      "message": "circuit_open from qwen qwen3.7-flash",
+      "boundary": "provider",
+      "exc_type": "ProviderError",
+      "provider": "qwen",
+      "exception": "backend.resilience.errors.ProviderError",
+      "operation": null,
+      "retryable": false,
+      "smtp_code": null,
+      "traceback": "Traceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 1479, in call_model_async\n    result = await _wait(_call_model_once(*call_args, **call_kwargs))\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 336, in _wait\n    return await value\n           ^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 1185, in _call_model_once\n    return await _call_model_once_open(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 1254, in _call_model_once_open\n    raise closed\nbackend.resilience.errors.ProviderError: circuit_open from qwen qwen3.7-flash\n",
+      "cause_type": null,
+      "exc_module": "backend.resilience.errors",
+      "request_id": null,
+      "cause_chain": [],
+      "provider_code": null,
+      "smtp_response": null,
+      "upstream_code": "PROVIDER_CIRCUIT_OPEN",
+      "retry_after_seconds": null
+     },
+     "action": "fallback",
+     "reason": "circuit_open_candidate_failed",
+     "budgets": {
+      "content_repairs": 1,
+      "execution_failures": 0,
+      "infrastructure_attempts": 0
+     },
+     "remaining": 1,
+     "wait_seconds": 0,
+     "policy_version": "recovery-v1"
+    },
+    "created_at": "2026-12-02T16:28:19.200322Z"
+   },
+   {
+    "id": "evt_b58377e1b25249ec99376ebc7551a56a",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 18,
+    "event_type": "model.route_fallback",
+    "payload_json": {
+     "reason": "provider",
+     "decision": "fallback",
+     "trace_id": "bb938b87d9034777889b8c1c164532a2",
+     "max_tokens": 1200,
+     "route_task": "orchestrator.plan",
+     "quality_gate": "response_parsed",
+     "fallback_from": "qwen3.7-flash",
+     "reason_detail": "circuit_open",
+     "policy_version": "model-routing-v1",
+     "selected_model": "deepseek-flash",
+     "candidate_index": 1,
+     "max_model_calls": 4,
+     "selected_provider": "deepseek",
+     "routing_policy_version": "model-routing-v1"
+    },
+    "created_at": "2026-12-02T16:28:19.205395Z"
+   },
+   {
+    "id": "evt_dedac915d7984fea84ae204a3a495e34",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 19,
+    "event_type": "model.started",
+    "payload_json": {
+     "brand": "deepseek",
+     "model": "deepseek-flash",
+     "call_id": "9cac86a267574326a6fd44a56d52bb00",
+     "display": "正在拆解任务",
+     "purpose": "orchestrator.plan",
+     "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+     "activity": {
+      "ts": 1796228899218,
+      "kind": "plan",
+      "noun": "拆解任务",
+      "label": "正在拆解任务",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "status": "running",
+      "span_id": "model:9cac86a267574326a6fd44a56d52bb00",
+      "parent_span_id": null
+     },
+     "trace_id": "bb938b87d9034777889b8c1c164532a2",
+     "activity_key": "orchestrator_plan"
+    },
+    "created_at": "2026-12-02T16:28:19.218615Z"
+   },
+   {
+    "id": "evt_22c46fcc191f48b3961336754b8476bf",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 20,
+    "event_type": "model.completed",
+    "payload_json": {
+     "brand": "deepseek",
+     "model": "deepseek-flash",
+     "status": "succeeded",
+     "call_id": "9cac86a267574326a6fd44a56d52bb00",
+     "display": "已拆解任务",
+     "purpose": "orchestrator.plan",
+     "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+     "activity": {
+      "ts": 1796228900051,
+      "kind": "plan",
+      "noun": "拆解任务",
+      "label": "已拆解任务",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "status": "done",
+      "span_id": "model:9cac86a267574326a6fd44a56d52bb00",
+      "parent_span_id": null
+     },
+     "trace_id": "bb938b87d9034777889b8c1c164532a2",
+     "activity_key": "orchestrator_plan",
+     "usage_source": "actual",
+     "model_call_id": "mcall_6e16d75cea08486f9beaa59b149fe486",
+     "prompt_tokens": 2940,
+     "cache_hit_tokens": 2688,
+     "cache_miss_tokens": 252,
+     "completion_tokens": 117,
+     "cache_creation_tokens": null
+    },
+    "created_at": "2026-12-02T16:28:20.051563Z"
+   },
+   {
+    "id": "evt_a767f7daaabd44018ad861b4e52aaeb1",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 21,
+    "event_type": "step.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+     "step_index": 1
+    },
+    "created_at": "2026-12-02T16:28:20.054021Z"
+   },
+   {
+    "id": "evt_d36adfeeeb494639a0d37dd3c464a83d",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 22,
+    "event_type": "run.reply_updated",
+    "payload_json": {
+     "text": "未查询到该公司相关信息。"
+    },
+    "created_at": "2026-12-02T16:28:20.061645Z"
+   },
+   {
+    "id": "evt_edb986e9f8dc4296865c646be3e67d91",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 23,
+    "event_type": "step.started",
+    "payload_json": {
+     "name": "model",
+     "step_id": "step_e67c9081a6f24e13b3cf366992428b7d",
+     "step_type": "model",
+     "step_index": 2
+    },
+    "created_at": "2026-12-02T16:28:20.064428Z"
+   },
+   {
+    "id": "evt_488f6927ef3d46e1b7c070f02ce30019",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 24,
+    "event_type": "step.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "step_id": "step_e67c9081a6f24e13b3cf366992428b7d",
+     "step_index": 2
+    },
+    "created_at": "2026-12-02T16:28:20.067821Z"
+   },
+   {
+    "id": "evt_00bafe8b456b4664b8786a2091ec872b",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "sequence": 25,
+    "event_type": "run.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "display": "回复结束",
+     "actor_id": "celery:12:eb691274",
+     "to_status": "succeeded",
+     "actor_type": "worker",
+     "from_status": "running"
+    },
+    "created_at": "2026-12-02T16:28:20.072594Z"
+   }
+  ],
+  "model_calls": [
+   {
+    "id": "mcall_3dedac4978ea44d2b8176cadcd29a0ee",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+    "provider": "deepseek",
+    "model": "deepseek-flash",
+    "request_json": {
+     "model": "deepseek-flash",
+     "schema": {
+      "name": "orchestrator_plan",
+      "schema": {
+       "type": "object",
+       "required": [
+        "tasks",
+        "company_mentions",
+        "refers_to_current"
+       ],
+       "properties": {
+        "tasks": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "id",
+           "name",
+           "input",
+           "depends_on",
+           "title"
+          ],
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           },
+           "input": {
+            "type": "object"
+           },
+           "title": {
+            "type": "string"
+           },
+           "depends_on": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "additionalProperties": false
+         }
+        },
+        "company_mentions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "refers_to_current": {
+         "type": "boolean"
+        }
+       },
+       "additionalProperties": false
+      },
+      "strict": true
+     },
+     "system": "你是品牌经销商工作台的编排器。你不跟用户聊天或查询工具，只根据现在已有的工具（包含原生 tools，agent，MCP 等）输出运行时要执行的计划。\n\n## 可用工具（与 tools= 相同的 JSON；name 用 function.name，input 按 parameters 填）\n[\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"web_search\",\n      \"description\": \"检索公开网页，查找模型还不知道的当前信息、新闻或报告。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"query\": {\n            \"type\": \"string\",\n            \"description\": \"检索关键词\"\n          }\n        },\n        \"required\": [\n          \"query\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"translate\",\n      \"description\": \"用户要求翻译时，把文字译成另一种语言。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"target_language\": {\n            \"type\": \"string\",\n            \"description\": \"要译成的语言，例如英语、德语、中文\"\n          },\n          \"text\": {\n            \"type\": \"string\",\n            \"description\": \"要翻译的原话，当这些话就在这条用户消息里时填写\"\n          },\n          \"source\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"message\",\n              \"last_assistant\",\n              \"report\"\n            ],\n            \"description\": \"`text` 为空时，从哪里取文字\"\n          }\n        },\n        \"required\": [\n          \"target_language\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"exchange_rate\",\n      \"description\": \"查询汇率（欧洲央行，经由 Frankfurter）。用于货币换算的问题；不要编造汇率。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"base_currency\": {\n            \"type\": \"string\",\n            \"description\": \"源货币的 ISO 代码，例如 CNY、USD、EUR（也接受 RMB）\"\n          },\n          \"target_currency\": {\n            \"type\": \"string\",\n            \"description\": \"目标货币的 ISO 代码，例如 EUR、USD、CNY\"\n          },\n          \"amount\": {\n            \"type\": \"number\",\n            \"description\": \"要换算的源货币金额（默认 1）\"\n          }\n        },\n        \"required\": [\n          \"base_currency\",\n          \"target_currency\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"send_email\",\n      \"description\": \"用户明确要求给某人发邮件时发送。不要编造收件人。主题和正文尽量短、清楚。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"to\": {\n            \"type\": \"string\",\n            \"description\": \"收件人邮箱\"\n          },\n          \"subject\": {\n            \"type\": \"string\",\n            \"description\": \"邮件主题\"\n          },\n          \"body\": {\n            \"type\": \"string\",\n            \"description\": \"纯文本正文\"\n          },\n          \"cc\": {\n            \"type\": \"string\",\n            \"description\": \"可选的抄送地址\"\n          }\n        },\n        \"required\": [\n          \"to\",\n          \"subject\",\n          \"body\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_find\",\n      \"description\": \"Start here: a task in plain words -> the best endpoints (3 by default) of 827, each with the params the task supplies (URLs and @handles resolved), the params still missing, the credit cost and the exact call. Free; no key needed.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_endpoint\",\n      \"description\": \"Read before calling: one endpoint's purpose, params, where the rows are and up to 25 response fields, cost rule, paging, latency, timeout, next endpoints and a sample link. By id, platform+resource or path. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_estimate\",\n      \"description\": \"Exact credits before you spend: one call (id, platform+resource or path, plus the params you will send; calls for a job total; items for a walk) or a plan of several calls. Uses the API's estimator when available, else the bundled pricing. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_request\",\n      \"description\": \"Call one endpoint (platform+resource, or id, or path). Validated locally first (a bad call is free), quoted, refused above max_credits and confirmed above the threshold. A large page is cut at row boundaries; socialcrawl_collect result_id reads the rest. Spends credits; needs SOCIALCRAWL_API_KEY.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_collect\",\n      \"description\": \"Walk a paged endpoint (id, platform+resource or path) to `items` unique rows, the last page or max_credits: cursors supplied, duplicates dropped, stops on a 402, refused free when one page exceeds max_credits. Small results come back whole. Spends credits.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_account\",\n      \"description\": \"Free: balance (default, with this session's spend), transactions (ledger), usage (by api_key, day, endpoint or tag; ≤92 days), status (health; check before retrying a 502/503), freshness (vs live catalogue), notifications (inbox).\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_manage\",\n      \"description\": \"By area + action: monitors, cohorts, web (scrape, crawl, agents, page monitors, sessions), jobs, discover, search_runs (search lists, watches), creator_runs, review_history, events (feed, webhooks). Wrong fields refused free. Managing is free; scrapes, jobs, queries, run_more/include/comments, monitor runs bill.\\ndry_run: true quotes, creating nothing. rows_new alerts need track. Docs: discover-runs, search-runs.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  }\n]\n\n## 5 个 Agent 代理（name 必须写完整的代理名，带 _agent 后缀）\n- po_agent — 用户要求下采购单、修改采购单，或延续一张未完成的采购订单。系统不支持删除、取消或撤回采购单；用户要这类操作时不要排 po_agent，也不要排其他任务，返回空计划，由作答模型说明不支持。\n- contract_agent — 合同上传解析。用户上传合同文件后，你需要调用这个 agent。这里需要文件字节，不能只有文件名称。如果用户没有明确说要上传、解析合同（或相似含义），则不排这个任务。\n- report_agent — 按标准大纲以及用户要求写一份报告草稿。Report Agent 自己会有调用工具的计划，因此你只需要调用 report_agent 即可，即使判断需要有其他工具来辅助它，也不需要调用。\n- brand_agent — 关于品牌自有材料的问题（故事、规格、营销文案）。\n- data_agent — 判断用户需要的内容需要从已有数据库中获取，比如关于这个合作关系的订单、付款、动销、合同条款或产品目录的问题。\n  用户要一张图（饼图、折线图、柱状图、趋势图、占比图等）时，排一个 data_agent，input 里写 `\"chart\": true`，`columns` 写出画图需要的维度列和全部度量列；只有用户要的是整份月报或报告时才排 report_agent。\n\n规则：\n- 先快速判断是否需要使用工具，如果不需要，直接返回空数组。空计划不会进工具循环，由作答模型直接回复。\n- 这一轮真正要做的事都写进 tasks，可以有多项，可以根据用户要求有串行或并行的逻辑，tasks之间需要判断是否有依赖关系，实际运行时会把没有依赖的任务交给不同的 worker 一起执行。\n- 代理的 name 只能是上面写的代理名（`po_agent` 等）。工具的 name 只能是上一节「可用工具」里的函数名。不需要写 kind，运行时按 name 判断是代理还是工具。\n- 写报表时只排 report_agent，不要为同一份草稿再排 data_agent。用户另外问了一个数字问题时，再排一个 data_agent，并且不要放进 report_agent 的 depends_on。\n- po_agent、contract_agent、report_agent 这一轮只产出草稿。确认入库发生在各自的浮窗里，所以这三项可以同时出现。\n- 同一个会话里有未完成的采购单（收集中 / 待确认）时，计划里保留这一个 po_agent，同时仍可排其它任务，但不要再排第二个 po_agent。\n- 只有下一步要用上一步的结果时才填 depends_on。彼此独立的任务把 depends_on 留空。\n- 每个 data_agent 任务的 input 必须包含 `question`、`deliver` 和 `columns`。`columns` 写下游实际需要的结果列名；只要问题需要多个字段，全部列出，不要只写一个代表列。\n- `deliver` 只填 `answer` 或 `data`：本轮唯一任务是 data_agent、没有下游依赖时填 `answer`；有其他任务、需要汇总或存在下游依赖时填 `data`。\n- 某一步依赖上一步的正文时，不要在 input 里编占位句。运行时会把依赖步骤的结果补进后续工具的参数（例如检索结果补进 translate 的 text）。\n- 只有用户明确要求发邮件时才排 send_email；若用户要「翻译后发邮件」，再排 send_email 并 depends_on 翻译，运行时可将译文补进 body。\n- 不要编造 SKU、价格、日期或国家。每个任务的 input 里只放用户说过的内容。\n- 每个任务带一个 `title`：给用户看的短标题，不超过 16 个字，说明这一步在做什么（例如「生成10月月报」「查询采购金额」）。用用户的语言。不要写工具名或代理名。\n- 另外抽出用户点名的公司或品牌。你只抽取，不判断能不能查，也不要因为权限少排任务。\n- `company_mentions`：原文里的公司名、品牌名、经销商名。代词（我们、咱们、这个品牌）不要放进来。没有就空数组。\n- `refers_to_current`：用户在说当前页面上的这个品牌（我们、咱们、这个品牌）时为 true，否则 false。\n\n只返回一个原始 JSON 对象：\n{\"tasks\": [{\"id\": string, \"name\": string, \"title\": string, \"input\": object, \"depends_on\": [string]}], \"company_mentions\": [string], \"refers_to_current\": false}\n",
+     "messages": [
+      {
+       "role": "user",
+       "content": "=== 未完成采购单 ===\n有\n\n=== 附件 ===\n（无）\n\n=== 最近对话 ===\n（无）\n\n=== 消息 ===\n起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 9 箱，不要提交。"
+      }
+     ]
+    },
+    "response_json": {
+     "text": "{\"tasks\": [{\"id\": \"po1\", \"name\": \"po_agent\", \"title\": \"起草红牛采购单\", \"input\": {\"draft\": true, \"submit\": false, \"items\": [{\"product\": \"Energy Drink 250 ml\", \"sku\": \"BEV-90435324\", \"quantity\": 9, \"unit\": \"箱\"}], \"note\": \"仅起草，不要提交\"}], \"depends_on\": []}], \"company_mentions\": [\"红牛\"], \"refers_to_current\": false}"
+    },
+    "prompt_tokens": 2648,
+    "completion_tokens": 118,
+    "latency_ms": 671,
+    "status": "failed",
+    "cache_hit_tokens": 2432,
+    "cache_miss_tokens": 216,
+    "cache_creation_tokens": null,
+    "usage_source": "actual",
+    "error_json": {
+     "body": null,
+     "code": "INVALID_JSON",
+     "kind": "invalid_json",
+     "cause": "Expecting ',' delimiter: line 1 column 225 (char 224)",
+     "model": "deepseek-flash",
+     "status": null,
+     "message": "model did not return valid JSON",
+     "boundary": "model_output",
+     "exc_type": "ModelOutputError",
+     "provider": "deepseek",
+     "exception": "backend.llm.calls.ModelOutputError",
+     "operation": null,
+     "retryable": true,
+     "smtp_code": null,
+     "traceback": "Traceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 915, in _interpret\n    parsed = parse_json_loose(text)\n             ^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/parse.py\", line 20, in parse_json_loose\n    return json.loads(m.group(1) if m else trimmed)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/__init__.py\", line 346, in loads\n    return _default_decoder.decode(s)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/decoder.py\", line 338, in decode\n    obj, end = self.raw_decode(s, idx=_w(s, 0).end())\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/decoder.py\", line 354, in raw_decode\n    obj, end = self.scan_once(s, idx)\n               ^^^^^^^^^^^^^^^^^^^^^^\njson.decoder.JSONDecodeError: Expecting ',' delimiter: line 1 column 225 (char 224)\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 1315, in _call_model_once_open\n    body, text = _interpret(expect, carried.response, getattr(carried, \"tool_alias\", None))\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 917, in _interpret\n    raise ModelOutputError(\"model did not return valid JSON\", raw=text) from err\nbackend.llm.calls.ModelOutputError: model did not return valid JSON\n",
+     "cause_type": "JSONDecodeError",
+     "exc_module": "backend.llm.calls",
+     "request_id": null,
+     "cause_chain": [
+      {
+       "type": "json.decoder.JSONDecodeError",
+       "message": "Expecting ',' delimiter: line 1 column 225 (char 224)"
+      }
+     ],
+     "provider_code": null,
+     "smtp_response": null,
+     "upstream_code": null,
+     "retry_after_seconds": null
+    },
+    "created_at": "2026-12-02T16:28:19.165178Z"
+   },
+   {
+    "id": "mcall_6e16d75cea08486f9beaa59b149fe486",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+    "provider": "deepseek",
+    "model": "deepseek-flash",
+    "request_json": {
+     "model": "deepseek-flash",
+     "schema": {
+      "name": "orchestrator_plan",
+      "schema": {
+       "type": "object",
+       "required": [
+        "tasks",
+        "company_mentions",
+        "refers_to_current"
+       ],
+       "properties": {
+        "tasks": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "id",
+           "name",
+           "input",
+           "depends_on",
+           "title"
+          ],
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           },
+           "input": {
+            "type": "object"
+           },
+           "title": {
+            "type": "string"
+           },
+           "depends_on": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "additionalProperties": false
+         }
+        },
+        "company_mentions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "refers_to_current": {
+         "type": "boolean"
+        }
+       },
+       "additionalProperties": false
+      },
+      "strict": true
+     },
+     "system": "你是品牌经销商工作台的编排器。你不跟用户聊天或查询工具，只根据现在已有的工具（包含原生 tools，agent，MCP 等）输出运行时要执行的计划。\n\n## 可用工具（与 tools= 相同的 JSON；name 用 function.name，input 按 parameters 填）\n[\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"web_search\",\n      \"description\": \"检索公开网页，查找模型还不知道的当前信息、新闻或报告。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"query\": {\n            \"type\": \"string\",\n            \"description\": \"检索关键词\"\n          }\n        },\n        \"required\": [\n          \"query\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"translate\",\n      \"description\": \"用户要求翻译时，把文字译成另一种语言。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"target_language\": {\n            \"type\": \"string\",\n            \"description\": \"要译成的语言，例如英语、德语、中文\"\n          },\n          \"text\": {\n            \"type\": \"string\",\n            \"description\": \"要翻译的原话，当这些话就在这条用户消息里时填写\"\n          },\n          \"source\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"message\",\n              \"last_assistant\",\n              \"report\"\n            ],\n            \"description\": \"`text` 为空时，从哪里取文字\"\n          }\n        },\n        \"required\": [\n          \"target_language\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"exchange_rate\",\n      \"description\": \"查询汇率（欧洲央行，经由 Frankfurter）。用于货币换算的问题；不要编造汇率。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"base_currency\": {\n            \"type\": \"string\",\n            \"description\": \"源货币的 ISO 代码，例如 CNY、USD、EUR（也接受 RMB）\"\n          },\n          \"target_currency\": {\n            \"type\": \"string\",\n            \"description\": \"目标货币的 ISO 代码，例如 EUR、USD、CNY\"\n          },\n          \"amount\": {\n            \"type\": \"number\",\n            \"description\": \"要换算的源货币金额（默认 1）\"\n          }\n        },\n        \"required\": [\n          \"base_currency\",\n          \"target_currency\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"send_email\",\n      \"description\": \"用户明确要求给某人发邮件时发送。不要编造收件人。主题和正文尽量短、清楚。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"to\": {\n            \"type\": \"string\",\n            \"description\": \"收件人邮箱\"\n          },\n          \"subject\": {\n            \"type\": \"string\",\n            \"description\": \"邮件主题\"\n          },\n          \"body\": {\n            \"type\": \"string\",\n            \"description\": \"纯文本正文\"\n          },\n          \"cc\": {\n            \"type\": \"string\",\n            \"description\": \"可选的抄送地址\"\n          }\n        },\n        \"required\": [\n          \"to\",\n          \"subject\",\n          \"body\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_find\",\n      \"description\": \"Start here: a task in plain words -> the best endpoints (3 by default) of 827, each with the params the task supplies (URLs and @handles resolved), the params still missing, the credit cost and the exact call. Free; no key needed.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_endpoint\",\n      \"description\": \"Read before calling: one endpoint's purpose, params, where the rows are and up to 25 response fields, cost rule, paging, latency, timeout, next endpoints and a sample link. By id, platform+resource or path. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_estimate\",\n      \"description\": \"Exact credits before you spend: one call (id, platform+resource or path, plus the params you will send; calls for a job total; items for a walk) or a plan of several calls. Uses the API's estimator when available, else the bundled pricing. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_request\",\n      \"description\": \"Call one endpoint (platform+resource, or id, or path). Validated locally first (a bad call is free), quoted, refused above max_credits and confirmed above the threshold. A large page is cut at row boundaries; socialcrawl_collect result_id reads the rest. Spends credits; needs SOCIALCRAWL_API_KEY.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_collect\",\n      \"description\": \"Walk a paged endpoint (id, platform+resource or path) to `items` unique rows, the last page or max_credits: cursors supplied, duplicates dropped, stops on a 402, refused free when one page exceeds max_credits. Small results come back whole. Spends credits.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_account\",\n      \"description\": \"Free: balance (default, with this session's spend), transactions (ledger), usage (by api_key, day, endpoint or tag; ≤92 days), status (health; check before retrying a 502/503), freshness (vs live catalogue), notifications (inbox).\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_manage\",\n      \"description\": \"By area + action: monitors, cohorts, web (scrape, crawl, agents, page monitors, sessions), jobs, discover, search_runs (search lists, watches), creator_runs, review_history, events (feed, webhooks). Wrong fields refused free. Managing is free; scrapes, jobs, queries, run_more/include/comments, monitor runs bill.\\ndry_run: true quotes, creating nothing. rows_new alerts need track. Docs: discover-runs, search-runs.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  }\n]\n\n## 5 个 Agent 代理（name 必须写完整的代理名，带 _agent 后缀）\n- po_agent — 用户要求下采购单、修改采购单，或延续一张未完成的采购订单。系统不支持删除、取消或撤回采购单；用户要这类操作时不要排 po_agent，也不要排其他任务，返回空计划，由作答模型说明不支持。\n- contract_agent — 合同上传解析。用户上传合同文件后，你需要调用这个 agent。这里需要文件字节，不能只有文件名称。如果用户没有明确说要上传、解析合同（或相似含义），则不排这个任务。\n- report_agent — 按标准大纲以及用户要求写一份报告草稿。Report Agent 自己会有调用工具的计划，因此你只需要调用 report_agent 即可，即使判断需要有其他工具来辅助它，也不需要调用。\n- brand_agent — 关于品牌自有材料的问题（故事、规格、营销文案）。\n- data_agent — 判断用户需要的内容需要从已有数据库中获取，比如关于这个合作关系的订单、付款、动销、合同条款或产品目录的问题。\n  用户要一张图（饼图、折线图、柱状图、趋势图、占比图等）时，排一个 data_agent，input 里写 `\"chart\": true`，`columns` 写出画图需要的维度列和全部度量列；只有用户要的是整份月报或报告时才排 report_agent。\n\n规则：\n- 先快速判断是否需要使用工具，如果不需要，直接返回空数组。空计划不会进工具循环，由作答模型直接回复。\n- 这一轮真正要做的事都写进 tasks，可以有多项，可以根据用户要求有串行或并行的逻辑，tasks之间需要判断是否有依赖关系，实际运行时会把没有依赖的任务交给不同的 worker 一起执行。\n- 代理的 name 只能是上面写的代理名（`po_agent` 等）。工具的 name 只能是上一节「可用工具」里的函数名。不需要写 kind，运行时按 name 判断是代理还是工具。\n- 写报表时只排 report_agent，不要为同一份草稿再排 data_agent。用户另外问了一个数字问题时，再排一个 data_agent，并且不要放进 report_agent 的 depends_on。\n- po_agent、contract_agent、report_agent 这一轮只产出草稿。确认入库发生在各自的浮窗里，所以这三项可以同时出现。\n- 同一个会话里有未完成的采购单（收集中 / 待确认）时，计划里保留这一个 po_agent，同时仍可排其它任务，但不要再排第二个 po_agent。\n- 只有下一步要用上一步的结果时才填 depends_on。彼此独立的任务把 depends_on 留空。\n- 每个 data_agent 任务的 input 必须包含 `question`、`deliver` 和 `columns`。`columns` 写下游实际需要的结果列名；只要问题需要多个字段，全部列出，不要只写一个代表列。\n- `deliver` 只填 `answer` 或 `data`：本轮唯一任务是 data_agent、没有下游依赖时填 `answer`；有其他任务、需要汇总或存在下游依赖时填 `data`。\n- 某一步依赖上一步的正文时，不要在 input 里编占位句。运行时会把依赖步骤的结果补进后续工具的参数（例如检索结果补进 translate 的 text）。\n- 只有用户明确要求发邮件时才排 send_email；若用户要「翻译后发邮件」，再排 send_email 并 depends_on 翻译，运行时可将译文补进 body。\n- 不要编造 SKU、价格、日期或国家。每个任务的 input 里只放用户说过的内容。\n- 每个任务带一个 `title`：给用户看的短标题，不超过 16 个字，说明这一步在做什么（例如「生成10月月报」「查询采购金额」）。用用户的语言。不要写工具名或代理名。\n- 另外抽出用户点名的公司或品牌。你只抽取，不判断能不能查，也不要因为权限少排任务。\n- `company_mentions`：原文里的公司名、品牌名、经销商名。代词（我们、咱们、这个品牌）不要放进来。没有就空数组。\n- `refers_to_current`：用户在说当前页面上的这个品牌（我们、咱们、这个品牌）时为 true，否则 false。\n\n只返回一个原始 JSON 对象：\n{\"tasks\": [{\"id\": string, \"name\": string, \"title\": string, \"input\": object, \"depends_on\": [string]}], \"company_mentions\": [string], \"refers_to_current\": false}\n",
+     "messages": [
+      {
+       "role": "user",
+       "content": "=== 未完成采购单 ===\n有\n\n=== 附件 ===\n（无）\n\n=== 最近对话 ===\n（无）\n\n=== 消息 ===\n起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 9 箱，不要提交。"
+      },
+      {
+       "role": "assistant",
+       "content": "{\"tasks\": [{\"id\": \"po1\", \"name\": \"po_agent\", \"title\": \"起草红牛采购单\", \"input\": {\"draft\": true, \"submit\": false, \"items\": [{\"product\": \"Energy Drink 250 ml\", \"sku\": \"BEV-90435324\", \"quantity\": 9, \"unit\": \"箱\"}], \"note\": \"仅起草，不要提交\"}], \"depends_on\": []}], \"company_mentions\": [\"红牛\"], \"refers_to_current\": false}"
+      },
+      {
+       "role": "user",
+       "content": "上一次输出不能执行。下面是全部问题，请一次改完。只返回一个 JSON 对象，不要解释。\n- 输出不是合法 JSON 对象：Expecting ',' delimiter: line 1 column 225 (char 224)\n\n上一次输出：\n{\"tasks\": [{\"id\": \"po1\", \"name\": \"po_agent\", \"title\": \"起草红牛采购单\", \"input\": {\"draft\": true, \"submit\": false, \"items\": [{\"product\": \"Energy Drink 250 ml\", \"sku\": \"BEV-90435324\", \"quantity\": 9, \"unit\": \"箱\"}], \"note\": \"仅起草，不要提交\"}], \"depends_on\": []}], \"company_mentions\": [\"红牛\"], \"refers_to_current\": false}"
+      }
+     ]
+    },
+    "response_json": {
+     "json": {
+      "tasks": [
+       {
+        "id": "po1",
+        "name": "po_agent",
+        "input": {
+         "note": "仅起草，不要提交",
+         "draft": true,
+         "items": [
+          {
+           "sku": "BEV-90435324",
+           "unit": "箱",
+           "product": "Energy Drink 250 ml",
+           "quantity": 9
+          }
+         ],
+         "submit": false
+        },
+        "title": "起草红牛采购单",
+        "depends_on": []
+       }
+      ],
+      "company_mentions": [
+       "红牛"
+      ],
+      "refers_to_current": false
+     }
+    },
+    "prompt_tokens": 2940,
+    "completion_tokens": 117,
+    "latency_ms": 828,
+    "status": "succeeded",
+    "cache_hit_tokens": 2688,
+    "cache_miss_tokens": 252,
+    "cache_creation_tokens": null,
+    "usage_source": "actual",
+    "error_json": {},
+    "created_at": "2026-12-02T16:28:20.049511Z"
+   }
+  ],
+  "tool_calls": [],
+  "checkpoints": [
+   {
+    "id": "ckpt_bec599015cc44239a0fd6b12e209b279",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "checkpoint_index": 1,
+    "state_json": {
+     "last": "user",
+     "context": [],
+     "orchestrator": {
+      "phase": "planned",
+      "tasks": [
+       {
+        "id": "po1",
+        "kind": "agent",
+        "name": "po",
+        "input": {
+         "note": "仅起草，不要提交",
+         "draft": true,
+         "items": [
+          {
+           "sku": "BEV-90435324",
+           "unit": "箱",
+           "product": "Energy Drink 250 ml",
+           "quantity": 9
+          }
+         ],
+         "submit": false
+        },
+        "title": "起草红牛采购单",
+        "depends_on": []
+       }
+      ],
+      "results": {},
+      "wave_id": null,
+      "finished": [],
+      "wave_ids": []
+     },
+     "completed_tool_calls": []
+    },
+    "created_at": "2026-12-02T16:28:20.054021Z"
+   },
+   {
+    "id": "ckpt_6c3c8684fb0d45b790d457265a9cbbf7",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "checkpoint_index": 2,
+    "state_json": {
+     "last": "user",
+     "context": [],
+     "orchestrator": {
+      "phase": "auth_blocked",
+      "tasks": [
+       {
+        "id": "po1",
+        "kind": "agent",
+        "name": "po",
+        "input": {
+         "note": "仅起草，不要提交",
+         "draft": true,
+         "items": [
+          {
+           "sku": "BEV-90435324",
+           "unit": "箱",
+           "product": "Energy Drink 250 ml",
+           "quantity": 9
+          }
+         ],
+         "submit": false
+        },
+        "title": "起草红牛采购单",
+        "depends_on": []
+       }
+      ],
+      "results": {},
+      "wave_id": null,
+      "finished": [],
+      "wave_ids": [],
+      "auth_message": "未查询到该公司相关信息。",
+      "auth_outcome": "denied"
+     },
+     "completed_tool_calls": []
+    },
+    "created_at": "2026-12-02T16:28:20.059978Z"
+   }
+  ],
+  "usage_records": [
+   {
+    "id": "usage_bad0dcdc40ed4207abbd6e9a087f9bef",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "org_id": "dist-liancai",
+    "user_id": "user-liancai-zhou",
+    "provider": "deepseek",
+    "model": "deepseek-flash",
+    "prompt_tokens": 2648,
+    "completion_tokens": 118,
+    "total_tokens": 2766,
+    "estimated_cost_cents": 0,
+    "cache_hit_tokens": 2432,
+    "cache_miss_tokens": 216,
+    "cache_creation_tokens": null,
+    "usage_source": "actual",
+    "created_at": "2026-12-02T16:28:19.165178Z"
+   },
+   {
+    "id": "usage_7a6baeb46c814ca08a5fe3be04c644ea",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "org_id": "dist-liancai",
+    "user_id": "user-liancai-zhou",
+    "provider": "deepseek",
+    "model": "deepseek-flash",
+    "prompt_tokens": 2940,
+    "completion_tokens": 117,
+    "total_tokens": 3057,
+    "estimated_cost_cents": 0,
+    "cache_hit_tokens": 2688,
+    "cache_miss_tokens": 252,
+    "cache_creation_tokens": null,
+    "usage_source": "actual",
+    "created_at": "2026-12-02T16:28:20.049511Z"
+   }
+  ],
+  "audit_logs": [
+   {
+    "id": "aud_54df453b14794dfb9d64b9713aeb4a68",
+    "user_id": "celery:12:eb691274",
+    "org_id": "dist-liancai",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "action": "run.transition",
+    "target_type": "agent_run",
+    "target_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "metadata_json": {
+     "actor_id": "celery:12:eb691274",
+     "to_status": "running",
+     "actor_type": "worker",
+     "from_status": "queued",
+     "lease_owner": "celery:12:eb691274"
+    },
+    "created_at": "2026-12-02T16:28:18.419901Z"
+   },
+   {
+    "id": "aud_1bf74c9e9f5f42e4aef166cd330eb425",
+    "user_id": "celery:12:eb691274",
+    "org_id": "dist-liancai",
+    "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "action": "run.transition",
+    "target_type": "agent_run",
+    "target_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+    "metadata_json": {
+     "status": "succeeded",
+     "actor_id": "celery:12:eb691274",
+     "to_status": "succeeded",
+     "actor_type": "worker",
+     "from_status": "running"
+    },
+    "created_at": "2026-12-02T16:28:20.072594Z"
+   }
+  ],
+  "outbox": [
+   {
+    "id": "obx_b64ac3ea1f1c46558d203ef1a2cf60da",
+    "job_type": "execute_run",
+    "payload_json": {
+     "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+     "run_type": "chat",
+     "trace_id": "bb938b87d9034777889b8c1c164532a2"
+    },
+    "status": "dispatched",
+    "attempts": 0,
+    "max_attempts": 3,
+    "next_attempt_at": "2026-12-02T16:28:18.057450Z",
+    "last_error_json": null,
+    "created_at": "2026-12-02T16:28:11.012898Z",
+    "dispatch_at": "2026-12-02T16:28:18.416474Z"
+   }
+  ],
+  "dead_letters": []
+ },
+ "children": {
+  "run_4cdda0d4378d48879e4373e514b1bd33": {
+   "run_type": "chat",
+   "status": "succeeded",
+   "trace": {
+    "run": {
+     "id": "run_4cdda0d4378d48879e4373e514b1bd33",
+     "org_id": "dist-liancai",
+     "user_id": "user-liancai-zhou",
+     "run_type": "chat",
+     "idempotency_key": "chat:3d1466344a394ff3bd3bd8cce0077eb7:79ac86f8460c4820b19f60c2c0892273",
+     "status": "succeeded",
+     "input_json": {
+      "images": [],
+      "message": "起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 9 箱，不要提交。",
+      "documents": [],
+      "session_id": "3d1466344a394ff3bd3bd8cce0077eb7",
+      "attachments": []
+     },
+     "output_json": {
+      "text": "未查询到该公司相关信息。"
+     },
+     "error_json": null,
+     "created_at": "2026-12-02 16:28:11.012898+00:00",
+     "queued_at": "2026-12-02 16:28:11.012898+00:00",
+     "queue_heartbeat_at": null,
+     "capacity_wait_since": null,
+     "started_at": "2026-12-02 16:28:18.419901+00:00",
+     "ended_at": "2026-12-02 16:28:20.072594+00:00",
+     "cancel_requested_at": null,
+     "updated_at": "2026-12-02 16:28:20.072594+00:00",
+     "lease_owner": "celery:12:eb691274",
+     "lease_expires_at": "2026-12-02 16:33:20.070738+00:00",
+     "attempts": 1,
+     "execution_failures": 0,
+     "infrastructure_attempts": 0,
+     "worker_loss_redeliveries": 0,
+     "content_repairs": 1,
+     "embedding_attempts": 0,
+     "replay_source_run_id": null,
+     "redispatch_count": 0,
+     "parent_run_id": null,
+     "owner_run_id": null,
+     "trace_id": "bb938b87d9034777889b8c1c164532a2",
+     "max_model_calls": 8,
+     "max_tokens": 32000,
+     "max_tool_calls": null,
+     "max_duration_seconds": 7200,
+     "deadline_at": "2026-12-02 18:28:11.012898+00:00"
+    },
+    "steps": [
+     {
+      "id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "step_index": 1,
+      "step_type": "model",
+      "name": "model",
+      "status": "succeeded",
+      "input_json": {
+       "purpose": "orchestrator.plan"
+      },
+      "output_json": {
+       "tasks": [
+        {
+         "id": "po1",
+         "kind": "agent",
+         "name": "po",
+         "input": {
+          "note": "仅起草，不要提交",
+          "draft": true,
+          "items": [
+           {
+            "sku": "BEV-90435324",
+            "unit": "箱",
+            "product": "Energy Drink 250 ml",
+            "quantity": 9
+           }
+          ],
+          "submit": false
+         },
+         "title": "起草红牛采购单",
+         "depends_on": []
+        }
+       ],
+       "repairs": 1,
+       "company_mentions": [
+        "红牛"
+       ],
+       "refers_to_current": false
+      },
+      "error_json": null,
+      "started_at": "2026-12-02 16:28:18.441560+00:00",
+      "ended_at": "2026-12-02 16:28:20.054021+00:00"
+     },
+     {
+      "id": "step_e67c9081a6f24e13b3cf366992428b7d",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "step_index": 2,
+      "step_type": "model",
+      "name": "model",
+      "status": "succeeded",
+      "input_json": {
+       "purpose": "orchestrator.history"
+      },
+      "output_json": {
+       "saved": true
+      },
+      "error_json": null,
+      "started_at": "2026-12-02 16:28:20.064428+00:00",
+      "ended_at": "2026-12-02 16:28:20.067821+00:00"
+     }
+    ],
+    "events": [
+     {
+      "id": "evt_5ed8126a3c4545e48aa59cc2735f65a4",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 1,
+      "event_type": "run.created",
+      "payload_json": {
+       "status": "queued"
+      },
+      "created_at": "2026-12-02 16:28:11.012898+00:00"
+     },
+     {
+      "id": "evt_dfdfe7b82b7d418e93f30f38fda3532e",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 2,
+      "event_type": "run.enqueued",
+      "payload_json": {
+       "outbox_job_id": "obx_b64ac3ea1f1c46558d203ef1a2cf60da"
+      },
+      "created_at": "2026-12-02 16:28:18.416474+00:00"
+     },
+     {
+      "id": "evt_63501c46368e4a9c93d7f89a75964c79",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 3,
+      "event_type": "run.started",
+      "payload_json": {
+       "actor_id": "celery:12:eb691274",
+       "to_status": "running",
+       "actor_type": "worker",
+       "from_status": "queued",
+       "lease_owner": "celery:12:eb691274"
+      },
+      "created_at": "2026-12-02 16:28:18.419901+00:00"
+     },
+     {
+      "id": "evt_60300da1bdf3400d993cbd3d48b44a1c",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 4,
+      "event_type": "step.started",
+      "payload_json": {
+       "name": "model",
+       "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+       "step_type": "model",
+       "step_index": 1
+      },
+      "created_at": "2026-12-02 16:28:18.441560+00:00"
+     },
+     {
+      "id": "evt_2bcbd34d7944419ea98c22791dc578fb",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 5,
+      "event_type": "model.route_selected",
+      "payload_json": {
+       "reason": "policy_primary",
+       "decision": "primary",
+       "trace_id": "bb938b87d9034777889b8c1c164532a2",
+       "max_tokens": 1200,
+       "route_task": "orchestrator.plan",
+       "quality_gate": "response_parsed",
+       "fallback_from": null,
+       "reason_detail": null,
+       "policy_version": "model-routing-v1",
+       "selected_model": "qwen3.7-flash",
+       "candidate_index": 0,
+       "max_model_calls": 4,
+       "selected_provider": "qwen",
+       "routing_policy_version": "model-routing-v1"
+      },
+      "created_at": "2026-12-02 16:28:18.449204+00:00"
+     },
+     {
+      "id": "evt_fc078cfe1af5403bad5321698d2b8163",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 6,
+      "event_type": "model.started",
+      "payload_json": {
+       "brand": "qwen",
+       "model": "qwen3.7-flash",
+       "call_id": "3077311605564ca4be4048e841e90808",
+       "display": "正在拆解任务",
+       "purpose": "orchestrator.plan",
+       "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+       "activity": {
+        "ts": 1796228898464,
+        "kind": "plan",
+        "noun": "拆解任务",
+        "label": "正在拆解任务",
+        "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+        "status": "running",
+        "span_id": "model:3077311605564ca4be4048e841e90808",
+        "parent_span_id": null
+       },
+       "trace_id": "bb938b87d9034777889b8c1c164532a2",
+       "activity_key": "orchestrator_plan"
+      },
+      "created_at": "2026-12-02 16:28:18.464396+00:00"
+     },
+     {
+      "id": "evt_1d1d24984cd841e78e7a8e781b83e1bb",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 7,
+      "event_type": "model.failed",
+      "payload_json": {
+       "kind": "circuit_open",
+       "brand": "qwen",
+       "error": "PROVIDER_CIRCUIT_OPEN",
+       "model": "qwen3.7-flash",
+       "status": "failed",
+       "call_id": "3077311605564ca4be4048e841e90808",
+       "display": "拆解任务未成功（调用失败）",
+       "purpose": "orchestrator.plan",
+       "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+       "activity": {
+        "ts": 1796228898466,
+        "kind": "plan",
+        "noun": "拆解任务",
+        "label": "拆解任务未成功（调用失败）",
+        "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+        "status": "failed",
+        "span_id": "model:3077311605564ca4be4048e841e90808",
+        "parent_span_id": null
+       },
+       "trace_id": "bb938b87d9034777889b8c1c164532a2",
+       "retryable": false,
+       "error_json": {
+        "body": null,
+        "code": "PROVIDER_CIRCUIT_OPEN",
+        "kind": "circuit_open",
+        "cause": null,
+        "model": "qwen3.7-flash",
+        "status": null,
+        "message": "circuit_open from qwen qwen3.7-flash",
+        "boundary": "provider",
+        "exc_type": "ProviderError",
+        "provider": "qwen",
+        "exception": "backend.resilience.errors.ProviderError",
+        "operation": null,
+        "retryable": false,
+        "smtp_code": null,
+        "traceback": "backend.resilience.errors.ProviderError: circuit_open from qwen qwen3.7-flash\n",
+        "cause_type": null,
+        "exc_module": "backend.resilience.errors",
+        "request_id": null,
+        "cause_chain": [],
+        "provider_code": null,
+        "smtp_response": null,
+        "upstream_code": "PROVIDER_CIRCUIT_OPEN",
+        "retry_after_seconds": null
+       },
+       "error_kind": "circuit_open",
+       "activity_key": "orchestrator_plan"
+      },
+      "created_at": "2026-12-02 16:28:18.466567+00:00"
+     },
+     {
+      "id": "evt_1de34c1832c24abcb811e4175a259fc7",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 8,
+      "event_type": "recovery.decided",
+      "payload_json": {
+       "mode": "none",
+       "error": {
+        "body": null,
+        "code": "PROVIDER_CIRCUIT_OPEN",
+        "kind": "circuit_open",
+        "cause": null,
+        "model": "qwen3.7-flash",
+        "status": null,
+        "message": "circuit_open from qwen qwen3.7-flash",
+        "boundary": "provider",
+        "exc_type": "ProviderError",
+        "provider": "qwen",
+        "exception": "backend.resilience.errors.ProviderError",
+        "operation": null,
+        "retryable": false,
+        "smtp_code": null,
+        "traceback": "Traceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 1479, in call_model_async\n    result = await _wait(_call_model_once(*call_args, **call_kwargs))\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 336, in _wait\n    return await value\n           ^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 1185, in _call_model_once\n    return await _call_model_once_open(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 1254, in _call_model_once_open\n    raise closed\nbackend.resilience.errors.ProviderError: circuit_open from qwen qwen3.7-flash\n",
+        "cause_type": null,
+        "exc_module": "backend.resilience.errors",
+        "request_id": null,
+        "cause_chain": [],
+        "provider_code": null,
+        "smtp_response": null,
+        "upstream_code": "PROVIDER_CIRCUIT_OPEN",
+        "retry_after_seconds": null
+       },
+       "action": "fallback",
+       "reason": "circuit_open_candidate_failed",
+       "budgets": {
+        "content_repairs": 0,
+        "execution_failures": 0,
+        "infrastructure_attempts": 0
+       },
+       "remaining": 1,
+       "wait_seconds": 0,
+       "policy_version": "recovery-v1"
+      },
+      "created_at": "2026-12-02 16:28:18.469388+00:00"
+     },
+     {
+      "id": "evt_dafb2f7a9dad465b82ba4a6f5771bbe8",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 9,
+      "event_type": "model.route_fallback",
+      "payload_json": {
+       "reason": "provider",
+       "decision": "fallback",
+       "trace_id": "bb938b87d9034777889b8c1c164532a2",
+       "max_tokens": 1200,
+       "route_task": "orchestrator.plan",
+       "quality_gate": "response_parsed",
+       "fallback_from": "qwen3.7-flash",
+       "reason_detail": "circuit_open",
+       "policy_version": "model-routing-v1",
+       "selected_model": "deepseek-flash",
+       "candidate_index": 1,
+       "max_model_calls": 4,
+       "selected_provider": "deepseek",
+       "routing_policy_version": "model-routing-v1"
+      },
+      "created_at": "2026-12-02 16:28:18.475673+00:00"
+     },
+     {
+      "id": "evt_aba138c1cf78494ca946b27b4c2ccc4a",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 10,
+      "event_type": "model.started",
+      "payload_json": {
+       "brand": "deepseek",
+       "model": "deepseek-flash",
+       "call_id": "d2d400fe22f043199e3c7f856c1faee3",
+       "display": "正在拆解任务",
+       "purpose": "orchestrator.plan",
+       "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+       "activity": {
+        "ts": 1796228898490,
+        "kind": "plan",
+        "noun": "拆解任务",
+        "label": "正在拆解任务",
+        "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+        "status": "running",
+        "span_id": "model:d2d400fe22f043199e3c7f856c1faee3",
+        "parent_span_id": null
+       },
+       "trace_id": "bb938b87d9034777889b8c1c164532a2",
+       "activity_key": "orchestrator_plan"
+      },
+      "created_at": "2026-12-02 16:28:18.490373+00:00"
+     },
+     {
+      "id": "evt_95618f24bf32448f92ccaa019e401b4d",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 11,
+      "event_type": "model.failed",
+      "payload_json": {
+       "brand": "deepseek",
+       "error": "INVALID_JSON",
+       "model": "deepseek-flash",
+       "status": "failed",
+       "call_id": "d2d400fe22f043199e3c7f856c1faee3",
+       "display": "拆解任务未成功（输出格式有误）",
+       "purpose": "orchestrator.plan",
+       "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+       "activity": {
+        "ts": 1796228899170,
+        "kind": "plan",
+        "noun": "拆解任务",
+        "label": "拆解任务未成功（输出格式有误）",
+        "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+        "status": "failed",
+        "span_id": "model:d2d400fe22f043199e3c7f856c1faee3",
+        "parent_span_id": null
+       },
+       "trace_id": "bb938b87d9034777889b8c1c164532a2",
+       "error_json": {
+        "body": null,
+        "code": "INVALID_JSON",
+        "kind": "invalid_json",
+        "cause": "Expecting ',' delimiter: line 1 column 225 (char 224)",
+        "model": "deepseek-flash",
+        "status": null,
+        "message": "model did not return valid JSON",
+        "boundary": "model_output",
+        "exc_type": "ModelOutputError",
+        "provider": "deepseek",
+        "exception": "backend.llm.calls.ModelOutputError",
+        "operation": null,
+        "retryable": true,
+        "smtp_code": null,
+        "traceback": "Traceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 915, in _interpret\n    parsed = parse_json_loose(text)\n             ^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/parse.py\", line 20, in parse_json_loose\n    return json.loads(m.group(1) if m else trimmed)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/__init__.py\", line 346, in loads\n    return _default_decoder.decode(s)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/decoder.py\", line 338, in decode\n    obj, end = self.raw_decode(s, idx=_w(s, 0).end())\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/decoder.py\", line 354, in raw_decode\n    obj, end = self.scan_once(s, idx)\n               ^^^^^^^^^^^^^^^^^^^^^^\njson.decoder.JSONDecodeError: Expecting ',' delimiter: line 1 column 225 (char 224)\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 1315, in _call_model_once_open\n    body, text = _interpret(expect, carried.response, getattr(carried, \"tool_alias\", None))\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 917, in _interpret\n    raise ModelOutputError(\"model did not return valid JSON\", raw=text) from err\nbackend.llm.calls.ModelOutputError: model did not return valid JSON\n",
+        "cause_type": "JSONDecodeError",
+        "exc_module": "backend.llm.calls",
+        "request_id": null,
+        "cause_chain": [
+         {
+          "type": "json.decoder.JSONDecodeError",
+          "message": "Expecting ',' delimiter: line 1 column 225 (char 224)"
+         }
+        ],
+        "provider_code": null,
+        "smtp_response": null,
+        "upstream_code": null,
+        "retry_after_seconds": null
+       },
+       "error_kind": "invalid_json",
+       "activity_key": "orchestrator_plan",
+       "usage_source": "actual",
+       "model_call_id": "mcall_3dedac4978ea44d2b8176cadcd29a0ee",
+       "prompt_tokens": 2648,
+       "cache_hit_tokens": 2432,
+       "cache_miss_tokens": 216,
+       "completion_tokens": 118,
+       "cache_creation_tokens": null
+      },
+      "created_at": "2026-12-02 16:28:19.170673+00:00"
+     },
+     {
+      "id": "evt_ffff01795f9f4f8e930f52c8bd522288",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 12,
+      "event_type": "recovery.decided",
+      "payload_json": {
+       "mode": "none",
+       "error": {
+        "body": null,
+        "code": "INVALID_JSON",
+        "kind": "invalid_json",
+        "cause": "Expecting ',' delimiter: line 1 column 225 (char 224)",
+        "model": null,
+        "status": null,
+        "message": "model did not return valid JSON",
+        "boundary": "model_output",
+        "exc_type": "ModelOutputError",
+        "provider": null,
+        "exception": "backend.llm.calls.ModelOutputError",
+        "operation": null,
+        "retryable": true,
+        "smtp_code": null,
+        "traceback": "Traceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 915, in _interpret\n    parsed = parse_json_loose(text)\n             ^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/parse.py\", line 20, in parse_json_loose\n    return json.loads(m.group(1) if m else trimmed)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/__init__.py\", line 346, in loads\n    return _default_decoder.decode(s)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/decoder.py\", line 338, in decode\n    obj, end = self.raw_decode(s, idx=_w(s, 0).end())\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/decoder.py\", line 354, in raw_decode\n    obj, end = self.scan_once(s, idx)\n               ^^^^^^^^^^^^^^^^^^^^^^\njson.decoder.JSONDecodeError: Expecting ',' delimiter: line 1 column 225 (char 224)\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 1479, in call_model_async\n    result = await _wait(_call_model_once(*call_args, **call_kwargs))\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 336, in _wait\n    return await value\n           ^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 1185, in _call_model_once\n    return await _call_model_once_open(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 1315, in _call_model_once_open\n    body, text = _interpret(expect, carried.response, getattr(carried, \"tool_alias\", None))\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 917, in _interpret\n    raise ModelOutputError(\"model did not return valid JSON\", raw=text) from err\nbackend.llm.calls.ModelOutputError: model did not return valid JSON\n",
+        "cause_type": "JSONDecodeError",
+        "exc_module": "backend.llm.calls",
+        "request_id": null,
+        "cause_chain": [
+         {
+          "type": "json.decoder.JSONDecodeError",
+          "message": "Expecting ',' delimiter: line 1 column 225 (char 224)"
+         }
+        ],
+        "provider_code": null,
+        "smtp_response": null,
+        "upstream_code": null,
+        "retry_after_seconds": null
+       },
+       "action": "fail",
+       "reason": "attempts_exhausted",
+       "budgets": {
+        "content_repairs": 0,
+        "execution_failures": 0,
+        "infrastructure_attempts": 0
+       },
+       "remaining": 0,
+       "wait_seconds": 0,
+       "policy_version": "recovery-v1"
+      },
+      "created_at": "2026-12-02 16:28:19.174303+00:00"
+     },
+     {
+      "id": "evt_ac91119bdaa24a42b2a4753f2e69dc97",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 13,
+      "event_type": "recovery.decided",
+      "payload_json": {
+       "mode": "none",
+       "error": {
+        "kind": "invalid_json",
+        "message": "PLAN 修复",
+        "boundary": "content"
+       },
+       "action": "repair",
+       "reason": "invalid_json_content_invalid",
+       "budgets": {
+        "content_repairs": 1,
+        "execution_failures": 0,
+        "infrastructure_attempts": 0
+       },
+       "remaining": 3,
+       "wait_seconds": 0,
+       "policy_version": "recovery-v1"
+      },
+      "created_at": "2026-12-02 16:28:19.175982+00:00"
+     },
+     {
+      "id": "evt_1f3d40d8acb646b993805d3903527fd8",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 14,
+      "event_type": "model.route_selected",
+      "payload_json": {
+       "reason": "policy_primary",
+       "decision": "primary",
+       "trace_id": "bb938b87d9034777889b8c1c164532a2",
+       "max_tokens": 1200,
+       "route_task": "orchestrator.plan",
+       "quality_gate": "response_parsed",
+       "fallback_from": null,
+       "reason_detail": null,
+       "policy_version": "model-routing-v1",
+       "selected_model": "qwen3.7-flash",
+       "candidate_index": 0,
+       "max_model_calls": 4,
+       "selected_provider": "qwen",
+       "routing_policy_version": "model-routing-v1"
+      },
+      "created_at": "2026-12-02 16:28:19.182384+00:00"
+     },
+     {
+      "id": "evt_3c5e8f95f6b248b48fc0e8d0609d4b55",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 15,
+      "event_type": "model.started",
+      "payload_json": {
+       "brand": "qwen",
+       "model": "qwen3.7-flash",
+       "call_id": "bad87dd9f47e439f932cb71a493397e5",
+       "display": "正在拆解任务",
+       "purpose": "orchestrator.plan",
+       "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+       "activity": {
+        "ts": 1796228899196,
+        "kind": "plan",
+        "noun": "拆解任务",
+        "label": "正在拆解任务",
+        "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+        "status": "running",
+        "span_id": "model:bad87dd9f47e439f932cb71a493397e5",
+        "parent_span_id": null
+       },
+       "trace_id": "bb938b87d9034777889b8c1c164532a2",
+       "activity_key": "orchestrator_plan"
+      },
+      "created_at": "2026-12-02 16:28:19.196236+00:00"
+     },
+     {
+      "id": "evt_73dd4121802f4ad8a675d04f694dcd93",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 16,
+      "event_type": "model.failed",
+      "payload_json": {
+       "kind": "circuit_open",
+       "brand": "qwen",
+       "error": "PROVIDER_CIRCUIT_OPEN",
+       "model": "qwen3.7-flash",
+       "status": "failed",
+       "call_id": "bad87dd9f47e439f932cb71a493397e5",
+       "display": "拆解任务未成功（调用失败）",
+       "purpose": "orchestrator.plan",
+       "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+       "activity": {
+        "ts": 1796228899198,
+        "kind": "plan",
+        "noun": "拆解任务",
+        "label": "拆解任务未成功（调用失败）",
+        "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+        "status": "failed",
+        "span_id": "model:bad87dd9f47e439f932cb71a493397e5",
+        "parent_span_id": null
+       },
+       "trace_id": "bb938b87d9034777889b8c1c164532a2",
+       "retryable": false,
+       "error_json": {
+        "body": null,
+        "code": "PROVIDER_CIRCUIT_OPEN",
+        "kind": "circuit_open",
+        "cause": null,
+        "model": "qwen3.7-flash",
+        "status": null,
+        "message": "circuit_open from qwen qwen3.7-flash",
+        "boundary": "provider",
+        "exc_type": "ProviderError",
+        "provider": "qwen",
+        "exception": "backend.resilience.errors.ProviderError",
+        "operation": null,
+        "retryable": false,
+        "smtp_code": null,
+        "traceback": "backend.resilience.errors.ProviderError: circuit_open from qwen qwen3.7-flash\n",
+        "cause_type": null,
+        "exc_module": "backend.resilience.errors",
+        "request_id": null,
+        "cause_chain": [],
+        "provider_code": null,
+        "smtp_response": null,
+        "upstream_code": "PROVIDER_CIRCUIT_OPEN",
+        "retry_after_seconds": null
+       },
+       "error_kind": "circuit_open",
+       "activity_key": "orchestrator_plan"
+      },
+      "created_at": "2026-12-02 16:28:19.198185+00:00"
+     },
+     {
+      "id": "evt_df68bddbacd549269f6d9e633a40dc70",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 17,
+      "event_type": "recovery.decided",
+      "payload_json": {
+       "mode": "none",
+       "error": {
+        "body": null,
+        "code": "PROVIDER_CIRCUIT_OPEN",
+        "kind": "circuit_open",
+        "cause": null,
+        "model": "qwen3.7-flash",
+        "status": null,
+        "message": "circuit_open from qwen qwen3.7-flash",
+        "boundary": "provider",
+        "exc_type": "ProviderError",
+        "provider": "qwen",
+        "exception": "backend.resilience.errors.ProviderError",
+        "operation": null,
+        "retryable": false,
+        "smtp_code": null,
+        "traceback": "Traceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 1479, in call_model_async\n    result = await _wait(_call_model_once(*call_args, **call_kwargs))\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 336, in _wait\n    return await value\n           ^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 1185, in _call_model_once\n    return await _call_model_once_open(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 1254, in _call_model_once_open\n    raise closed\nbackend.resilience.errors.ProviderError: circuit_open from qwen qwen3.7-flash\n",
+        "cause_type": null,
+        "exc_module": "backend.resilience.errors",
+        "request_id": null,
+        "cause_chain": [],
+        "provider_code": null,
+        "smtp_response": null,
+        "upstream_code": "PROVIDER_CIRCUIT_OPEN",
+        "retry_after_seconds": null
+       },
+       "action": "fallback",
+       "reason": "circuit_open_candidate_failed",
+       "budgets": {
+        "content_repairs": 1,
+        "execution_failures": 0,
+        "infrastructure_attempts": 0
+       },
+       "remaining": 1,
+       "wait_seconds": 0,
+       "policy_version": "recovery-v1"
+      },
+      "created_at": "2026-12-02 16:28:19.200322+00:00"
+     },
+     {
+      "id": "evt_b58377e1b25249ec99376ebc7551a56a",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 18,
+      "event_type": "model.route_fallback",
+      "payload_json": {
+       "reason": "provider",
+       "decision": "fallback",
+       "trace_id": "bb938b87d9034777889b8c1c164532a2",
+       "max_tokens": 1200,
+       "route_task": "orchestrator.plan",
+       "quality_gate": "response_parsed",
+       "fallback_from": "qwen3.7-flash",
+       "reason_detail": "circuit_open",
+       "policy_version": "model-routing-v1",
+       "selected_model": "deepseek-flash",
+       "candidate_index": 1,
+       "max_model_calls": 4,
+       "selected_provider": "deepseek",
+       "routing_policy_version": "model-routing-v1"
+      },
+      "created_at": "2026-12-02 16:28:19.205395+00:00"
+     },
+     {
+      "id": "evt_dedac915d7984fea84ae204a3a495e34",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 19,
+      "event_type": "model.started",
+      "payload_json": {
+       "brand": "deepseek",
+       "model": "deepseek-flash",
+       "call_id": "9cac86a267574326a6fd44a56d52bb00",
+       "display": "正在拆解任务",
+       "purpose": "orchestrator.plan",
+       "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+       "activity": {
+        "ts": 1796228899218,
+        "kind": "plan",
+        "noun": "拆解任务",
+        "label": "正在拆解任务",
+        "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+        "status": "running",
+        "span_id": "model:9cac86a267574326a6fd44a56d52bb00",
+        "parent_span_id": null
+       },
+       "trace_id": "bb938b87d9034777889b8c1c164532a2",
+       "activity_key": "orchestrator_plan"
+      },
+      "created_at": "2026-12-02 16:28:19.218615+00:00"
+     },
+     {
+      "id": "evt_22c46fcc191f48b3961336754b8476bf",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 20,
+      "event_type": "model.completed",
+      "payload_json": {
+       "brand": "deepseek",
+       "model": "deepseek-flash",
+       "status": "succeeded",
+       "call_id": "9cac86a267574326a6fd44a56d52bb00",
+       "display": "已拆解任务",
+       "purpose": "orchestrator.plan",
+       "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+       "activity": {
+        "ts": 1796228900051,
+        "kind": "plan",
+        "noun": "拆解任务",
+        "label": "已拆解任务",
+        "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+        "status": "done",
+        "span_id": "model:9cac86a267574326a6fd44a56d52bb00",
+        "parent_span_id": null
+       },
+       "trace_id": "bb938b87d9034777889b8c1c164532a2",
+       "activity_key": "orchestrator_plan",
+       "usage_source": "actual",
+       "model_call_id": "mcall_6e16d75cea08486f9beaa59b149fe486",
+       "prompt_tokens": 2940,
+       "cache_hit_tokens": 2688,
+       "cache_miss_tokens": 252,
+       "completion_tokens": 117,
+       "cache_creation_tokens": null
+      },
+      "created_at": "2026-12-02 16:28:20.051563+00:00"
+     },
+     {
+      "id": "evt_a767f7daaabd44018ad861b4e52aaeb1",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 21,
+      "event_type": "step.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+       "step_index": 1
+      },
+      "created_at": "2026-12-02 16:28:20.054021+00:00"
+     },
+     {
+      "id": "evt_d36adfeeeb494639a0d37dd3c464a83d",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 22,
+      "event_type": "run.reply_updated",
+      "payload_json": {
+       "text": "未查询到该公司相关信息。"
+      },
+      "created_at": "2026-12-02 16:28:20.061645+00:00"
+     },
+     {
+      "id": "evt_edb986e9f8dc4296865c646be3e67d91",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 23,
+      "event_type": "step.started",
+      "payload_json": {
+       "name": "model",
+       "step_id": "step_e67c9081a6f24e13b3cf366992428b7d",
+       "step_type": "model",
+       "step_index": 2
+      },
+      "created_at": "2026-12-02 16:28:20.064428+00:00"
+     },
+     {
+      "id": "evt_488f6927ef3d46e1b7c070f02ce30019",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 24,
+      "event_type": "step.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "step_id": "step_e67c9081a6f24e13b3cf366992428b7d",
+       "step_index": 2
+      },
+      "created_at": "2026-12-02 16:28:20.067821+00:00"
+     },
+     {
+      "id": "evt_00bafe8b456b4664b8786a2091ec872b",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "sequence": 25,
+      "event_type": "run.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "display": "回复结束",
+       "actor_id": "celery:12:eb691274",
+       "to_status": "succeeded",
+       "actor_type": "worker",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-02 16:28:20.072594+00:00"
+     }
+    ],
+    "model_calls": [
+     {
+      "id": "mcall_3dedac4978ea44d2b8176cadcd29a0ee",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "request_json": {
+       "model": "deepseek-flash",
+       "schema": {
+        "name": "orchestrator_plan",
+        "schema": {
+         "type": "object",
+         "required": [
+          "tasks",
+          "company_mentions",
+          "refers_to_current"
+         ],
+         "properties": {
+          "tasks": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "required": [
+             "id",
+             "name",
+             "input",
+             "depends_on",
+             "title"
+            ],
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "input": {
+              "type": "object"
+             },
+             "title": {
+              "type": "string"
+             },
+             "depends_on": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            },
+            "additionalProperties": false
+           }
+          },
+          "company_mentions": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "refers_to_current": {
+           "type": "boolean"
+          }
+         },
+         "additionalProperties": false
+        },
+        "strict": true
+       },
+       "system": "你是品牌经销商工作台的编排器。你不跟用户聊天或查询工具，只根据现在已有的工具（包含原生 tools，agent，MCP 等）输出运行时要执行的计划。\n\n## 可用工具（与 tools= 相同的 JSON；name 用 function.name，input 按 parameters 填）\n[\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"web_search\",\n      \"description\": \"检索公开网页，查找模型还不知道的当前信息、新闻或报告。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"query\": {\n            \"type\": \"string\",\n            \"description\": \"检索关键词\"\n          }\n        },\n        \"required\": [\n          \"query\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"translate\",\n      \"description\": \"用户要求翻译时，把文字译成另一种语言。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"target_language\": {\n            \"type\": \"string\",\n            \"description\": \"要译成的语言，例如英语、德语、中文\"\n          },\n          \"text\": {\n            \"type\": \"string\",\n            \"description\": \"要翻译的原话，当这些话就在这条用户消息里时填写\"\n          },\n          \"source\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"message\",\n              \"last_assistant\",\n              \"report\"\n            ],\n            \"description\": \"`text` 为空时，从哪里取文字\"\n          }\n        },\n        \"required\": [\n          \"target_language\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"exchange_rate\",\n      \"description\": \"查询汇率（欧洲央行，经由 Frankfurter）。用于货币换算的问题；不要编造汇率。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"base_currency\": {\n            \"type\": \"string\",\n            \"description\": \"源货币的 ISO 代码，例如 CNY、USD、EUR（也接受 RMB）\"\n          },\n          \"target_currency\": {\n            \"type\": \"string\",\n            \"description\": \"目标货币的 ISO 代码，例如 EUR、USD、CNY\"\n          },\n          \"amount\": {\n            \"type\": \"number\",\n            \"description\": \"要换算的源货币金额（默认 1）\"\n          }\n        },\n        \"required\": [\n          \"base_currency\",\n          \"target_currency\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"send_email\",\n      \"description\": \"用户明确要求给某人发邮件时发送。不要编造收件人。主题和正文尽量短、清楚。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"to\": {\n            \"type\": \"string\",\n            \"description\": \"收件人邮箱\"\n          },\n          \"subject\": {\n            \"type\": \"string\",\n            \"description\": \"邮件主题\"\n          },\n          \"body\": {\n            \"type\": \"string\",\n            \"description\": \"纯文本正文\"\n          },\n          \"cc\": {\n            \"type\": \"string\",\n            \"description\": \"可选的抄送地址\"\n          }\n        },\n        \"required\": [\n          \"to\",\n          \"subject\",\n          \"body\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_find\",\n      \"description\": \"Start here: a task in plain words -> the best endpoints (3 by default) of 827, each with the params the task supplies (URLs and @handles resolved), the params still missing, the credit cost and the exact call. Free; no key needed.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_endpoint\",\n      \"description\": \"Read before calling: one endpoint's purpose, params, where the rows are and up to 25 response fields, cost rule, paging, latency, timeout, next endpoints and a sample link. By id, platform+resource or path. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_estimate\",\n      \"description\": \"Exact credits before you spend: one call (id, platform+resource or path, plus the params you will send; calls for a job total; items for a walk) or a plan of several calls. Uses the API's estimator when available, else the bundled pricing. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_request\",\n      \"description\": \"Call one endpoint (platform+resource, or id, or path). Validated locally first (a bad call is free), quoted, refused above max_credits and confirmed above the threshold. A large page is cut at row boundaries; socialcrawl_collect result_id reads the rest. Spends credits; needs SOCIALCRAWL_API_KEY.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_collect\",\n      \"description\": \"Walk a paged endpoint (id, platform+resource or path) to `items` unique rows, the last page or max_credits: cursors supplied, duplicates dropped, stops on a 402, refused free when one page exceeds max_credits. Small results come back whole. Spends credits.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_account\",\n      \"description\": \"Free: balance (default, with this session's spend), transactions (ledger), usage (by api_key, day, endpoint or tag; ≤92 days), status (health; check before retrying a 502/503), freshness (vs live catalogue), notifications (inbox).\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_manage\",\n      \"description\": \"By area + action: monitors, cohorts, web (scrape, crawl, agents, page monitors, sessions), jobs, discover, search_runs (search lists, watches), creator_runs, review_history, events (feed, webhooks). Wrong fields refused free. Managing is free; scrapes, jobs, queries, run_more/include/comments, monitor runs bill.\\ndry_run: true quotes, creating nothing. rows_new alerts need track. Docs: discover-runs, search-runs.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  }\n]\n\n## 5 个 Agent 代理（name 必须写完整的代理名，带 _agent 后缀）\n- po_agent — 用户要求下采购单、修改采购单，或延续一张未完成的采购订单。系统不支持删除、取消或撤回采购单；用户要这类操作时不要排 po_agent，也不要排其他任务，返回空计划，由作答模型说明不支持。\n- contract_agent — 合同上传解析。用户上传合同文件后，你需要调用这个 agent。这里需要文件字节，不能只有文件名称。如果用户没有明确说要上传、解析合同（或相似含义），则不排这个任务。\n- report_agent — 按标准大纲以及用户要求写一份报告草稿。Report Agent 自己会有调用工具的计划，因此你只需要调用 report_agent 即可，即使判断需要有其他工具来辅助它，也不需要调用。\n- brand_agent — 关于品牌自有材料的问题（故事、规格、营销文案）。\n- data_agent — 判断用户需要的内容需要从已有数据库中获取，比如关于这个合作关系的订单、付款、动销、合同条款或产品目录的问题。\n  用户要一张图（饼图、折线图、柱状图、趋势图、占比图等）时，排一个 data_agent，input 里写 `\"chart\": true`，`columns` 写出画图需要的维度列和全部度量列；只有用户要的是整份月报或报告时才排 report_agent。\n\n规则：\n- 先快速判断是否需要使用工具，如果不需要，直接返回空数组。空计划不会进工具循环，由作答模型直接回复。\n- 这一轮真正要做的事都写进 tasks，可以有多项，可以根据用户要求有串行或并行的逻辑，tasks之间需要判断是否有依赖关系，实际运行时会把没有依赖的任务交给不同的 worker 一起执行。\n- 代理的 name 只能是上面写的代理名（`po_agent` 等）。工具的 name 只能是上一节「可用工具」里的函数名。不需要写 kind，运行时按 name 判断是代理还是工具。\n- 写报表时只排 report_agent，不要为同一份草稿再排 data_agent。用户另外问了一个数字问题时，再排一个 data_agent，并且不要放进 report_agent 的 depends_on。\n- po_agent、contract_agent、report_agent 这一轮只产出草稿。确认入库发生在各自的浮窗里，所以这三项可以同时出现。\n- 同一个会话里有未完成的采购单（收集中 / 待确认）时，计划里保留这一个 po_agent，同时仍可排其它任务，但不要再排第二个 po_agent。\n- 只有下一步要用上一步的结果时才填 depends_on。彼此独立的任务把 depends_on 留空。\n- 每个 data_agent 任务的 input 必须包含 `question`、`deliver` 和 `columns`。`columns` 写下游实际需要的结果列名；只要问题需要多个字段，全部列出，不要只写一个代表列。\n- `deliver` 只填 `answer` 或 `data`：本轮唯一任务是 data_agent、没有下游依赖时填 `answer`；有其他任务、需要汇总或存在下游依赖时填 `data`。\n- 某一步依赖上一步的正文时，不要在 input 里编占位句。运行时会把依赖步骤的结果补进后续工具的参数（例如检索结果补进 translate 的 text）。\n- 只有用户明确要求发邮件时才排 send_email；若用户要「翻译后发邮件」，再排 send_email 并 depends_on 翻译，运行时可将译文补进 body。\n- 不要编造 SKU、价格、日期或国家。每个任务的 input 里只放用户说过的内容。\n- 每个任务带一个 `title`：给用户看的短标题，不超过 16 个字，说明这一步在做什么（例如「生成10月月报」「查询采购金额」）。用用户的语言。不要写工具名或代理名。\n- 另外抽出用户点名的公司或品牌。你只抽取，不判断能不能查，也不要因为权限少排任务。\n- `company_mentions`：原文里的公司名、品牌名、经销商名。代词（我们、咱们、这个品牌）不要放进来。没有就空数组。\n- `refers_to_current`：用户在说当前页面上的这个品牌（我们、咱们、这个品牌）时为 true，否则 false。\n\n只返回一个原始 JSON 对象：\n{\"tasks\": [{\"id\": string, \"name\": string, \"title\": string, \"input\": object, \"depends_on\": [string]}], \"company_mentions\": [string], \"refers_to_current\": false}\n",
+       "messages": [
+        {
+         "role": "user",
+         "content": "=== 未完成采购单 ===\n有\n\n=== 附件 ===\n（无）\n\n=== 最近对话 ===\n（无）\n\n=== 消息 ===\n起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 9 箱，不要提交。"
+        }
+       ]
+      },
+      "response_json": {
+       "text": "{\"tasks\": [{\"id\": \"po1\", \"name\": \"po_agent\", \"title\": \"起草红牛采购单\", \"input\": {\"draft\": true, \"submit\": false, \"items\": [{\"product\": \"Energy Drink 250 ml\", \"sku\": \"BEV-90435324\", \"quantity\": 9, \"unit\": \"箱\"}], \"note\": \"仅起草，不要提交\"}], \"depends_on\": []}], \"company_mentions\": [\"红牛\"], \"refers_to_current\": false}"
+      },
+      "prompt_tokens": 2648,
+      "completion_tokens": 118,
+      "cache_hit_tokens": 2432,
+      "cache_miss_tokens": 216,
+      "cache_creation_tokens": null,
+      "usage_source": "actual",
+      "latency_ms": 671,
+      "status": "failed",
+      "error_json": {
+       "body": null,
+       "code": "INVALID_JSON",
+       "kind": "invalid_json",
+       "cause": "Expecting ',' delimiter: line 1 column 225 (char 224)",
+       "model": "deepseek-flash",
+       "status": null,
+       "message": "model did not return valid JSON",
+       "boundary": "model_output",
+       "exc_type": "ModelOutputError",
+       "provider": "deepseek",
+       "exception": "backend.llm.calls.ModelOutputError",
+       "operation": null,
+       "retryable": true,
+       "smtp_code": null,
+       "traceback": "Traceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 915, in _interpret\n    parsed = parse_json_loose(text)\n             ^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/parse.py\", line 20, in parse_json_loose\n    return json.loads(m.group(1) if m else trimmed)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/__init__.py\", line 346, in loads\n    return _default_decoder.decode(s)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/decoder.py\", line 338, in decode\n    obj, end = self.raw_decode(s, idx=_w(s, 0).end())\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/decoder.py\", line 354, in raw_decode\n    obj, end = self.scan_once(s, idx)\n               ^^^^^^^^^^^^^^^^^^^^^^\njson.decoder.JSONDecodeError: Expecting ',' delimiter: line 1 column 225 (char 224)\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 1315, in _call_model_once_open\n    body, text = _interpret(expect, carried.response, getattr(carried, \"tool_alias\", None))\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 917, in _interpret\n    raise ModelOutputError(\"model did not return valid JSON\", raw=text) from err\nbackend.llm.calls.ModelOutputError: model did not return valid JSON\n",
+       "cause_type": "JSONDecodeError",
+       "exc_module": "backend.llm.calls",
+       "request_id": null,
+       "cause_chain": [
+        {
+         "type": "json.decoder.JSONDecodeError",
+         "message": "Expecting ',' delimiter: line 1 column 225 (char 224)"
+        }
+       ],
+       "provider_code": null,
+       "smtp_response": null,
+       "upstream_code": null,
+       "retry_after_seconds": null
+      },
+      "created_at": "2026-12-02 16:28:19.165178+00:00"
+     },
+     {
+      "id": "mcall_6e16d75cea08486f9beaa59b149fe486",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "step_id": "step_40ca0d4a25c04f97ac5fab1415dbb86d",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "request_json": {
+       "model": "deepseek-flash",
+       "schema": {
+        "name": "orchestrator_plan",
+        "schema": {
+         "type": "object",
+         "required": [
+          "tasks",
+          "company_mentions",
+          "refers_to_current"
+         ],
+         "properties": {
+          "tasks": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "required": [
+             "id",
+             "name",
+             "input",
+             "depends_on",
+             "title"
+            ],
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "input": {
+              "type": "object"
+             },
+             "title": {
+              "type": "string"
+             },
+             "depends_on": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            },
+            "additionalProperties": false
+           }
+          },
+          "company_mentions": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "refers_to_current": {
+           "type": "boolean"
+          }
+         },
+         "additionalProperties": false
+        },
+        "strict": true
+       },
+       "system": "你是品牌经销商工作台的编排器。你不跟用户聊天或查询工具，只根据现在已有的工具（包含原生 tools，agent，MCP 等）输出运行时要执行的计划。\n\n## 可用工具（与 tools= 相同的 JSON；name 用 function.name，input 按 parameters 填）\n[\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"web_search\",\n      \"description\": \"检索公开网页，查找模型还不知道的当前信息、新闻或报告。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"query\": {\n            \"type\": \"string\",\n            \"description\": \"检索关键词\"\n          }\n        },\n        \"required\": [\n          \"query\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"translate\",\n      \"description\": \"用户要求翻译时，把文字译成另一种语言。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"target_language\": {\n            \"type\": \"string\",\n            \"description\": \"要译成的语言，例如英语、德语、中文\"\n          },\n          \"text\": {\n            \"type\": \"string\",\n            \"description\": \"要翻译的原话，当这些话就在这条用户消息里时填写\"\n          },\n          \"source\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"message\",\n              \"last_assistant\",\n              \"report\"\n            ],\n            \"description\": \"`text` 为空时，从哪里取文字\"\n          }\n        },\n        \"required\": [\n          \"target_language\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"exchange_rate\",\n      \"description\": \"查询汇率（欧洲央行，经由 Frankfurter）。用于货币换算的问题；不要编造汇率。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"base_currency\": {\n            \"type\": \"string\",\n            \"description\": \"源货币的 ISO 代码，例如 CNY、USD、EUR（也接受 RMB）\"\n          },\n          \"target_currency\": {\n            \"type\": \"string\",\n            \"description\": \"目标货币的 ISO 代码，例如 EUR、USD、CNY\"\n          },\n          \"amount\": {\n            \"type\": \"number\",\n            \"description\": \"要换算的源货币金额（默认 1）\"\n          }\n        },\n        \"required\": [\n          \"base_currency\",\n          \"target_currency\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"send_email\",\n      \"description\": \"用户明确要求给某人发邮件时发送。不要编造收件人。主题和正文尽量短、清楚。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"to\": {\n            \"type\": \"string\",\n            \"description\": \"收件人邮箱\"\n          },\n          \"subject\": {\n            \"type\": \"string\",\n            \"description\": \"邮件主题\"\n          },\n          \"body\": {\n            \"type\": \"string\",\n            \"description\": \"纯文本正文\"\n          },\n          \"cc\": {\n            \"type\": \"string\",\n            \"description\": \"可选的抄送地址\"\n          }\n        },\n        \"required\": [\n          \"to\",\n          \"subject\",\n          \"body\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_find\",\n      \"description\": \"Start here: a task in plain words -> the best endpoints (3 by default) of 827, each with the params the task supplies (URLs and @handles resolved), the params still missing, the credit cost and the exact call. Free; no key needed.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_endpoint\",\n      \"description\": \"Read before calling: one endpoint's purpose, params, where the rows are and up to 25 response fields, cost rule, paging, latency, timeout, next endpoints and a sample link. By id, platform+resource or path. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_estimate\",\n      \"description\": \"Exact credits before you spend: one call (id, platform+resource or path, plus the params you will send; calls for a job total; items for a walk) or a plan of several calls. Uses the API's estimator when available, else the bundled pricing. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_request\",\n      \"description\": \"Call one endpoint (platform+resource, or id, or path). Validated locally first (a bad call is free), quoted, refused above max_credits and confirmed above the threshold. A large page is cut at row boundaries; socialcrawl_collect result_id reads the rest. Spends credits; needs SOCIALCRAWL_API_KEY.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_collect\",\n      \"description\": \"Walk a paged endpoint (id, platform+resource or path) to `items` unique rows, the last page or max_credits: cursors supplied, duplicates dropped, stops on a 402, refused free when one page exceeds max_credits. Small results come back whole. Spends credits.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_account\",\n      \"description\": \"Free: balance (default, with this session's spend), transactions (ledger), usage (by api_key, day, endpoint or tag; ≤92 days), status (health; check before retrying a 502/503), freshness (vs live catalogue), notifications (inbox).\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_manage\",\n      \"description\": \"By area + action: monitors, cohorts, web (scrape, crawl, agents, page monitors, sessions), jobs, discover, search_runs (search lists, watches), creator_runs, review_history, events (feed, webhooks). Wrong fields refused free. Managing is free; scrapes, jobs, queries, run_more/include/comments, monitor runs bill.\\ndry_run: true quotes, creating nothing. rows_new alerts need track. Docs: discover-runs, search-runs.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  }\n]\n\n## 5 个 Agent 代理（name 必须写完整的代理名，带 _agent 后缀）\n- po_agent — 用户要求下采购单、修改采购单，或延续一张未完成的采购订单。系统不支持删除、取消或撤回采购单；用户要这类操作时不要排 po_agent，也不要排其他任务，返回空计划，由作答模型说明不支持。\n- contract_agent — 合同上传解析。用户上传合同文件后，你需要调用这个 agent。这里需要文件字节，不能只有文件名称。如果用户没有明确说要上传、解析合同（或相似含义），则不排这个任务。\n- report_agent — 按标准大纲以及用户要求写一份报告草稿。Report Agent 自己会有调用工具的计划，因此你只需要调用 report_agent 即可，即使判断需要有其他工具来辅助它，也不需要调用。\n- brand_agent — 关于品牌自有材料的问题（故事、规格、营销文案）。\n- data_agent — 判断用户需要的内容需要从已有数据库中获取，比如关于这个合作关系的订单、付款、动销、合同条款或产品目录的问题。\n  用户要一张图（饼图、折线图、柱状图、趋势图、占比图等）时，排一个 data_agent，input 里写 `\"chart\": true`，`columns` 写出画图需要的维度列和全部度量列；只有用户要的是整份月报或报告时才排 report_agent。\n\n规则：\n- 先快速判断是否需要使用工具，如果不需要，直接返回空数组。空计划不会进工具循环，由作答模型直接回复。\n- 这一轮真正要做的事都写进 tasks，可以有多项，可以根据用户要求有串行或并行的逻辑，tasks之间需要判断是否有依赖关系，实际运行时会把没有依赖的任务交给不同的 worker 一起执行。\n- 代理的 name 只能是上面写的代理名（`po_agent` 等）。工具的 name 只能是上一节「可用工具」里的函数名。不需要写 kind，运行时按 name 判断是代理还是工具。\n- 写报表时只排 report_agent，不要为同一份草稿再排 data_agent。用户另外问了一个数字问题时，再排一个 data_agent，并且不要放进 report_agent 的 depends_on。\n- po_agent、contract_agent、report_agent 这一轮只产出草稿。确认入库发生在各自的浮窗里，所以这三项可以同时出现。\n- 同一个会话里有未完成的采购单（收集中 / 待确认）时，计划里保留这一个 po_agent，同时仍可排其它任务，但不要再排第二个 po_agent。\n- 只有下一步要用上一步的结果时才填 depends_on。彼此独立的任务把 depends_on 留空。\n- 每个 data_agent 任务的 input 必须包含 `question`、`deliver` 和 `columns`。`columns` 写下游实际需要的结果列名；只要问题需要多个字段，全部列出，不要只写一个代表列。\n- `deliver` 只填 `answer` 或 `data`：本轮唯一任务是 data_agent、没有下游依赖时填 `answer`；有其他任务、需要汇总或存在下游依赖时填 `data`。\n- 某一步依赖上一步的正文时，不要在 input 里编占位句。运行时会把依赖步骤的结果补进后续工具的参数（例如检索结果补进 translate 的 text）。\n- 只有用户明确要求发邮件时才排 send_email；若用户要「翻译后发邮件」，再排 send_email 并 depends_on 翻译，运行时可将译文补进 body。\n- 不要编造 SKU、价格、日期或国家。每个任务的 input 里只放用户说过的内容。\n- 每个任务带一个 `title`：给用户看的短标题，不超过 16 个字，说明这一步在做什么（例如「生成10月月报」「查询采购金额」）。用用户的语言。不要写工具名或代理名。\n- 另外抽出用户点名的公司或品牌。你只抽取，不判断能不能查，也不要因为权限少排任务。\n- `company_mentions`：原文里的公司名、品牌名、经销商名。代词（我们、咱们、这个品牌）不要放进来。没有就空数组。\n- `refers_to_current`：用户在说当前页面上的这个品牌（我们、咱们、这个品牌）时为 true，否则 false。\n\n只返回一个原始 JSON 对象：\n{\"tasks\": [{\"id\": string, \"name\": string, \"title\": string, \"input\": object, \"depends_on\": [string]}], \"company_mentions\": [string], \"refers_to_current\": false}\n",
+       "messages": [
+        {
+         "role": "user",
+         "content": "=== 未完成采购单 ===\n有\n\n=== 附件 ===\n（无）\n\n=== 最近对话 ===\n（无）\n\n=== 消息 ===\n起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 9 箱，不要提交。"
+        },
+        {
+         "role": "assistant",
+         "content": "{\"tasks\": [{\"id\": \"po1\", \"name\": \"po_agent\", \"title\": \"起草红牛采购单\", \"input\": {\"draft\": true, \"submit\": false, \"items\": [{\"product\": \"Energy Drink 250 ml\", \"sku\": \"BEV-90435324\", \"quantity\": 9, \"unit\": \"箱\"}], \"note\": \"仅起草，不要提交\"}], \"depends_on\": []}], \"company_mentions\": [\"红牛\"], \"refers_to_current\": false}"
+        },
+        {
+         "role": "user",
+         "content": "上一次输出不能执行。下面是全部问题，请一次改完。只返回一个 JSON 对象，不要解释。\n- 输出不是合法 JSON 对象：Expecting ',' delimiter: line 1 column 225 (char 224)\n\n上一次输出：\n{\"tasks\": [{\"id\": \"po1\", \"name\": \"po_agent\", \"title\": \"起草红牛采购单\", \"input\": {\"draft\": true, \"submit\": false, \"items\": [{\"product\": \"Energy Drink 250 ml\", \"sku\": \"BEV-90435324\", \"quantity\": 9, \"unit\": \"箱\"}], \"note\": \"仅起草，不要提交\"}], \"depends_on\": []}], \"company_mentions\": [\"红牛\"], \"refers_to_current\": false}"
+        }
+       ]
+      },
+      "response_json": {
+       "json": {
+        "tasks": [
+         {
+          "id": "po1",
+          "name": "po_agent",
+          "input": {
+           "note": "仅起草，不要提交",
+           "draft": true,
+           "items": [
+            {
+             "sku": "BEV-90435324",
+             "unit": "箱",
+             "product": "Energy Drink 250 ml",
+             "quantity": 9
+            }
+           ],
+           "submit": false
+          },
+          "title": "起草红牛采购单",
+          "depends_on": []
+         }
+        ],
+        "company_mentions": [
+         "红牛"
+        ],
+        "refers_to_current": false
+       }
+      },
+      "prompt_tokens": 2940,
+      "completion_tokens": 117,
+      "cache_hit_tokens": 2688,
+      "cache_miss_tokens": 252,
+      "cache_creation_tokens": null,
+      "usage_source": "actual",
+      "latency_ms": 828,
+      "status": "succeeded",
+      "error_json": {},
+      "created_at": "2026-12-02 16:28:20.049511+00:00"
+     }
+    ],
+    "tool_calls": [],
+    "checkpoints": [
+     {
+      "id": "ckpt_bec599015cc44239a0fd6b12e209b279",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "checkpoint_index": 1,
+      "state_json": {
+       "last": "user",
+       "context": [],
+       "orchestrator": {
+        "phase": "planned",
+        "tasks": [
+         {
+          "id": "po1",
+          "kind": "agent",
+          "name": "po",
+          "input": {
+           "note": "仅起草，不要提交",
+           "draft": true,
+           "items": [
+            {
+             "sku": "BEV-90435324",
+             "unit": "箱",
+             "product": "Energy Drink 250 ml",
+             "quantity": 9
+            }
+           ],
+           "submit": false
+          },
+          "title": "起草红牛采购单",
+          "depends_on": []
+         }
+        ],
+        "results": {},
+        "wave_id": null,
+        "finished": [],
+        "wave_ids": []
+       },
+       "completed_tool_calls": []
+      },
+      "created_at": "2026-12-02 16:28:20.054021+00:00"
+     },
+     {
+      "id": "ckpt_6c3c8684fb0d45b790d457265a9cbbf7",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "checkpoint_index": 2,
+      "state_json": {
+       "last": "user",
+       "context": [],
+       "orchestrator": {
+        "phase": "auth_blocked",
+        "tasks": [
+         {
+          "id": "po1",
+          "kind": "agent",
+          "name": "po",
+          "input": {
+           "note": "仅起草，不要提交",
+           "draft": true,
+           "items": [
+            {
+             "sku": "BEV-90435324",
+             "unit": "箱",
+             "product": "Energy Drink 250 ml",
+             "quantity": 9
+            }
+           ],
+           "submit": false
+          },
+          "title": "起草红牛采购单",
+          "depends_on": []
+         }
+        ],
+        "results": {},
+        "wave_id": null,
+        "finished": [],
+        "wave_ids": [],
+        "auth_message": "未查询到该公司相关信息。",
+        "auth_outcome": "denied"
+       },
+       "completed_tool_calls": []
+      },
+      "created_at": "2026-12-02 16:28:20.059978+00:00"
+     }
+    ],
+    "usage_records": [
+     {
+      "id": "usage_bad0dcdc40ed4207abbd6e9a087f9bef",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "org_id": "dist-liancai",
+      "user_id": "user-liancai-zhou",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "prompt_tokens": 2648,
+      "completion_tokens": 118,
+      "cache_hit_tokens": 2432,
+      "cache_miss_tokens": 216,
+      "cache_creation_tokens": null,
+      "total_tokens": 2766,
+      "estimated_cost_cents": 0,
+      "usage_source": "actual",
+      "created_at": "2026-12-02 16:28:19.165178+00:00"
+     },
+     {
+      "id": "usage_7a6baeb46c814ca08a5fe3be04c644ea",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "org_id": "dist-liancai",
+      "user_id": "user-liancai-zhou",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "prompt_tokens": 2940,
+      "completion_tokens": 117,
+      "cache_hit_tokens": 2688,
+      "cache_miss_tokens": 252,
+      "cache_creation_tokens": null,
+      "total_tokens": 3057,
+      "estimated_cost_cents": 0,
+      "usage_source": "actual",
+      "created_at": "2026-12-02 16:28:20.049511+00:00"
+     }
+    ],
+    "audit_logs": [
+     {
+      "id": "aud_54df453b14794dfb9d64b9713aeb4a68",
+      "user_id": "celery:12:eb691274",
+      "org_id": "dist-liancai",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "metadata_json": {
+       "actor_id": "celery:12:eb691274",
+       "to_status": "running",
+       "actor_type": "worker",
+       "from_status": "queued",
+       "lease_owner": "celery:12:eb691274"
+      },
+      "created_at": "2026-12-02 16:28:18.419901+00:00"
+     },
+     {
+      "id": "aud_1bf74c9e9f5f42e4aef166cd330eb425",
+      "user_id": "celery:12:eb691274",
+      "org_id": "dist-liancai",
+      "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+      "metadata_json": {
+       "status": "succeeded",
+       "actor_id": "celery:12:eb691274",
+       "to_status": "succeeded",
+       "actor_type": "worker",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-02 16:28:20.072594+00:00"
+     }
+    ],
+    "outbox": [
+     {
+      "id": "obx_b64ac3ea1f1c46558d203ef1a2cf60da",
+      "job_type": "execute_run",
+      "payload_json": {
+       "run_id": "run_4cdda0d4378d48879e4373e514b1bd33",
+       "run_type": "chat",
+       "trace_id": "bb938b87d9034777889b8c1c164532a2"
+      },
+      "status": "dispatched",
+      "attempts": 0,
+      "max_attempts": 3,
+      "next_attempt_at": "2026-12-02 16:28:18.057450+00:00",
+      "last_error_json": null,
+      "created_at": "2026-12-02 16:28:11.012898+00:00",
+      "dispatch_at": "2026-12-02 16:28:18.416474+00:00"
+     }
+    ],
+    "dead_letters": []
+   }
+  }
+ }
+}

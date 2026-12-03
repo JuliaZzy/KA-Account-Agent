@@ -71,6 +71,9 @@ case "$cmd" in
   test-web)
     compose run --rm --no-deps frontend npm test "$@"
     ;;
+  check-web)
+    compose run --rm --no-deps frontend npm run build "$@"
+    ;;
   lint)
     compose run --rm --no-deps api python -m ruff check backend tests scripts
     ;;
@@ -78,7 +81,7 @@ case "$cmd" in
     compose run --rm api python "$@"
     ;;
   *)
-    echo "Unknown command: $cmd   (use: ui api kill db catalog test test-web lint py build)" >&2
+    echo "Unknown command: $cmd   (use: ui api kill db catalog test test-web check-web lint py build)" >&2
     exit 1
     ;;
 esac

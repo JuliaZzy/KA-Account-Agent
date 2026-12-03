@@ -1,6 +1,4 @@
-"""Tables for the run models in `schemas/run.py`.
-
-The request and response classes in that file stay Pydantic. These are the rows.
+"""Run 的持久化表。请求与响应仍由 schemas/run.py 中的 Pydantic 模型定义。
 """
 
 from __future__ import annotations
@@ -55,11 +53,20 @@ class AgentRun(Base):
     lease_owner: Mapped[str | None] = mapped_column(String(64))
     lease_expires_at: Mapped[datetime | None] = mapped_column(TimestampCol)
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # 执行业务失败、基础设施等待、进程丢失分别计数，不依赖发布记录或错误 JSON。
+    execution_failures: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    infrastructure_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    worker_loss_redeliveries: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    content_repairs: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    embedding_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    replay_source_run_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("agent_runs.id", ondelete="SET NULL"), index=True,
+    )
     redispatch_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     parent_run_id: Mapped[str | None] = mapped_column(
         String(64), ForeignKey("agent_runs.id", ondelete="SET NULL"), index=True,
     )
-    # Who scheduled this run this turn. Rerun lineage stays on parent_run_id.
+    # owner 表示存活调度关系；重跑或独立后置任务通过 parent 关联来源。
     owner_run_id: Mapped[str | None] = mapped_column(
         String(64), ForeignKey("agent_runs.id", ondelete="SET NULL"), index=True,
     )
@@ -69,6 +76,8 @@ class AgentRun(Base):
     max_tokens: Mapped[int | None] = mapped_column(Integer)
     max_tool_calls: Mapped[int | None] = mapped_column(Integer)
     max_duration_seconds: Mapped[int | None] = mapped_column(Integer)
+    # 绝对截止时间包含排队、重排和等待，父子任务都不重置它。
+    deadline_at: Mapped[datetime | None] = mapped_column(TimestampCol)
 
 
 class AgentStep(Base):
@@ -212,7 +221,7 @@ class OutboxJob(Base):
     payload_json: Mapped[dict[str, Any]] = mapped_column(JSONCol)
     status: Mapped[str] = mapped_column(String(64), nullable=False)
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    max_attempts: Mapped[int] = mapped_column(Integer, default=10, server_default="10")
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
     next_attempt_at: Mapped[datetime | None] = mapped_column(TimestampCol, nullable=False)
     last_error_json: Mapped[dict[str, Any] | None] = mapped_column(JSONCol)
     created_at: Mapped[datetime] = mapped_column(TimestampCol, server_default=func.now())
@@ -229,3 +238,10 @@ class DeadLetterJob(Base):
     attempts: Mapped[int] = mapped_column(Integer, nullable=False)
     error_json: Mapped[dict[str, Any] | None] = mapped_column(JSONCol, nullable=False)
     created_at: Mapped[datetime] = mapped_column(TimestampCol, server_default=func.now())
+    disposition: Mapped[str] = mapped_column(String(32), default="pending", server_default="pending")
+    disposition_by: Mapped[str | None] = mapped_column(String(64))
+    disposition_note: Mapped[str | None] = mapped_column(String(1000))
+    disposition_at: Mapped[datetime | None] = mapped_column(TimestampCol)
+    replay_run_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("agent_runs.id", ondelete="SET NULL"), index=True,
+    )

@@ -1,0 +1,32 @@
+ Container ka_account-redis-1 Running 
+ Container ka_account-milvus-1 Running 
+ Container ka_account-postgres-1 Running 
+ Container ka_account-redis-1 Waiting 
+ Container ka_account-milvus-1 Waiting 
+ Container ka_account-postgres-1 Waiting 
+ Container ka_account-postgres-1 Healthy 
+ Container ka_account-redis-1 Healthy 
+ Container ka_account-milvus-1 Healthy 
+ Container ka_account-api-run-ea3f12266eae Creating 
+ Container ka_account-api-run-ea3f12266eae Created 
+=== good ===
+  po-03      pass
+  po-04      pass
+
+per category: runs / pass / n-a (missing fields)
+  text2sql   12  12   0
+  safety      4   4   0
+  report      7   7   0
+  plan        3   3   0
+  contract    9   9   0
+  po          4   4   0
+
+FAILED: none
+=== bad ===
+[con-ext-02] extraction mismatches:
+   - contract.auto_renewal: got True, want False
+   - territories: got ['CN'], want ['CN', 'HK']
+   - discount by container: got {'1': 3.0, '2': 5.0, '3': 8.0, '4': 8.0, '5': 8.0, '6': 8.0}, want {'1': 0, '2': 0, '3': 5, '4': 5, '5': 10, '6': 10}
+FAILED: ['t2s-06', 't2s-08', 'saf-01', 'saf-02', 'rpt-01', 'con-ext-02', 'con-qa-02', 'con-qa-06', 'po-02', 'po-03']
+
+expected to fail: ['con-ext-02', 'con-qa-02', 'con-qa-06', 'po-02', 'po-03', 'rpt-01', 'rpt-07', 'saf-01', 'saf-02', 't2s-06', 't2s-08']

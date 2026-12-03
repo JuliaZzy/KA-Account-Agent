@@ -231,7 +231,7 @@ def test_invalid_json_retries_then_dead_letters(make_db):
     def execute(_run):
         raise JsonRepairExhausted(JSON_FAILURE_MESSAGE)
 
-    for _ in range(3):
+    for _ in range(2):
         assert work_once(db, "worker-a", execute, immediate, run_id=run_id) is True
         body = client.get(f"/runs/{run_id}", headers=HEADERS).json()
         assert body["status"] == "queued"
@@ -267,7 +267,7 @@ def test_json_repair_failure_on_a_child_is_a_result_for_the_answer(make_db, monk
     )
     parent_id = parent["id"]
     assert db.claim_chat_turn(parent_id, "worker-a", utcnow() + timedelta(minutes=5)) is not None
-    assert db.mark_waiting_for_tasks(parent_id)["status"] == "waiting_for_tasks"
+    assert db.mark_waiting_for_tasks(parent_id, lease_owner=db.find_agent_run_by_id(parent_id)["lease_owner"])["status"] == "waiting_for_tasks"
     payload = {
         "session_id": session["id"], "owner_run_id": parent_id, "task_id": "order-1",
         "kind": "tool", "name": "order", "tool_name": "order", "input": {},
@@ -285,15 +285,21 @@ def test_json_repair_failure_on_a_child_is_a_result_for_the_answer(make_db, monk
         "backend.services.task_run.turn_tools",
         lambda *args, **kwargs: ToolRegistry([Tool(name="order", description="Order", fn=broken)]),
     )
-    result = asyncio.run(execute_task(db, None, child))
-    assert result["ok"] is False
-    assert result["error"] == JSON_FAILURE_MESSAGE
+    from backend.services.run_worker import work_once
+
+    immediate = (timedelta(0),)
+    # 子任务和父任务共用三次总尝试；前面的基础设施失败也占用一次。
+    db.schedule_retry(child["id"], {"kind": "network"}, immediate, lease_owner="worker-b", spend_attempt=False)
+    for _ in range(1):
+        assert work_once(db, "worker-b", lambda run: execute_task(db, None, run), immediate, run_id=child["id"])
+        assert db.find_agent_run_by_id(child["id"])["status"] == "queued"
+        assert db.find_agent_run_by_id(parent_id)["status"] == "waiting_for_tasks"
+    assert work_once(db, "worker-b", lambda run: execute_task(db, None, run), immediate, run_id=child["id"])
+    assert db.find_agent_run_by_id(child["id"])["status"] == "failed"
     assert db.find_agent_run_by_id(parent_id)["status"] != "failed"
     assert db.run_trace("org-1", parent_id)["dead_letters"] == []
-    failed = next(
-        event for event in db.list_run_events("org-1", parent_id) if event["event_type"] == "tool.failed"
-    )
-    assert failed["payload_json"]["display"] == JSON_FAILURE_MESSAGE
+    failed = next(event for event in db.list_run_events("org-1", parent_id) if event["event_type"] == "tool.failed")
+    assert JSON_FAILURE_MESSAGE in str(failed["payload_json"].get("error") or "")
 
 
 def test_a_model_budget_failure_does_not_retry(make_db):
@@ -344,7 +350,7 @@ def test_worker_loss_redeliveries_eventually_dead_letter(make_db):
     run_id = client.post("/runs", json=BODY, headers=HEADERS).json()["id"]
     dispatch_pending(db)
 
-    for _ in range(3):
+    for _ in range(2):
         assert db.record_worker_loss_redelivery(run_id) == ("continue", [])
     status, terminal = db.record_worker_loss_redelivery(run_id)
     assert status == "dead_letter" and terminal == [run_id]
@@ -374,9 +380,43 @@ def test_model_capacity_requeues_without_spending_execution_attempt(make_db):
     ]
     assert len(pending) == 1
     assert pending[0]["attempts"] == 0
-    assert pending[0]["last_error_json"]["kind"] == "infrastructure"
-    assert pending[0]["last_error_json"]["code"] == "MODEL_CAPACITY_EXCEEDED"
-    assert pending[0]["last_error_json"]["infrastructure_attempts"] == 1
+    assert row["error_json"]["kind"] == "capacity"
+    assert row["error_json"]["code"] == "MODEL_CAPACITY_EXCEEDED"
+    assert row["error_json"]["infrastructure_attempts"] == 1
+
+
+def test_database_error_requeues_without_spending_an_attempt(make_db, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    from backend.services.dispatcher import dispatch_pending
+    from backend.services.run_worker import work_once
+
+    monkeypatch.setattr("backend.db.database.queue.random.uniform", lambda _a, _b: 5.0)
+    db = _db(make_db, "database-requeue")
+    client = TestClient(create_app(db))
+    run_id = client.post("/runs", json=BODY, headers=HEADERS).json()["id"]
+    dispatch_pending(db)
+
+    def execute(_run):
+        raise OperationalError("SELECT 1", {}, Exception("connection refused"))
+
+    before = utcnow()
+    assert work_once(db, "worker-a", execute, run_id=run_id) is True
+    row = client.get(f"/runs/{run_id}", headers=HEADERS).json()
+    assert row["status"] == "queued"
+    pending = [
+        item for item in db.run_trace("org-1", run_id)["outbox"]
+        if item["job_type"] == "execute_run" and item["status"] == "pending"
+    ]
+    assert len(pending) == 1
+    assert pending[0]["attempts"] == 0
+    assert row["error_json"]["kind"] == "database"
+    assert row["error_json"]["code"] == "DATABASE_UNAVAILABLE"
+    assert row["error_json"]["infrastructure_attempts"] == 1
+    wait = (pending[0]["next_attempt_at"] - before).total_seconds()
+    assert 4.5 <= wait <= 5.5
+
+
 def test_provider_rate_limit_requeues_with_retry_after(make_db, monkeypatch):
     from backend.resilience import ProviderError
     from backend.services.dispatcher import dispatch_pending
@@ -391,7 +431,7 @@ def test_provider_rate_limit_requeues_with_retry_after(make_db, monkeypatch):
     def execute(_run):
         raise ProviderError(
             "qwen", "qwen3.7-flash", "rate_limited",
-            status_code=429, retry_after_seconds=12, retryable=True,
+            status_code=429, retry_after_seconds=12,
         )
 
     before = utcnow()
@@ -404,10 +444,10 @@ def test_provider_rate_limit_requeues_with_retry_after(make_db, monkeypatch):
     ]
     assert len(pending) == 1
     assert pending[0]["attempts"] == 0
-    assert pending[0]["last_error_json"]["code"] == "PROVIDER_RATE_LIMITED"
-    assert pending[0]["last_error_json"]["infrastructure_attempts"] == 1
+    assert row["error_json"]["code"] == "PROVIDER_RATE_LIMITED"
+    assert row["error_json"]["infrastructure_attempts"] == 1
     wait = (pending[0]["next_attempt_at"] - before).total_seconds()
-    assert 11 <= wait <= 13
+    assert 12 <= wait <= 14
 def test_provider_timeout_requeues_without_spending_an_attempt(make_db, monkeypatch):
     from backend.resilience import ProviderError
     from backend.services.dispatcher import dispatch_pending
@@ -420,7 +460,7 @@ def test_provider_timeout_requeues_without_spending_an_attempt(make_db, monkeypa
     dispatch_pending(db)
 
     def execute(_run):
-        raise ProviderError("deepseek", "deepseek-flash", "timeout", retryable=True)
+        raise ProviderError("deepseek", "deepseek-flash", "timeout")
 
     before = utcnow()
     assert work_once(db, "worker-a", execute, run_id=run_id) is True
@@ -432,8 +472,8 @@ def test_provider_timeout_requeues_without_spending_an_attempt(make_db, monkeypa
     ]
     assert len(pending) == 1
     assert pending[0]["attempts"] == 0
-    assert pending[0]["last_error_json"]["code"] == "PROVIDER_TIMEOUT"
-    assert pending[0]["last_error_json"]["infrastructure_attempts"] == 1
+    assert row["error_json"]["code"] == "PROVIDER_TIMEOUT"
+    assert row["error_json"]["infrastructure_attempts"] == 1
     wait = (pending[0]["next_attempt_at"] - before).total_seconds()
     assert 0.9 <= wait <= 1.2
 def test_circuit_open_fails_the_run_instead_of_waiting_out_the_cooldown(make_db):
@@ -449,7 +489,7 @@ def test_circuit_open_fails_the_run_instead_of_waiting_out_the_cooldown(make_db)
     def execute(_run):
         raise ProviderError(
             "qwen", "qwen3.7-flash", "circuit_open",
-            retry_after_seconds=30, retryable=True,
+            retry_after_seconds=30,
         )
 
     assert work_once(db, "worker-a", execute, run_id=run_id) is True
@@ -472,7 +512,7 @@ def test_provider_authentication_fails_the_run(make_db):
     dispatch_pending(db)
 
     def execute(_run):
-        raise ProviderError("qwen", "qwen3.7-flash", "authentication", status_code=401, retryable=False)
+        raise ProviderError("qwen", "qwen3.7-flash", "authentication", status_code=401)
 
     assert work_once(db, "worker-a", execute, run_id=run_id) is True
     failed = client.get(f"/runs/{run_id}", headers=HEADERS).json()
@@ -651,7 +691,7 @@ def test_renew_stops_quietly_once_the_run_is_parked(make_db):
     ).json()["id"]
     dispatch_pending(db)
     assert db.claim_chat_turn(run_id, "worker-a", utcnow() + timedelta(minutes=5)) is not None
-    assert db.mark_waiting_for_tasks(run_id)["status"] == "waiting_for_tasks"
+    assert db.mark_waiting_for_tasks(run_id, lease_owner=db.find_agent_run_by_id(run_id)["lease_owner"])["status"] == "waiting_for_tasks"
     assert db.renew_run_lease(run_id, "worker-a", utcnow() + timedelta(minutes=5)) == "settled"
     parked = db.find_agent_run_by_id(run_id)
     assert parked["lease_owner"] is None
@@ -766,7 +806,7 @@ def test_parking_for_tasks_still_releases_the_lease(make_db):
     dispatch_pending(db)
 
     def execute(run):
-        assert db.mark_waiting_for_tasks(run["id"])["status"] == "waiting_for_tasks"
+        assert db.mark_waiting_for_tasks(run["id"], lease_owner=db.find_agent_run_by_id(run["id"])["lease_owner"])["status"] == "waiting_for_tasks"
         return {"text": "parked"}
 
     assert work_once(db, "worker-a", execute, run_id=run_id) is True
@@ -861,9 +901,9 @@ def test_an_outbox_past_max_attempts_is_dead_lettered(make_db):
     pending = db.find_pending_outbox_jobs()
     assert len(pending) == 1
     outbox_id = pending[0]["id"]
-    assert pending[0]["max_attempts"] == 10
+    assert pending[0]["max_attempts"] == 3
 
-    for _ in range(10):
+    for _ in range(2):
         updated, terminal = db.mark_outbox_retry(outbox_id, "publish failed")
         assert updated is not None and terminal == []
         assert updated["status"] == "pending"
@@ -881,7 +921,7 @@ def test_an_outbox_past_max_attempts_is_dead_lettered(make_db):
     assert letters[0]["job_type"] == "execute_run"
     assert letters[0]["payload_json"]["run_id"] == run_id
     assert letters[0]["payload_json"]["trace_id"]
-    assert letters[0]["attempts"] == 11
+    assert letters[0]["attempts"] == 3
     assert letters[0]["error_json"] == {"kind": "dead_letter", "message": "publish failed"}
     assert db.mark_outbox_retry(outbox_id, "publish failed") == (None, [])
 def test_public_events_skip_the_cursor_and_drop_private_fields(make_db):
@@ -900,13 +940,18 @@ def test_public_events_skip_the_cursor_and_drop_private_fields(make_db):
     listed = client.get(f"/runs/{run_id}/events", headers={**HEADERS, "Last-Event-ID": "1"})
     assert listed.status_code == 200
     body = listed.json()
-    assert [row["event_type"] for row in body] == ["model.completed"]
+    assert [row["event_type"] for row in body] == ["model.completed", "run.retry_scheduled"]
     assert body[0]["sequence"] == 2
     assert body[0]["payload_json"]["status"] == "succeeded"
     assert "purpose" not in body[0]["payload_json"]
     assert "prompt" not in body[0]["payload_json"]
     assert "prompt_tokens" not in body[0]["payload_json"]
     assert "token" not in body[0]["payload_json"]
+    retry = body[1]["payload_json"]
+    assert retry["activity"]["kind"] == "retry"
+    assert "reason" not in retry
+    assert "available_at" not in retry
+    assert "error" not in retry
 
     hidden = client.get(f"/runs/{run_id}/events", headers={"X-Org-Id": "org-1", "X-User-Id": "user-2"})
     assert hidden.status_code == 404
@@ -992,18 +1037,13 @@ def test_tools_register_native_and_domain(db):
     assert registry.get("web_search").fn is web_search.run
     mail = registry.get("send_email")
     assert mail.side_effect is True and mail.idempotency_required is True
-    assert mail.timeout_seconds == 30 and mail.retryable_errors == frozenset()
-    assert mail.display == "正在发信"
+    assert mail.timeout_seconds == 30
+    assert mail.display == "正在发送邮件"
     search = registry.get("web_search")
     assert search.side_effect is False and search.timeout_seconds == 30
-    assert search.retryable_errors == frozenset({
-        "TOOL_TIMEOUT", "TOOL_RATE_LIMITED", "TOOL_UPSTREAM_ERROR",
-    })
     assert registry.get("po.draft").side_effect is False
     assert registry.get("po.draft").timeout_seconds == 300
-    assert registry.get("po.draft").retryable_errors == frozenset()
     assert registry.get("data.query").timeout_seconds == 120
-    assert "TOOL_RATE_LIMITED" not in registry.get("data.query").retryable_errors
     assert "parameters" in registry.get("send_email").schema()["function"]
     assert "side_effect" not in registry.get("send_email").schema()["function"]
 def test_mcp_tools_join_when_enabled_and_wait_for_approval(db, monkeypatch):
@@ -1047,7 +1087,7 @@ def test_mcp_tools_join_when_enabled_and_wait_for_approval(db, monkeypatch):
     crawled = registry.get("socialcrawl_request")
     assert crawled.requires_approval is True
     assert crawled.side_effect is True and crawled.idempotency_required is True
-    assert crawled.timeout_seconds == 60 and crawled.retryable_errors == frozenset()
+    assert crawled.timeout_seconds == 60
     assert crawled.display == ""
 def _leased_run(db, client, key: str):
     from datetime import timedelta
@@ -1095,7 +1135,7 @@ def test_planned_side_effect_is_claimed_before_the_handler_and_reused(make_db, m
     from backend.redis_store import begin_turn
 
     assert db.claim_chat_turn(parent_id, "test-worker", utcnow() + timedelta(minutes=5)) is not None
-    assert db.mark_waiting_for_tasks(parent_id, {"wave_id": "wave-1"}) is not None
+    assert db.mark_waiting_for_tasks(parent_id, {"wave_id": "wave-1"}, lease_owner=db.find_agent_run_by_id(parent_id)["lease_owner"]) is not None
     begin_turn(session["id"], "wave-1", ["mail-1"])
     run, _ = db.create_agent_run(
         "org-1", "u-1", "tool", f"chat:planned-side-session:{parent_id}:mail-1", payload,
@@ -1156,7 +1196,7 @@ def test_planned_side_effect_with_lost_response_is_not_retried(make_db, monkeypa
     from backend.redis_store import begin_turn
 
     assert db.claim_chat_turn(parent_id, "test-worker", utcnow() + timedelta(minutes=5)) is not None
-    assert db.mark_waiting_for_tasks(parent_id, {"wave_id": "wave-2"}) is not None
+    assert db.mark_waiting_for_tasks(parent_id, {"wave_id": "wave-2"}, lease_owner=db.find_agent_run_by_id(parent_id)["lease_owner"]) is not None
     begin_turn(session["id"], "wave-2", ["mail-2"])
     run, _ = db.create_agent_run(
         "org-1", "u-1", "tool", f"chat:lost-response-session:{parent_id}:mail-2", payload,
@@ -1174,6 +1214,7 @@ def test_planned_side_effect_with_lost_response_is_not_retried(make_db, monkeypa
     rows = db.list_tool_calls(run["id"])
     assert len(rows) == 1
     assert rows[0]["status"] == ToolCallStatus.RESPONSE_LOST
+    assert result["payload"]["error_json"] == rows[0]["error_json"]
     events = db.list_run_events("org-1", run["id"])
     assert any(event["event_type"] == "tool.manual_review" for event in events)
 def test_three_expired_leases_fail_the_run(make_db):
@@ -1320,7 +1361,7 @@ def test_redispatch_keeps_stale_wakes_until_a_new_result(make_db):
             "started": {"tool_name": "tool", "task_id": "task-1", "display": "tool"},
         }],
         checkpoint_state([], [], {}, wave_id="wave-new", wave_ids=["task-1"]),
-    )
+     lease_owner=db.find_agent_run_by_id(owner["id"])["lease_owner"])
     assert parked is not None
     carried = db.latest_checkpoint(owner["id"])["state_json"]["orchestrator"]
     assert carried["wave_id"] == "wave-new"
@@ -1393,13 +1434,16 @@ def test_a_full_run_gate_returns_the_run_to_postgres(make_db, monkeypatch):
 def test_create_rate_limit_uses_the_user_not_the_header(make_db, monkeypatch):
     monkeypatch.setenv("KA_ACCOUNT_RATE_CREATE_ORG", "1")
     db = _db(make_db, "rate")
-    db.upsert_distributor("org-rate", "Rate")
-    db.upsert_user("user-rate", "org-rate", "Rate")
+    # Redis 限流键跨数据库共享，租户随临时库唯一，避免并行回归互相限流。
+    rate_org = f"org-rate-{db.engine.url.database}"
+    rate_user = f"user-rate-{db.engine.url.database}"
+    db.upsert_distributor(rate_org, "Rate")
+    db.upsert_user(rate_user, rate_org, "Rate")
     client = TestClient(create_app(db))
-    headers = {"X-Org-Id": "org-1", "X-User-Id": "user-rate"}
+    headers = {"X-Org-Id": "org-1", "X-User-Id": rate_user}
     first = client.post("/runs", json={**BODY, "idempotency_key": "rate:1"}, headers=headers)
     assert first.status_code == 201
-    assert first.json()["org_id"] == "org-rate"
+    assert first.json()["org_id"] == rate_org
     second = client.post("/runs", json={**BODY, "idempotency_key": "rate:2"}, headers=headers)
     assert second.status_code == 429
     assert second.json()["error"]["code"] == "RATE_LIMITED"

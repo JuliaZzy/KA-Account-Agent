@@ -1,0 +1,29 @@
+ Container ka_account-api-run-58f90db3f3ce Creating 
+ Container ka_account-api-run-58f90db3f3ce Created 
+SIM108 Use ternary operator `path = (base / path).resolve() if not path.is_absolute() and base is not None else path.resolve()` instead of `if`-`else`-block
+   --> scripts/export_interview_pdf.py:166:5
+    |
+164 |   def _resolve_path(raw: str, *, base: Path | None = None) -> Path:
+165 |       path = Path(raw).expanduser()
+166 | /     if not path.is_absolute() and base is not None:
+167 | |         path = (base / path).resolve()
+168 | |     else:
+169 | |         path = path.resolve()
+    | |_____________________________^
+170 |       return path
+    |
+help: Replace `if`-`else`-block with `path = (base / path).resolve() if not path.is_absolute() and base is not None else path.resolve()`
+    |
+165 |     path = Path(raw).expanduser()
+    -     if not path.is_absolute() and base is not None:
+    -         path = (base / path).resolve()
+    -     else:
+    -         path = path.resolve()
+166 +     path = (base / path).resolve() if not path.is_absolute() and base is not None else path.resolve()
+167 |     return path
+    |
+note: This is an unsafe fix and may change runtime behavior
+
+Found 1 error.
+1 unsafe fix available with `--fix --unsafe-fixes`.
+

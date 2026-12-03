@@ -1,8 +1,6 @@
-"""Every tool the loop can call.
+"""绑定本轮上下文并返回工具注册表，领域逻辑留在原模块。
 
-Pricing, contract tables, and report numbers stay in the existing modules.
-This file only binds this turn onto a `Tool` and returns a dict. It does not 
-write thte chat transcript. `send_email` and every MCP tool wait for approval.
+邮件和 MCP 写操作仍需确认，错误恢复统一交给 resilience，不再登记每个工具的重试列表。
 """
 
 from __future__ import annotations
@@ -20,12 +18,9 @@ from ..po.turn import load_bundle
 from ..report.turn import chart_for_query
 from ..text2sql.text2sql import answer_question_async
 from ..tools import exchange_rate, lang_translate, send_email, web_search
-from .run_names import TOOL_STARTED_DISPLAY, StepType, ToolErrorCode, step_name
+from .run_names import TOOL_STARTED_DISPLAY, StepType, step_name
+from .tool_execution import isolated_sync
 from .tool_registry import Tool, ToolRegistry
-
-# Read tools may be retried by the executor. Side effects are not.
-_RETRY_FAST = frozenset({ToolErrorCode.TIMEOUT, ToolErrorCode.RATE_LIMITED, ToolErrorCode.UPSTREAM})
-_RETRY_QUERY = frozenset({ToolErrorCode.TIMEOUT, ToolErrorCode.UPSTREAM})
 
 _QUESTION = {
     "type": "object",
@@ -58,7 +53,6 @@ def tools(
             fn=web_search.run,
             parameters=web_search.SCHEMA["function"]["parameters"],
             timeout_seconds=30,
-            retryable_errors=_RETRY_FAST,
             display=TOOL_STARTED_DISPLAY["web_search"],
         ),
         Tool(
@@ -67,7 +61,6 @@ def tools(
             fn=lang_translate.run,
             parameters=lang_translate.SCHEMA["function"]["parameters"],
             timeout_seconds=30,
-            retryable_errors=_RETRY_FAST,
             display=TOOL_STARTED_DISPLAY["translate"],
         ),
         Tool(
@@ -76,7 +69,6 @@ def tools(
             fn=exchange_rate.run,
             parameters=exchange_rate.SCHEMA["function"]["parameters"],
             timeout_seconds=30,
-            retryable_errors=_RETRY_FAST,
             display=TOOL_STARTED_DISPLAY["exchange_rate"],
         ),
         Tool(
@@ -120,7 +112,6 @@ def tools(
             fn=_data_query(db, llm, session, text, bundle),
             parameters=_QUESTION,
             timeout_seconds=120,
-            retryable_errors=_RETRY_QUERY,
             display=TOOL_STARTED_DISPLAY["data.query"],
         ),
         Tool(
@@ -129,7 +120,6 @@ def tools(
             fn=_brand_search(db, llm, session, text, bundle),
             parameters=_QUESTION,
             timeout_seconds=120,
-            retryable_errors=_RETRY_QUERY,
             display=TOOL_STARTED_DISPLAY["brand.search"],
         ),
     ]
@@ -199,6 +189,7 @@ def _data_query(db, llm, session, text, bundle):
         run_id = ctx.get("run_id") if isinstance(ctx.get("run_id"), str) else None
         step_id = ctx.get("step_id") if isinstance(ctx.get("step_id"), str) else None
         partnership = bundle.partnership
+        # 范围只来自当前会话。模型参数里即使写了别的 brand_id 也不读。
         result = await answer_question_async(
             db, question=str(args.get("question") or "").strip() or _asked(args, text),
             required_columns=_required_columns(args),
@@ -274,9 +265,12 @@ def _brand_search(db, llm, session, text, bundle):
         )
         query = await _search_query(llm, asked, list(session.get("history") or []), remembered, folded)
         try:
-            hits = retrieve(query, bundle.partnership.brand_id)
+            # 检索的 brand_id 同样只取当前会话，不取模型参数。
+            hits = await isolated_sync(retrieve, query, bundle.partnership.brand_id)
         except RagUnavailable as e:
-            return {"hits": [], "query": query, "error": str(e)}
+            from ..resilience import tool_error_result
+
+            return {"hits": [], "query": query, **tool_error_result(e)}
         return {"hits": _with_sources(db, hits), "query": query, "error": None}
     return run
 

@@ -20,6 +20,15 @@ from .entry_guard import limits, mcp_tools_enabled, queue_enabled, send_email_en
 _SSE_KEY = "pd:sse:open"
 _QUEUE = "ka_account"
 
+_RECOVERY_METRICS = {
+    "agent_infrastructure_attempts_total": "infrastructure",
+    "agent_business_failures_total": "business",
+    "agent_content_repairs_total": "content",
+    "agent_embedding_attempts_total": "embedding",
+    "agent_worker_loss_redeliveries_total": "worker_loss",
+    "agent_dead_letters_pending": "dead_letters_pending",
+}
+
 _METRIC_HELP = (
     ("agent_run_created_total", "counter", "Runs stored for this org"),
     ("agent_run_completed_total", "counter", "Runs that reached succeeded"),
@@ -41,6 +50,11 @@ _METRIC_HELP = (
     ("agent_stuck_runs", "gauge", "Queued over 10 minutes, or running with an expired lease"),
     ("agent_oldest_queued_age_seconds", "gauge", "Age of the longest-waiting queued run, 0 when none"),
     ("agent_estimated_cost_cents_total", "counter", "Stored cost in cents, including estimated usage"),
+)
+
+_METRIC_HELP += tuple(
+    (name, "gauge" if key == "dead_letters_pending" else "counter", f"Recovery ledger: {key}")
+    for name, key in _RECOVERY_METRICS.items()
 )
 
 RUNBOOKS: tuple[dict[str, str], ...] = (
@@ -104,6 +118,7 @@ def note_sse(opened: bool) -> None:
 def snapshot(db: Database, org_id: str) -> dict[str, Any]:
     """Ledger facts plus the two Redis gauges."""
     facts = db.monitor_facts(org_id)
+    facts["recovery"] = db.recovery_facts(org_id)
     facts["pending_jobs"] = _pending_jobs()
     facts["sse_connections"] = _sse_connections()
     return facts
@@ -133,6 +148,7 @@ def scrape_text(db: Database) -> str:
     org_facts = []
     for org_id in db.distributor_ids():
         facts = db.monitor_facts(org_id)
+        facts["recovery"] = db.recovery_facts(org_id)
         facts["pending_jobs"] = 0
         facts["sse_connections"] = 0
         org_facts.append((org_id, facts))
@@ -170,6 +186,7 @@ def monitor(db: Database, org_id: str) -> dict[str, Any]:
         "runbooks": [dict(item) for item in RUNBOOKS],
         "charts": _charts(db, org_id, facts),
         "metrics": {
+            "recovery": facts["recovery"],
             "created": facts["created"],
             "succeeded": facts["succeeded"],
             "failed": facts["failed"],
@@ -236,6 +253,7 @@ def _charts(db: Database, org_id: str, facts: dict[str, Any]) -> dict[str, Any]:
 
 def _series(facts: dict[str, Any]) -> dict[str, Any]:
     return {
+        **{name: facts.get("recovery", {}).get(key, 0) for name, key in _RECOVERY_METRICS.items()},
         "agent_run_created_total": facts["created"],
         "agent_run_completed_total": facts["succeeded"],
         "agent_run_failed_total": facts["failed"],

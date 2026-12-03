@@ -53,7 +53,8 @@ def test_translate_accepts_target_as_the_language(monkeypatch):
 
 def test_translate_rejects_an_empty_request():
     assert asyncio.run(translate_run({"text": "  "}, llm=FakeLLM()))["ok"] is False
-    assert asyncio.run(translate_run({"target_language": "English", "source": "message"}, llm=FakeLLM()))["error"] == "text required when source is message"
+    with pytest.raises(ValueError, match="text required when source is message"):
+        asyncio.run(translate_run({"target_language": "English", "source": "message"}, llm=FakeLLM()))
 
 
 def test_translate_uses_the_last_assistant_turn_when_asked(monkeypatch):
@@ -74,7 +75,8 @@ def test_translate_uses_the_session_report_and_fails_if_missing(monkeypatch):
         context={"last_report": "本月销量持平。"},
     ))
     assert out["ok"] and "本月销量持平。" in school.calls[0]["messages"][1]["content"]
-    assert asyncio.run(translate_run({"target_language": "English", "source": "report"}, llm=FakeLLM(), context={}))["ok"] is False
+    with pytest.raises(ValueError, match="no report"):
+        asyncio.run(translate_run({"target_language": "English", "source": "report"}, llm=FakeLLM(), context={}))
 
 
 def test_web_search_parses_open_websearch_pages(monkeypatch):
@@ -150,14 +152,115 @@ def test_web_search_403_is_a_permanent_provider_error(monkeypatch):
     out = search_run({"query": "红牛"})
     assert out["ok"] is False
     assert out["code"] == "PROVIDER_AUTHENTICATION"
+    assert out["error_json"]["kind"] == "authentication"
     assert "403" in out["error"]
-    assert "web-search" in out["error"]
+    assert out["error_json"]["provider"] == "web-search"
 
 
 def test_web_search_requires_a_url(monkeypatch):
+    from backend.resilience import ClassifiedError, classify
+    from backend.tools import web_search as web_search_mod
+
     monkeypatch.delenv("WEB_SEARCH_URL", raising=False)
-    with pytest.raises(RuntimeError, match="WEB_SEARCH_URL"):
+    with pytest.raises(ClassifiedError, match="WEB_SEARCH_URL") as caught:
         search("红牛", base_url="")
+    assert classify(caught.value).name == "config"
+    assert caught.value.code == "CONFIG"
+
+    monkeypatch.setattr(web_search_mod, "DEFAULT_URL", "")
+    out = search_run({"query": "红牛"})
+    assert out["ok"] is False
+    assert out["code"] == "CONFIG"
+    assert out["error_json"]["kind"] == "config"
+
+
+def _open_bytes(raw: bytes):
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return raw
+
+    return lambda *args, **kwargs: _Resp()
+
+
+@pytest.mark.parametrize(
+    ("raised", "kind"),
+    [
+        ("http-403", "authentication"),
+        ("http-429", "rate_limited"),
+        ("http-500", "server_error"),
+        ("http-503", "server_error"),
+        ("refused", "network"),
+        ("connect-timeout", "timeout"),
+        ("read-timeout", "timeout"),
+        ("html", "bad_response"),
+        ("status-not-ok", "server_error"),
+    ],
+)
+def test_web_search_declares_a_kind_for_each_transport_failure(monkeypatch, raised, kind):
+    import io
+    import urllib.error
+    from email.message import Message
+
+    from backend.resilience import classify, to_error_json
+
+    monkeypatch.setenv("WEB_SEARCH_URL", "http://web-search:3210")
+
+    def boom(*_args, **_kwargs):
+        if raised == "http-403":
+            raise urllib.error.HTTPError(
+                "http://web-search:3210/search", 403, "Forbidden", hdrs=None,
+                fp=io.BytesIO(b'{"status":"error","note":"Bearer secret-token"}'),
+            )
+        if raised == "http-429":
+            headers = Message()
+            headers["Retry-After"] = "12"
+            raise urllib.error.HTTPError(
+                "http://web-search:3210/search", 429, "Slow", hdrs=headers, fp=io.BytesIO(b"wait"),
+            )
+        if raised == "http-500":
+            raise urllib.error.HTTPError(
+                "http://web-search:3210/search", 500, "Down", hdrs=None, fp=io.BytesIO(b"down"),
+            )
+        if raised == "http-503":
+            raise urllib.error.HTTPError(
+                "http://web-search:3210/search", 503, "Down", hdrs=None, fp=io.BytesIO(b"down"),
+            )
+        if raised == "refused":
+            raise urllib.error.URLError(ConnectionRefusedError("refused"))
+        if raised == "connect-timeout":
+            # socket.timeout 在 3.10+ 就是 TimeoutError。URLError 的 reason 走超时分支。
+            raise urllib.error.URLError(TimeoutError("timed out"))
+        if raised == "read-timeout":
+            raise TimeoutError("read timed out")
+        raise AssertionError(raised)
+
+    if raised == "html":
+        monkeypatch.setattr("urllib.request.urlopen", _open_bytes(b"<html>not json</html>"))
+    elif raised == "status-not-ok":
+        monkeypatch.setattr("urllib.request.urlopen", _open_bytes(b'{"status":"error"}'))
+    else:
+        monkeypatch.setattr("urllib.request.urlopen", boom)
+
+    with pytest.raises(Exception) as caught:
+        search("红牛")
+    assert classify(caught.value).name == kind
+    if raised == "http-429":
+        assert to_error_json(caught.value)["retry_after_seconds"] == 12
+    if raised == "http-403":
+        assert to_error_json(caught.value)["body"] is not None
+        assert "secret-token" not in to_error_json(caught.value)["body"]
+        assert "[redacted]" in to_error_json(caught.value)["body"]
+
+    out = search_run({"query": "红牛"})
+    assert out["ok"] is False
+    assert out["code"] == classify(caught.value).code
+    assert out["error_json"]["kind"] == kind
 
 
 def test_orchestrator_runs_translate_then_answers(monkeypatch):
@@ -252,6 +355,82 @@ def test_exchange_rate_normalizes_rmb_and_quotes(monkeypatch):
     assert data["base"] == "CNY" and data["target"] == "EUR" and data["converted"] == 0.13
     assert fx_run({"base_currency": "CNY", "target_currency": "EUR"})["ok"] is True
     assert fx_run({"base_currency": "", "target_currency": "EUR"})["ok"] is False
+
+
+def _silence_fx_cache(monkeypatch):
+    monkeypatch.setattr("backend.redis_store.fx_get", lambda *_a, **_k: None)
+    monkeypatch.setattr("backend.redis_store.fx_put", lambda *_a, **_k: None)
+
+
+def test_exchange_rate_http_failure_keeps_kind(monkeypatch):
+    import io
+    import urllib.error
+
+    _silence_fx_cache(monkeypatch)
+
+    def boom(*_args, **_kwargs):
+        raise urllib.error.HTTPError(
+            "https://api.frankfurter.dev/v1/latest", 429, "Slow", hdrs=None, fp=io.BytesIO(b"wait"),
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", boom)
+    out = fx_run({"base_currency": "USD", "target_currency": "EUR"})
+    assert out["ok"] is False
+    assert out["code"] == "PROVIDER_RATE_LIMITED"
+    assert out["error_json"]["kind"] == "rate_limited"
+
+
+def test_exchange_rate_disconnect_timeout_and_bad_body_keep_kind(monkeypatch):
+    import urllib.error
+
+    _silence_fx_cache(monkeypatch)
+
+    def refused(*_args, **_kwargs):
+        raise urllib.error.URLError(ConnectionRefusedError("refused"))
+
+    monkeypatch.setattr("urllib.request.urlopen", refused)
+    refused_out = fx_run({"base_currency": "USD", "target_currency": "EUR"})
+    assert refused_out["error_json"]["kind"] == "network"
+
+    def timed_out(*_args, **_kwargs):
+        raise TimeoutError("read timed out")
+
+    monkeypatch.setattr("urllib.request.urlopen", timed_out)
+    assert fx_run({"base_currency": "USD", "target_currency": "EUR"})["error_json"]["kind"] == "timeout"
+
+    class _Html:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return b"<html>nope</html>"
+
+    monkeypatch.setattr("urllib.request.urlopen", lambda *_a, **_k: _Html())
+    assert fx_run({"base_currency": "USD", "target_currency": "EUR"})["error_json"]["kind"] == "bad_response"
+
+
+def test_exchange_rate_missing_target_is_bad_request(monkeypatch):
+    _silence_fx_cache(monkeypatch)
+
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return json.dumps({"amount": 1, "base": "USD", "rates": {}}).encode()
+
+    monkeypatch.setattr("urllib.request.urlopen", lambda *_a, **_k: _Resp())
+    out = fx_run({"base_currency": "USD", "target_currency": "EUR"})
+    assert out["ok"] is False
+    assert out["code"] == "PROVIDER_BAD_REQUEST"
+    assert out["error_json"]["kind"] == "bad_request"
+    assert "no rate for USD->EUR" in out["error"]
 
 
 def test_send_email_dry_run_and_validation(monkeypatch):

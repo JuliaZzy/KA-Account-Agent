@@ -78,7 +78,7 @@ def test_open_refine_runs_after_chat_terminal(db):
     run = enqueue_chat_run(db, session, "hello from the first message")
     assert db.session(session["id"])["title"] == "hello from the first message"
     assert work_chat(db, llm, run["id"]) is True
-    opened = [row for row in db.find_runs_by_owner(run["id"]) if row["run_type"] == "open"]
+    opened = [row for row in db.find_runs_by_parent(run["id"]) if row["run_type"] == "open"]
     budget = run_budget_for("open")
     assert len(opened) == 1
     assert opened[0]["status"] == "succeeded"
@@ -261,3 +261,40 @@ def test_a_prose_reply_is_published_while_the_model_is_still_writing(db):
     run = db.find_agent_run("dist-1", run_id)
     assert run["status"] == "succeeded"
     assert run["output_json"]["text"] == "Hello there friend"
+
+
+def test_two_query_charts_are_kept_and_report_charts_stay_on_the_report():
+    from backend.orchestrator.speak import _charts_on_message
+    from backend.services.chat_run import desk_from_results
+
+    bar = {"series": [{"type": "bar", "data": [1]}]}
+    extra, _fields, _side = desk_from_results([
+        {"ok": True, "name": "data.query", "payload": {
+            "ok": True, "log_id": 1,
+            "charts": [{"id": "chart_001", "title": "销量", "echarts_option": bar}],
+        }},
+        {"ok": True, "name": "data.query", "payload": {
+            "ok": True, "log_id": 2,
+            "charts": [{"id": "chart_001", "title": "占比", "echarts_option": bar}],
+        }},
+    ])
+    assert [chart["id"] for chart in extra["query_charts"]] == ["chart_001", "chart_002"]
+    assert [chart["title"] for chart in extra["query_charts"]] == ["销量", "占比"]
+    assert _charts_on_message(extra) == {"charts": extra["query_charts"]}
+
+    mixed, _fields, _side = desk_from_results([
+        {"ok": True, "name": "report.draft", "payload": {
+            "ok": True, "text": "九月", "title": "九月月报",
+            "charts": [{"id": "chart_001", "title": "月报趋势", "echarts_option": bar}],
+        }},
+        {"ok": True, "name": "data.query", "payload": {
+            "ok": True, "log_id": 3,
+            "charts": [{"id": "chart_001", "title": "渠道占比", "echarts_option": bar}],
+        }},
+    ])
+    assert mixed["report_draft"] is True
+    assert mixed["charts"][0]["title"] == "月报趋势"
+    assert mixed["query_charts"][0]["title"] == "渠道占比"
+    stored = _charts_on_message(mixed)
+    assert [chart["title"] for chart in stored["charts"]] == ["月报趋势"]
+    assert [chart["title"] for chart in stored["query_charts"]] == ["渠道占比"]

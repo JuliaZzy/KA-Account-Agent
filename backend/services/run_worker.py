@@ -3,8 +3,8 @@
 Celery 送来 `run_id`。租约和 `run.started` 在 `execute` 之前提交。
 Run 进入终态、`waiting_for_user`，或已经排上下一条 outbox 之后，任务才返回。这次返回就是 ack。
 
-分流只看 `classify` 读到的 kind，再查 `resilience.policy`。基础设施错误把 Run 放回队列，
-不扣执行次数。`invalid_json` 扣次数，最多 3 次。`unknown` 和其余 kind 直接失败。
+分流只看 `classify` 读到的 kind，再查 `resilience.policy`。业务与基础设施失败分别记录，
+共用三次总尝试（首次加两次重试）；发布计数独立。`unknown` 和其余不可重试 kind 直接失败。
 """
 
 from __future__ import annotations
@@ -15,8 +15,6 @@ import logging
 import random
 import threading
 import time
-import traceback
-import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
@@ -31,7 +29,6 @@ from ..repositories.run_repository import (
     RunStatus,
     claim_chat_turn,
     find_agent_run_by_id,
-    note_running_reply,
     renew_run_lease,
     requeue_waiting_tasks,
     schedule_retry,
@@ -43,14 +40,19 @@ from ..repositories.run_repository import (
     sweep_waiting_for_tasks as _sweep_waiting_for_tasks,
 )
 from ..resilience import (
+    ClassifiedError,
     ErrorKind,
-    ModelCapacityExceeded,
-    ProviderError,
+    budget_text,
     classify,
     kind_policy,
+    observe_error,
+    to_error_json,
 )
+from ..resilience.decision import RecoveryContext, decide
+from ..run_policy import RunStopped, expired
 from .entry_guard import acquire_run, queue_enabled
-from .run_finalize import _maybe_schedule_title, after_terminal, after_terminal_row, finalize_run
+from .run_execution import run_with_control
+from .run_finalize import _maybe_schedule_title, after_terminal_row, finalize_run
 from .run_names import LIVE_CHILD_STATUSES
 
 # How long a silent worker is treated as dead. A live worker renews inside this
@@ -59,23 +61,20 @@ from .run_names import LIVE_CHILD_STATUSES
 # a deadline in the future. Two missed beats are not a crash.
 LEASE_FOR = timedelta(minutes=5)
 LEASE_BEAT = LEASE_FOR / 5
-RETRY_AFTER = timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=15)
-RETRY_AFTER_CAP = 300.0
+RETRY_AFTER = timedelta(seconds=5), timedelta(seconds=15)
 
 log = logging.getLogger(__name__)
 
 
-class PermanentRunError(Exception):
-    """The input or the permission will not succeed on another try."""
+class PermanentRunError(ClassifiedError):
+    """输入或权限再试一次也不会过。"""
+
+    kind = "permanent"
+    boundary = "run"
 
     def __init__(self, message: str = "", *, code: str | None = None, scope: str | None = None) -> None:
-        super().__init__(message)
-        self.code = code
+        super().__init__(message=message, code=code)
         self.scope = scope
-
-
-class InfrastructureError(Exception):
-    """The worker can try this run again. This does not spend a business attempt."""
 
 
 class LeaseLost(Exception):
@@ -137,16 +136,17 @@ def _finish_claimed(
     try:
         output = execute(run)
         if inspect.isawaitable(output):
-            output = asyncio.run(output)
+            output = asyncio.run(run_with_control(db, run, output))
         if not _still_held(db, run_id, worker_id, run_lease, pg_lease):
             return True
-    except (InfrastructureError, OperationalError) as exc:
+    except OperationalError as exc:
         if not _still_held(db, run_id, worker_id, run_lease, pg_lease):
             return True
-        schedule_retry(
-            db, run_id, {"kind": "infrastructure", "message": str(exc)},
-            (timedelta(seconds=5),), spend_attempt=False,
-        )
+        declared = observe_error(exc, boundary="database", operation="run.execute")
+        return _requeue_infrastructure(db, run_id, declared, classify(declared), worker_id=worker_id)
+    except RunStopped as exc:
+        outcome = Outcome(kind="cancelled") if exc.cancelled else over_duration_outcome(False)
+        finalize_run(db, run_id, outcome, lease_owner=worker_id)
         return True
     except LeaseLost:
         return True
@@ -156,7 +156,7 @@ def _finish_claimed(
         kind = classify(exc)
         policy = kind_policy(kind.name)
         if policy.mode == "infrastructure":
-            return _requeue_infrastructure(db, run_id, exc, kind)
+            return _requeue_infrastructure(db, run_id, exc, kind, worker_id=worker_id)
         return _settle(
             db, run_id, exc, kind=kind, retry_after=retry_after, worker_id=worker_id,
         )
@@ -211,7 +211,7 @@ def work_once(
             return find_agent_run_by_id(db, run_id) is not None
         lease = acquire_run(org_id, user_id) if take_run_gate else None
         if take_run_gate and lease is None:
-            db.park_for_capacity(run_id)
+            db.park_for_capacity(run_id, lease_owner=worker_id)
             return True
         hold = RunLease(db, str(run["id"]), worker_id)
         try:
@@ -237,36 +237,21 @@ def serve_worker(
             time.sleep(exc.countdown)
 
 
-def _requeue_infrastructure(db: Database, run_id: str, exc: Exception, kind: ErrorKind) -> bool:
-    """Put the run back on the outbox. This does not spend an execution attempt."""
+def _requeue_infrastructure(
+    db: Database, run_id: str, exc: Exception, kind: ErrorKind, *, worker_id: str,
+) -> bool:
+    """传递本次认领值，由数据库原子校验后重排，不消耗业务次数。"""
     policy = kind_policy(kind.name)
     base = timedelta(seconds=policy.base_seconds if policy.base_seconds is not None else 1)
     delay = None
-    error: dict[str, Any] = {
-        "kind": "infrastructure",
-        "code": kind.code,
-        "message": str(exc),
-    }
-    if isinstance(exc, ModelCapacityExceeded):
-        error["brand"] = exc.brand
-        error["model"] = exc.model
-        _abandon_running_reply(db, run_id)
-        schedule_retry(db, run_id, error, (base,), spend_attempt=False)
-        db.note_capacity_wait(run_id)
-        return True
-    if isinstance(exc, ProviderError):
-        error.update({
-            "brand": exc.provider,
-            "model": exc.model,
-            "provider_kind": exc.kind,
-            "status_code": exc.status_code,
-            "retry_after_seconds": exc.retry_after_seconds,
-            "request_id": exc.request_id,
-        })
-        if policy.honor_retry_after:
-            delay = _provider_delay(exc)
-        _abandon_running_reply(db, run_id)
-    schedule_retry(db, run_id, error, (base,), spend_attempt=False, delay=delay)
+    error = to_error_json(exc)
+    if policy.honor_retry_after and error.get("retry_after_seconds") is not None:
+        delay = _provider_delay(float(error["retry_after_seconds"]))
+    outcome = schedule_retry(
+        db, run_id, error, (base,), lease_owner=worker_id, spend_attempt=False, delay=delay,
+    )
+    if outcome == "dead_letter":
+        after_terminal_row(db, run_id)
     return True
 
 
@@ -278,35 +263,29 @@ def _settle(
     kind: ErrorKind,
     retry_after: tuple[timedelta, ...],
     worker_id: str,
-    attempt_limit: int | None = None,
 ) -> bool:
-    """`kind.retryable` chooses another attempt. The code written is `kind.code`."""
-    permanent = not kind.retryable
-    message = "今天的额度已经用完，请明天再试。" if kind.name == "budget" else str(exc)
-    error: dict[str, Any] = {
-        "kind": "permanent" if permanent else "transient",
-        "message": message,
-        "code": kind.code,
-    }
-    scope = getattr(exc, "scope", None)
-    if scope:
-        error["scope"] = str(scope)
-    if kind.name == "unknown":
-        error["exc_type"] = str(getattr(exc, "cause_type", None) or type(exc).__name__)
-        error["traceback"] = "".join(traceback.format_exception(exc))[-4000:]
+    """按统一错误策略收尾，业务重试传递本次认领值，由数据库校验。"""
+    error = to_error_json(exc)
+    decision = decide(error, RecoveryContext())
+    if kind.name == "budget":
+        scope = getattr(exc, "scope", None)
+        error["message"] = budget_text(str(scope) if scope else "run")
+        if scope:
+            error["scope"] = str(scope)
     if not run_id:
         return True
-    if permanent:
+    if decision.action == "fail":
+        db.record_recovery_action(run_id, error, decision.record(remaining=0))
         finalize_run(
             db, run_id,
             Outcome(kind="failed", error=error, reason="permanent", dead_letter=True),
             lease_owner=worker_id,
         )
     elif schedule_retry(
-        db, run_id, error, retry_after, attempt_limit=attempt_limit,
+        db, run_id, error, retry_after, lease_owner=worker_id,
     ) == "dead_letter":
         log.error("dead letter run_id=%s error=%s", run_id, error.get("message"))
-        after_terminal(db, run_id, Outcome(kind="failed", error=error))
+        after_terminal_row(db, run_id)
     return True
 
 
@@ -395,24 +374,17 @@ def _still_held(
     return True
 
 
-def _provider_delay(exc: ProviderError) -> timedelta | None:
-    if exc.retry_after_seconds is None:
-        return None
-    seconds = min(RETRY_AFTER_CAP, max(0.0, float(exc.retry_after_seconds)))
-    return timedelta(seconds=seconds * random.uniform(0.9, 1.1))
-
-
-def _abandon_running_reply(db: Database, run_id: str) -> None:
-    """Start a new generation so the desk drops tokens from the failed stream."""
-    note_running_reply(db, run_id, "", generation_id=uuid.uuid4().hex)
+def _provider_delay(retry_after_seconds: float) -> timedelta:
+    """厂商等待是硬下限，只向后抖动；有效长等待不能截成更早的请求。"""
+    seconds = max(0.0, retry_after_seconds)
+    jitter = random.uniform(0.0, min(30.0, seconds * 0.1))
+    if seconds + jitter >= timedelta.max.total_seconds():
+        return timedelta.max
+    return timedelta(seconds=seconds + jitter)
 
 
 def _over_duration(run: dict[str, Any]) -> bool:
-    cap = run.get("max_duration_seconds")
-    started = run.get("started_at")
-    if cap is None or started is None or not isinstance(started, datetime):
-        return False
-    return utcnow() >= started + timedelta(seconds=int(cap))
+    return expired(run, utcnow())
 
 
 def sweep_expired_leases(db: Database, limit: int = 100) -> int:

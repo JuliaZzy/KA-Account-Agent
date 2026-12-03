@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { api } from "../api";
+import { DeadLetterActions, type DeadLetter } from "../dead-letters";
 import { useDesk } from "../desk";
-import { clip, runNoticeCounts } from "../format";
+import { clip, columnChoices, failedChoiceValues, failureReason, isFailedRow, rowMatchesFilters, runNoticeCounts, visibleRunTree } from "../format";
 import { Badge, DataTable, PageHead, Tabs } from "../ui";
 
 type RunAlert = {
@@ -11,6 +12,7 @@ type RunAlert = {
   message: string;
   tool_name: string | null;
   run_id: string;
+  step_id?: string | null;
   level?: "warning" | "error";
 };
 
@@ -192,13 +194,14 @@ function AlertList({ alerts, onOpen }: { alerts: RunAlert[]; onOpen: (id: string
     <div className="run-alerts">
       {alerts.map((alert) => (
         <button
-          key={`${alert.run_id}:${alert.code}:${alert.tool_name ?? ""}`}
+          key={`${alert.run_id}:${alert.step_id ?? ""}:${alert.code}:${alert.tool_name ?? ""}`}
           type="button"
           className={alert.level === "error" ? "badge bad" : "badge warn"}
           title={alert.message}
           onClick={() => onOpen(alert.run_id)}
         >
-          {alert.code}{alert.tool_name ? ` · ${alert.tool_name}` : ""}
+          {alert.message && alert.message !== alert.code ? `${alert.code} · ${alert.message}` : alert.code}
+          {alert.tool_name ? ` · ${alert.tool_name}` : ""}
         </button>
       ))}
     </div>
@@ -228,11 +231,13 @@ export function RunDataPage() {
   const userId = desk.user?.id ?? "";
   const [search, setSearch] = useSearchParams();
   const [runs, setRuns] = useState<RunRow[]>([]);
+  const [revision, setRevision] = useState(0);
   const [trace, setTrace] = useState<Trace | null>(null);
   const [tab, setTab] = useState<string>(TAB_META[0].label);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [includeChildren, setIncludeChildren] = useState(false);
+  const [openParents, setOpenParents] = useState<Set<string>>(new Set());
+  const [filters, setFilters] = useState<Record<string, string[]>>({});
   const runId = search.get("run_id") ?? "";
 
   useEffect(() => {
@@ -252,7 +257,7 @@ export function RunDataPage() {
     api<Trace>(`/api/runs/${encodeURIComponent(runId)}/trace`, { headers: headers(userId) })
       .then(setTrace)
       .catch((err: Error) => setError(err.message));
-  }, [userId, runId]);
+  }, [userId, runId, revision]);
 
   const titles = useMemo(() => {
     const map = new Map<string, string>();
@@ -270,22 +275,41 @@ export function RunDataPage() {
 
   const listed = useMemo(() => {
     const orgName = desk.distributor?.name ?? "";
-    const needle = query.trim().toLowerCase();
-    return runs
-      .filter((run) => includeChildren || !run.owner_run_id)
-      .map((run) => listRun(run, titles, orgName, userNames.get(run.user_id) ?? ""))
-      .filter((row) => matches(row, needle));
-  }, [runs, includeChildren, titles, userNames, desk.distributor?.name, query]);
+    const mapped = runs.map((run) => listRun(run, titles, orgName, userNames.get(run.user_id) ?? ""));
+    return visibleRunTree(mapped, openParents, query.trim().toLowerCase(), matches);
+  }, [runs, openParents, titles, userNames, desk.distributor?.name, query]);
 
-  const notices = runNoticeCounts(listed.map((row) => ({
-    owner_run_id: row.ownerRunId || null,
-    status: row.status,
-    alerts: row.alerts,
+  const notices = runNoticeCounts(listed.map((item) => ({
+    owner_run_id: item.row.ownerRunId || null,
+    status: item.row.status,
+    alerts: item.row.alerts,
   })));
-  const openAlerts = runs.find((run) => run.id === runId)?.alerts ?? [];
   const activeTab = TAB_META.find((item) => item.label === tab) ?? TAB_META[0];
   const rows = useMemo(() => (trace ? activeTab.rows(trace) : []), [trace, activeTab]);
   const columns = useMemo(() => tableColumns(rows), [rows]);
+  const tabMarks = useMemo(
+    () => TAB_META.map((item) => (trace ? item.rows(trace).filter(isFailedRow).length : 0)),
+    [trace],
+  );
+  const reasons = useMemo(
+    () => rows.filter(isFailedRow).map(failureReason),
+    [rows],
+  );
+  const options = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    for (const column of columns) map[column.key] = columnChoices(rows, column.key);
+    return map;
+  }, [columns, rows]);
+  const failedOptions = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    for (const column of columns) map[column.key] = failedChoiceValues(rows, column.key);
+    return map;
+  }, [columns, rows]);
+  const visible = useMemo(
+    () => rows.filter((row) => rowMatchesFilters(row, filters)),
+    [rows, filters],
+  );
+  const filtering = Object.values(filters).some((selected) => selected.length > 0);
 
   function chooseRun(id: string) {
     const next = new URLSearchParams(search);
@@ -293,14 +317,35 @@ export function RunDataPage() {
     else next.delete("run_id");
     setSearch(next, { replace: true });
     setTab(TAB_META[0].label);
+    setFilters({});
   }
 
-  function idButton(id: string) {
-    if (!id) return "—";
+  function toggleParent(id: string) {
+    setOpenParents((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function runIdCell(item: (typeof listed)[number]) {
+    const { row, depth, childCount } = item;
     return (
-      <button type="button" className="id-link" onClick={() => chooseRun(id)}>
-        {id}
-      </button>
+      <span className={depth ? "run-id child" : "run-id"}>
+        {childCount > 0 && (
+          <button
+            type="button"
+            className={openParents.has(row.id) ? "run-twist open" : "run-twist"}
+            aria-label={openParents.has(row.id) ? "收起子 run" : "展开子 run"}
+            aria-expanded={openParents.has(row.id)}
+            onClick={() => toggleParent(row.id)}
+          />
+        )}
+        <button type="button" className="id-link" onClick={() => chooseRun(row.id)}>
+          {row.id}
+        </button>
+      </span>
     );
   }
 
@@ -308,7 +353,7 @@ export function RunDataPage() {
     <>
       <PageHead
         title="Run 表数据"
-        caption="对话 run 写成 succeeded 只说明回复写完了。工具失败记在子 run 的 tool_calls 上，告警列给出错误类型。点错误码打开那条工具 run。"
+        caption={runId ? undefined : "对话 run 写成 succeeded 只说明回复写完了。子 run 里失败的 step、模型调用、工具和 MCP 记在告警列，点进去打开那条 run。表名右侧的数字是这张表里的失败行。"}
       />
       {error && <div className="error">{error}</div>}
       {!userId && <div className="empty">先在左侧选一个用户。</div>}
@@ -324,62 +369,45 @@ export function RunDataPage() {
                 onChange={(event) => setQuery(event.target.value)}
               />
             </label>
-            <label className="check-line">
-              <input
-                type="checkbox"
-                checked={includeChildren}
-                onChange={(event) => setIncludeChildren(event.target.checked)}
-              />
-              包含子任务
-            </label>
           </div>
           <p className="muted">
-            {listed.length} 条 · {notices.warnings} 条警告 · {notices.errors} 条报错 · 接口最多返回最近 100 条 run
+            {listed.filter((item) => item.depth === 0).length} 条 · {notices.warnings} 条警告 · {notices.errors} 条报错 · 接口最多返回最近 100 条 run
           </p>
           {listed.length === 0 && <p className="empty">没有匹配的 run。</p>}
           {listed.length > 0 && (
             <DataTable
               columns={[
-                { key: "id", label: "Run ID", render: (row: ListedRun) => idButton(row.id) },
-                { key: "status", label: "状态", render: (row: ListedRun) => <Badge status={row.status} /> },
+                { key: "id", label: "Run ID", render: (item: (typeof listed)[number]) => runIdCell(item) },
+                { key: "status", label: "状态", render: (item: (typeof listed)[number]) => <Badge status={item.row.status} /> },
                 {
                   key: "alerts",
                   label: "告警",
                   wrap: true,
-                  render: (row: ListedRun) => <AlertList alerts={row.alerts} onOpen={chooseRun} />,
+                  render: (item: (typeof listed)[number]) => <AlertList alerts={item.row.alerts} onOpen={chooseRun} />,
                 },
-                { key: "runType", label: "类型" },
+                { key: "runType", label: "类型", render: (item: (typeof listed)[number]) => item.row.runType },
                 {
                   key: "sessionId",
                   label: "会话 ID",
-                  render: (row: ListedRun) => row.sessionId ? <span className="mono">{row.sessionId}</span> : "—",
+                  render: (item: (typeof listed)[number]) => item.row.sessionId ? <span className="mono">{item.row.sessionId}</span> : "—",
                 },
                 {
                   key: "sessionName",
                   label: "会话名称",
                   wrap: true,
-                  render: (row: ListedRun) => clip(row.sessionName, 80) || "—",
+                  render: (item: (typeof listed)[number]) => clip(item.row.sessionName, 80) || "—",
                 },
-                ...(includeChildren ? [
-                  { key: "taskId", label: "任务 ID", render: (row: ListedRun) => row.taskId || "—" },
-                  {
-                    key: "taskName",
-                    label: "任务名称",
-                    wrap: true,
-                    render: (row: ListedRun) => clip(row.taskName, 80) || "—",
-                  },
-                  { key: "ownerRunId", label: "所属 run", render: (row: ListedRun) => idButton(row.ownerRunId) },
-                ] : []),
-                { key: "orgName", label: "经销商" },
-                { key: "userName", label: "用户" },
+                { key: "orgName", label: "经销商", render: (item: (typeof listed)[number]) => item.row.orgName },
+                { key: "userName", label: "用户", render: (item: (typeof listed)[number]) => item.row.userName },
                 {
                   key: "createdLabel",
                   label: "创建时间",
-                  render: (row: ListedRun) => <span title={row.createdAt}>{row.createdLabel}</span>,
+                  render: (item: (typeof listed)[number]) => <span title={item.row.createdAt}>{item.row.createdLabel}</span>,
                 },
-                { key: "endedLabel", label: "结束时间" },
+                { key: "endedLabel", label: "结束时间", render: (item: (typeof listed)[number]) => item.row.endedLabel },
               ]}
               rows={listed}
+              rowClass={(item) => item.depth ? "run-child" : undefined}
             />
           )}
         </>
@@ -392,20 +420,50 @@ export function RunDataPage() {
           {!trace && !error && <p className="muted">加载中…</p>}
           {trace && (
             <>
-              <p className="muted">
-                <span className="mono">{String(trace.run.id)}</span>{" "}
-                <Badge status={String(trace.run.status)} /> {String(trace.run.run_type)} · 用户 {String(trace.run.user_id)} · trace{" "}
-                <span className="mono">{String(trace.run.trace_id || "—")}</span>
-              </p>
-              {openAlerts.length > 0 && (
-                <div className="error">
-                  <AlertList alerts={openAlerts} onOpen={chooseRun} />
+              <dl className="run-facts">
+                <dt>run_id</dt>
+                <dd className="mono">{String(trace.run.id)}</dd>
+                <dt>status</dt>
+                <dd className={`run-status ${String(trace.run.status || "")}`}>{String(trace.run.status || "—")}</dd>
+                <dt>run_type</dt>
+                <dd>{String(trace.run.run_type || "—")}</dd>
+                <dt>user_id</dt>
+                <dd className="mono">{String(trace.run.user_id || "—")}</dd>
+                <dt>trace_id</dt>
+                <dd className="mono">{String(trace.run.trace_id || "—")}</dd>
+              </dl>
+              <DeadLetterActions key={runId} jobs={trace.dead_letters as unknown as DeadLetter[]}
+                userId={userId} onChange={() => setRevision((value) => value + 1)} />
+              <Tabs
+                labels={[...TAB_META.map((item) => item.label)]}
+                marks={tabMarks}
+                value={tab}
+                onChange={(next) => {
+                  setTab(next);
+                  setFilters({});
+                }}
+              />
+              {reasons.length > 0 && (
+                <div className="trace-fails">
+                  {reasons.map((reason, index) => <p key={`${index}:${reason}`}>{reason}</p>)}
                 </div>
               )}
-              <Tabs labels={[...TAB_META.map((item) => item.label)]} value={tab} onChange={setTab} />
-              <p className="muted">{rows.length} 行</p>
-              {rows.length === 0 && <p className="empty">这张表里没有行。</p>}
-              {rows.length > 0 && <DataTable columns={columns} rows={rows} />}
+              <p className="muted">
+                {filtering ? `${visible.length} / ${rows.length} 行` : `${rows.length} 行`}
+              </p>
+              {rows.length === 0 && <p className="empty">No Items.</p>}
+              {rows.length > 0 && visible.length === 0 && <p className="empty">没有匹配的行。</p>}
+              {visible.length > 0 && (
+                <DataTable
+                  columns={columns}
+                  rows={visible}
+                  filters={filters}
+                  options={options}
+                  failedOptions={failedOptions}
+                  onFilter={(key, values) => setFilters((current) => ({ ...current, [key]: values }))}
+                  rowClass={(row) => isFailedRow(row) ? "row-fail" : undefined}
+                />
+              )}
             </>
           )}
         </>

@@ -212,14 +212,14 @@ def _qwen_call(client):
 
 
 def test_qwen_stream_that_goes_silent_times_out_as_a_retryable_provider_error(monkeypatch):
-    from backend.resilience import translate_provider_error
+    from backend.resilience import classify, observe_error
 
     monkeypatch.setenv("KA_ACCOUNT_QWEN_TIMEOUT_SECONDS", "5")
     monkeypatch.setenv("KA_ACCOUNT_QWEN_CHUNK_IDLE_SECONDS", "0.05")
     with pytest.raises(TimeoutError) as caught:
         _qwen_call(_slow_qwen_client(first_delay=0, gap=1.0))
-    error = translate_provider_error(caught.value, provider="qwen", model="qwen3.7-flash")
-    assert (error.kind, error.code, error.retryable) == ("timeout", "PROVIDER_TIMEOUT", True)
+    error = classify(observe_error(caught.value, boundary="provider", provider="qwen", model="qwen3.7-flash"))
+    assert (error.name, error.code, error.retryable) == ("timeout", "PROVIDER_TIMEOUT", True)
 
 
 def test_qwen_call_over_the_total_budget_times_out(monkeypatch):
@@ -271,14 +271,14 @@ def _deepseek_call(client, *, stream=True):
 
 
 def test_deepseek_stream_that_goes_silent_times_out_as_a_retryable_provider_error(monkeypatch):
-    from backend.resilience import translate_provider_error
+    from backend.resilience import classify, observe_error
 
     monkeypatch.setenv("KA_ACCOUNT_DEEPSEEK_TIMEOUT_SECONDS", "5")
     monkeypatch.setenv("KA_ACCOUNT_DEEPSEEK_CHUNK_IDLE_SECONDS", "0.05")
     with pytest.raises(TimeoutError) as caught:
         _deepseek_call(_slow_deepseek_client(first_delay=0, gap=1.0))
-    error = translate_provider_error(caught.value, provider="deepseek", model="deepseek-flash")
-    assert (error.kind, error.code, error.retryable) == ("timeout", "PROVIDER_TIMEOUT", True)
+    error = classify(observe_error(caught.value, boundary="provider", provider="deepseek", model="deepseek-flash"))
+    assert (error.name, error.code, error.retryable) == ("timeout", "PROVIDER_TIMEOUT", True)
 
 
 def test_deepseek_call_over_the_total_budget_times_out(monkeypatch):
@@ -366,6 +366,20 @@ def test_client_for_replaces_the_wrong_vendor(monkeypatch):
     assert client_for("qwen", object()) is not qwen
 
 
+class _ScriptedVendor:
+    """依次返回给定正文。用来走解析失败后再修复的那一轮。"""
+
+    def __init__(self, contents: list[str]) -> None:
+        self.contents = contents
+        self.calls = 0
+
+    def chat_completion(self, model, messages, stream=False, max_tokens=None, temperature=None, **_kwargs):
+        del model, messages, stream, max_tokens, temperature
+        content = self.contents[self.calls]
+        self.calls += 1
+        return {"choices": [{"message": {"content": content}}]}
+
+
 class _VendorStub:
     """A chat-completion shaped client with no FakeLLM methods, so the real transport runs."""
 
@@ -418,7 +432,10 @@ def test_vendor_usage_is_actual_and_a_missing_usage_is_estimated(db):
     events = db.run_trace("dist-1", run["id"])["events"]
     started = next(event for event in events if event["event_type"] == "model.started")
     completed = next(event for event in events if event["event_type"] == "model.completed")
-    assert started["payload_json"]["display"] == "正在思考..."
+    assert "display" not in started["payload_json"]
+    assert "activity" not in started["payload_json"]
+    assert started["payload_json"]["call_id"]
+    assert completed["payload_json"]["call_id"] == started["payload_json"]["call_id"]
     assert started["payload_json"]["purpose"] == "probe"
     assert started["payload_json"]["trace_id"] == run["trace_id"]
     assert completed["payload_json"]["usage_source"] == "actual"
@@ -446,6 +463,8 @@ def test_a_run_over_its_model_budget_does_not_call(db):
         if event["event_type"] == "model.failed"
     ]
     assert failed[-1]["payload_json"]["error"] == EntryErrorCode.COST_BUDGET_EXCEEDED
+    assert failed[-1]["payload_json"]["error_kind"] == "budget"
+    assert failed[-1]["payload_json"]["call_id"]
     assert failed[-1]["payload_json"]["budget_scope"] == "run"
     assert raised.value.scope == "run"
     assert failed[-1]["payload_json"]["trace_id"] == run["trace_id"]
@@ -502,6 +521,27 @@ def test_an_org_accumulates_cost_cents_and_stops_at_daily_cost_cap(db, monkeypat
             client=client, db=db, run_id=run["id"], step_id=step["id"], purpose="probe",
         )
     assert client.calls == 2
+
+
+def test_invalid_json_is_stored_on_the_failed_call(db):
+    run, step = _open(db, "bad-json")
+    bad = '{"content": "产品。\n对照"}'
+    client = _ScriptedVendor([bad, "{\"ok\": true}"])
+    qwen_json(
+        system="write", messages=[{"role": "user", "content": "hi"}],
+        schema={
+            "name": "report_section", "strict": False,
+            "schema": {
+                "type": "object",
+                "properties": {"ok": {"type": "boolean"}},
+                "required": ["ok"],
+            },
+        },
+        client=client, db=db, run_id=run["id"], step_id=step["id"], purpose="report.write",
+    )
+    calls = db.run_trace("dist-1", run["id"])["model_calls"]
+    failed = next(row for row in calls if row["status"] == "failed")
+    assert failed["response_json"] == {"text": bad}
 
 
 def test_a_run_over_its_token_budget_does_not_call(db):

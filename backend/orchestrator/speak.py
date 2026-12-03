@@ -6,14 +6,33 @@ from typing import Any
 
 from ..db import Database
 from ..memory import record_history
+from ..resilience import budget_text
 from ..services.run_names import StepStatus, StepType, step_name
+
+
+def _charts_on_message(extra: dict[str, Any]) -> dict[str, list[Any]]:
+    """月报图和单独要的图分开存。没有月报时，单独的图仍放在 charts 上。"""
+    report = extra.get("charts") if extra.get("report_draft") else None
+    query = extra.get("query_charts")
+    fields: dict[str, list[Any]] = {}
+    if extra.get("report_draft"):
+        if isinstance(report, list) and report:
+            fields["charts"] = report
+        if isinstance(query, list) and query:
+            fields["query_charts"] = query
+        return fields
+    standalone = query if isinstance(query, list) and query else extra.get("charts")
+    if isinstance(standalone, list) and standalone:
+        fields["charts"] = standalone
+    return fields
 
 
 def failed_turn_text(error: dict[str, Any] | None) -> str:
     """What the thread keeps when a chat run ends failed. The desk reads this back."""
     body = error if isinstance(error, dict) else {}
     if body.get("code") == "QUOTA_EXCEEDED":
-        return "今天的额度已经用完，请明天再试。"
+        scope = body.get("scope")
+        return budget_text(scope if isinstance(scope, str) else "run")
     message = " ".join(str(body.get("message") or "").split())
     if not message or "Traceback" in message:
         return "这次没有完成。"
@@ -93,9 +112,10 @@ async def save_reply(
             "truncated": bool(mark.get("truncated")),
             "rows_handle": mark.get("rows_handle"),
         }
-    charts = extra.get("charts")
-    if isinstance(charts, list) and charts:
-        assistant["charts"] = charts
+    # 月报的图留在 charts，跟报告一起展示。单独要的图在没有月报时也写进 charts，
+    # 桌面原来就是读这个字段；同一次回复里两者都有时，单独的图另放 query_charts。
+    for key, charts in _charts_on_message(extra).items():
+        assistant[key] = charts
     notes = extra.get("web_notes")
     if isinstance(notes, list) and notes:
         assistant["web_notes"] = notes

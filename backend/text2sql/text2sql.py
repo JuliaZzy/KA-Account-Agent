@@ -23,6 +23,7 @@ from ..llm import calls as model_calls
 from ..llm import deepseek_client
 from ..memory import actor_id, attach, prompt_context, prompt_turns, standing_block, summary_block
 from ..resilience import classify, hands_off_to_worker
+from ..resilience.decision import content_repair
 from .prompt import REACT
 from .sql_validator import system_row_cap, unlimited_statement, validate
 from .table_metadata import catalog_text, describe_tables, expand_tables, scope_views
@@ -392,6 +393,7 @@ async def answer_question_async(
             entry = _note(observations, turn, action="model_output", error=message, kind=kind)
             if kind == "output" and repairs < _MAX_REPAIRS:
                 repairs += 1
+                content_repair("Text2SQL 动作 JSON 修复", remaining=_MAX_REPAIRS - repairs + 1)
                 entry["hint"] = _REPAIR_HINT
                 continue
             logger.warning("text2sql model step failed: %s", message, exc_info=(kind == "fatal"))
@@ -441,6 +443,8 @@ async def answer_question_async(
             break
         sql = _strip_fence(str(action.get("sql") or ""))
         sql_attempts += 1
+        if sql_attempts > 1:
+            content_repair("SQL 或评价结果修正", remaining=_SQL_ATTEMPTS - sql_attempts + 1, kind="sql_invalid")
         latest = await run_statement_async(
             db, sql, question=original, partnership_id=partnership_id, brand_id=brand_id,
             distributor_id=distributor_id, session_id=session_id, tables=inspected,

@@ -1,6 +1,8 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import * as echarts from "echarts";
 
+import { layoutPie, pieFrame } from "./chart-layout";
 import type { ReportChart } from "./format";
 
 const TONE: Record<string, string> = {
@@ -43,21 +45,166 @@ export function Metrics({ items }: { items: { label: string; value: string; hint
   );
 }
 
-export function Tabs({ labels, value, onChange }: { labels: string[]; value: string; onChange: (value: string) => void }) {
+export function Tabs({
+  labels,
+  marks,
+  value,
+  onChange,
+}: {
+  labels: string[];
+  marks?: number[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
   return (
     <div className="tabs" role="tablist">
-      {labels.map((label) => (
-        <button
-          key={label}
-          type="button"
-          role="tab"
-          aria-selected={value === label}
-          className={value === label ? "tab on" : "tab"}
-          onClick={() => onChange(label)}
+      {labels.map((label, index) => {
+        const mark = marks?.[index] ?? 0;
+        return (
+          <button
+            key={label}
+            type="button"
+            role="tab"
+            aria-selected={value === label}
+            className={value === label ? "tab on" : "tab"}
+            onClick={() => onChange(label)}
+          >
+            {label}
+            {mark > 0 && <span className="tab-fail">{mark}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function choiceLabel(value: string): string {
+  const text = value || "空";
+  return text.length > 48 ? `${text.slice(0, 48)}…` : text;
+}
+
+function ColumnSelect({
+  label,
+  options,
+  failed,
+  selected,
+  onChange,
+}: {
+  label: string;
+  options: string[];
+  failed: ReadonlySet<string>;
+  selected: string[];
+  onChange: (values: string[]) => void;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [present, setPresent] = useState(false);
+  const [shown, setShown] = useState(false);
+  const [place, setPlace] = useState({ top: 0, left: 0, width: 180, maxHeight: 240 });
+
+  function measure() {
+    const rect = root.current?.getBoundingClientRect();
+    if (!rect) return;
+    const top = rect.bottom + 4;
+    setPlace({
+      top,
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - 220)),
+      width: Math.max(rect.width, 180),
+      maxHeight: Math.max(96, Math.min(240, window.innerHeight - top - 8)),
+    });
+  }
+
+  useEffect(() => {
+    if (open) {
+      setPresent(true);
+      let second = 0;
+      const first = requestAnimationFrame(() => {
+        second = requestAnimationFrame(() => setShown(true));
+      });
+      return () => {
+        cancelAnimationFrame(first);
+        cancelAnimationFrame(second);
+      };
+    }
+    setShown(false);
+    const timer = window.setTimeout(() => setPresent(false), 180);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  useEffect(() => {
+    if (!present) return;
+    function close(event: MouseEvent) {
+      const target = event.target as Node;
+      if (root.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    }
+    function follow() {
+      measure();
+    }
+    document.addEventListener("mousedown", close);
+    window.addEventListener("resize", follow);
+    window.addEventListener("scroll", follow, true);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      window.removeEventListener("resize", follow);
+      window.removeEventListener("scroll", follow, true);
+    };
+  }, [present]);
+
+  function toggleOpen() {
+    measure();
+    setOpen((current) => !current);
+  }
+
+  function toggleValue(option: string) {
+    onChange(selected.includes(option) ? selected.filter((item) => item !== option) : [...selected, option]);
+  }
+
+  const allOn = options.length > 0 && options.every((option) => selected.includes(option));
+  const someOn = selected.length > 0 && !allOn;
+
+  return (
+    <div className="col-select" ref={root}>
+      <button
+        type="button"
+        className={selected.length ? "col-select-btn on" : "col-select-btn"}
+        aria-label={`筛选 ${label}`}
+        aria-expanded={open}
+        onClick={toggleOpen}
+      />
+      {present && createPortal(
+        <div
+          ref={menuRef}
+          className={shown ? "col-select-menu open" : "col-select-menu"}
+          style={{ top: place.top, left: place.left, minWidth: place.width, maxHeight: place.maxHeight }}
+          role="listbox"
+          aria-multiselectable="true"
         >
-          {label}
-        </button>
-      ))}
+          <label className="opt-all">
+            <input
+              type="checkbox"
+              checked={allOn}
+              ref={(node) => {
+                if (node) node.indeterminate = someOn;
+              }}
+              onChange={() => onChange(allOn ? [] : [...options])}
+            />
+            <span>全选</span>
+          </label>
+          {options.map((option) => (
+            <label key={option || "空"} className={failed.has(option) ? "opt-fail" : undefined}>
+              <input
+                type="checkbox"
+                checked={selected.includes(option)}
+                onChange={() => toggleValue(option)}
+              />
+              <span title={option || "空"}>{choiceLabel(option)}</span>
+            </label>
+          ))}
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }
@@ -65,9 +212,19 @@ export function Tabs({ labels, value, onChange }: { labels: string[]; value: str
 export function DataTable<T>({
   columns,
   rows,
+  filters,
+  options,
+  failedOptions,
+  onFilter,
+  rowClass,
 }: {
   columns: { key: string; label: string; wrap?: boolean; render?: (row: T) => ReactNode }[];
   rows: T[];
+  filters?: Record<string, string[]>;
+  options?: Record<string, string[]>;
+  failedOptions?: Record<string, string[]>;
+  onFilter?: (key: string, values: string[]) => void;
+  rowClass?: (row: T) => string | undefined;
 }) {
   return (
     <div className="table-wrap">
@@ -75,13 +232,26 @@ export function DataTable<T>({
         <thead>
           <tr>
             {columns.map((column) => (
-              <th key={column.key} className={column.wrap ? "wrap" : ""}>{column.label}</th>
+              <th key={column.key} className={column.wrap ? "wrap" : ""}>
+                <div className="col-head">
+                  <span className="col-name">{column.label}</span>
+                  {onFilter && (
+                    <ColumnSelect
+                      label={column.label}
+                      options={options?.[column.key] ?? []}
+                      failed={new Set(failedOptions?.[column.key] ?? [])}
+                      selected={filters?.[column.key] ?? []}
+                      onChange={(values) => onFilter(column.key, values)}
+                    />
+                  )}
+                </div>
+              </th>
             ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((row, index) => (
-            <tr key={index}>
+            <tr key={index} className={rowClass?.(row)}>
               {columns.map((column) => (
                 <td key={column.key} className={column.wrap ? "wrap" : ""}>
                   {column.render ? column.render(row) : formatCell((row as Record<string, unknown>)[column.key])}
@@ -111,25 +281,74 @@ export function PageHead({ title, caption }: { title: string; caption?: string }
   );
 }
 
-export function ReportFigure({ chart }: { chart: ReportChart }) {
+function floatingTooltip(option: Record<string, unknown>): echarts.EChartsOption {
+  const lift = (tip: unknown) => {
+    const base = tip && typeof tip === "object" && !Array.isArray(tip) ? tip as Record<string, unknown> : {};
+    const extra = [base.extraCssText, "z-index:40"].filter(Boolean).join(";");
+    return { ...base, appendTo: "body", appendToBody: true, confine: false, extraCssText: extra };
+  };
+  const raw = option.tooltip;
+  return { ...option, tooltip: Array.isArray(raw) ? raw.map(lift) : lift(raw) } as echarts.EChartsOption;
+}
+
+export function ReportFigure({ chart, onRemove }: { chart: ReportChart; onRemove?: () => void }) {
   const node = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = node.current;
     if (!el) return;
     const view = echarts.init(el);
-    view.setOption(chart.option as echarts.EChartsOption);
-    const observer = new ResizeObserver(() => view.resize());
-    observer.observe(el);
+    const host = el.parentElement ?? el;
+    let frame = 0;
+    let painted = "";
+    let laid = 0;
+    const paint = (width: number) => {
+      const box = Math.round(width);
+      if (box < 40) return;
+      // Chrome 的滚动条大约 8px。只窄了这么一点就沿用上次宽度，避免高度一缩滚动条消失、宽度弹回。
+      const used = laid > 0 && box < laid && laid - box <= 16 ? laid : box;
+      const wanted = pieFrame(chart.option, used);
+      if (wanted == null) {
+        if (el.style.height) el.style.height = "";
+        if (el.style.aspectRatio) el.style.aspectRatio = "";
+      } else {
+        // 高度已经写死后还留着 aspect-ratio，Chrome 会按比例反推最小宽度，把气泡撑出屏幕。
+        el.style.aspectRatio = "auto";
+        const next = `${wanted}px`;
+        if (el.style.height !== next) el.style.height = next;
+      }
+      const height = wanted ?? Math.round(el.clientHeight);
+      const key = `${used}x${height}`;
+      if (key === painted || height < 40) return;
+      painted = key;
+      laid = used;
+      view.resize({ width: used, height });
+      view.setOption(floatingTooltip(layoutPie(chart.option, used, height)), { replaceMerge: ["legend", "series"] });
+    };
+    paint(host.clientWidth);
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? 0;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => paint(width));
+    });
+    observer.observe(host);
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
       view.dispose();
     };
   }, [chart]);
   return (
     <figure className="chart-block">
-      <figcaption>
-        {chart.title}
-        {chart.subtitle ? <span className="chart-sub">{chart.subtitle}</span> : null}
+      <figcaption className={onRemove ? "chart-caption" : undefined}>
+        <span>
+          {chart.title}
+          {chart.subtitle ? <span className="chart-sub">{chart.subtitle}</span> : null}
+        </span>
+        {onRemove ? (
+          <button type="button" className="chart-remove" aria-label="删除这张图" onClick={onRemove}>
+            <span className="material-symbols-outlined" aria-hidden="true">delete</span>
+          </button>
+        ) : null}
       </figcaption>
       <div className="chart-echarts" ref={node} />
     </figure>

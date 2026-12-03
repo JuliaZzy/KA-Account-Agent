@@ -1,0 +1,3954 @@
+{
+ "history": [
+  {
+   "role": "user",
+   "content": "起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 10 箱，不要提交，按协议折扣算应付总额。"
+  },
+  {
+   "role": "assistant",
+   "order": true,
+   "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+   "content": "采购单草稿已生成，在右侧，**未提交**。\n\n- Energy Drink 250 ml（BEV-90435324）：10 箱，单价 USD 14.39，小计 USD 143.90\n- 折扣：合同里这一档是目录价（list price，合同期第 2 个货柜，2026-10-01 起 §6 / 6.4），所以折扣金额为 0，应付总额 **USD 143.90**\n- 其他：CIF、海运、付款 50/50（下单预付 50%，到货验收后付 50%），预计到货 2027-01-31\n\n对话里不能下单，需要提交时请你在右侧确认。",
+   "order_draft": {
+    "lines": [
+     {
+      "sku": "BEV-90435324",
+      "name": "Energy Drink",
+      "cases": 10,
+      "ambiguous": false,
+      "below_moq": false,
+      "moq_cases": 10,
+      "reference": "Energy Drink 250 ml",
+      "candidates": [],
+      "case_price": 14.39,
+      "line_total": 143.9,
+      "unresolved": false,
+      "missing_price": false,
+      "partial_layer": false,
+      "cases_per_layer": 10,
+      "cases_to_full_layer": null
+     }
+    ],
+    "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+    "total": 143.9,
+    "currency": "USD",
+    "discount": {
+     "kind": "none",
+     "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+     "value": null,
+     "source": "contract"
+    },
+    "eta_date": "2027-01-31",
+    "subtotal": 143.9,
+    "incoterms": "CIF",
+    "payment_terms": "50_50",
+    "discount_amount": 0.0,
+    "shipping_method": "sea"
+   }
+  }
+ ],
+ "trace": {
+  "run": {
+   "id": "run_099a7dda0228489bb017dd9e34c6b623",
+   "org_id": "dist-liancai",
+   "user_id": "user-liancai-chen",
+   "run_type": "chat",
+   "idempotency_key": "chat:e907ce3777d74d47a5a6b503eecba3c4:fcf21fab323d44f8aaad13c681213a20",
+   "status": "succeeded",
+   "input_json": {
+    "images": [],
+    "message": "起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 10 箱，不要提交，按协议折扣算应付总额。",
+    "documents": [],
+    "session_id": "e907ce3777d74d47a5a6b503eecba3c4",
+    "attachments": []
+   },
+   "output_json": {
+    "text": "采购单草稿已生成，在右侧，**未提交**。\n\n- Energy Drink 250 ml（BEV-90435324）：10 箱，单价 USD 14.39，小计 USD 143.90\n- 折扣：合同里这一档是目录价（list price，合同期第 2 个货柜，2026-10-01 起 §6 / 6.4），所以折扣金额为 0，应付总额 **USD 143.90**\n- 其他：CIF、海运、付款 50/50（下单预付 50%，到货验收后付 50%），预计到货 2027-01-31\n\n对话里不能下单，需要提交时请你在右侧确认。"
+   },
+   "error_json": null,
+   "created_at": "2026-12-02T16:28:10.986590Z",
+   "queued_at": "2026-12-02T16:28:17.621044Z",
+   "started_at": "2026-12-02T16:28:12.068597Z",
+   "ended_at": "2026-12-02T16:28:18.786590Z",
+   "cancel_requested_at": null,
+   "updated_at": "2026-12-02T16:28:18.786590Z",
+   "lease_owner": "celery:10:5ae26fe8",
+   "lease_expires_at": "2026-12-02T16:33:18.785011Z",
+   "attempts": 2,
+   "redispatch_count": 0,
+   "parent_run_id": null,
+   "owner_run_id": null,
+   "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+   "max_model_calls": 8,
+   "max_tokens": 32000,
+   "max_tool_calls": null,
+   "max_duration_seconds": 7200,
+   "content_repairs": 0,
+   "embedding_attempts": 0,
+   "replay_source_run_id": null,
+   "deadline_at": "2026-12-02T18:28:10.986590Z",
+   "queue_ahead": null,
+   "alerts": []
+  },
+  "steps": [
+   {
+    "id": "step_0ef601b5e90b4273b31fd7c295393018",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "step_index": 1,
+    "step_type": "model",
+    "name": "model",
+    "status": "succeeded",
+    "input_json": {
+     "purpose": "orchestrator.plan"
+    },
+    "output_json": {
+     "tasks": [
+      {
+       "id": "1",
+       "kind": "agent",
+       "name": "po",
+       "input": {
+        "unit": "箱",
+        "action": "draft",
+        "quantity": 10,
+        "product_sku": "BEV-90435324",
+        "pricing_mode": "agreement_discount",
+        "product_name": "红牛 Energy Drink 250 ml"
+       },
+       "title": "起草红牛采购单",
+       "depends_on": []
+      }
+     ],
+     "company_mentions": [],
+     "refers_to_current": false
+    },
+    "error_json": null,
+    "started_at": "2026-12-02T16:28:12.119939Z",
+    "ended_at": "2026-12-02T16:28:16.963845Z"
+   },
+   {
+    "id": "step_040b862a16f24b6980057677b198179c",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "step_index": 2,
+    "step_type": "model",
+    "name": "model",
+    "status": "succeeded",
+    "input_json": {
+     "purpose": "orchestrator.answer"
+    },
+    "output_json": {
+     "text": "采购单草稿已生成，在右侧，**未提交**。\n\n- Energy Drink 250 ml（BEV-90435324）：10 箱，单价 USD 14.39，小计 USD 143.90\n- 折扣：合同里这一档是目录价（list price，合同期第 2 个货柜，2026-10-01 起 §6 / 6.4），所以折扣金额为 0，应付总额 **USD 143.90**\n- 其他：CIF、海运、付款 50/50（下单预付 50%，到货验收后付 50%），预计到货 2027-01-31\n\n对话里不能下单，需要提交时请你在右侧确认。"
+    },
+    "error_json": null,
+    "started_at": "2026-12-02T16:28:17.704186Z",
+    "ended_at": "2026-12-02T16:28:18.773685Z"
+   },
+   {
+    "id": "step_b25872d4139c43e5bb600ddea893bf1d",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "step_index": 3,
+    "step_type": "model",
+    "name": "model",
+    "status": "succeeded",
+    "input_json": {
+     "purpose": "orchestrator.history"
+    },
+    "output_json": {
+     "saved": true
+    },
+    "error_json": null,
+    "started_at": "2026-12-02T16:28:18.777687Z",
+    "ended_at": "2026-12-02T16:28:18.782295Z"
+   }
+  ],
+  "events": [
+   {
+    "id": "evt_2d1cdf8479eb47a5971726d363338019",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 1,
+    "event_type": "run.created",
+    "payload_json": {
+     "status": "queued"
+    },
+    "created_at": "2026-12-02T16:28:10.986590Z"
+   },
+   {
+    "id": "evt_f2b9a1d87c194ea5b555211e536c91e6",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 2,
+    "event_type": "run.started",
+    "payload_json": {
+     "actor_id": "celery:10:84ca3870",
+     "to_status": "running",
+     "actor_type": "worker",
+     "from_status": "queued",
+     "lease_owner": "celery:10:84ca3870"
+    },
+    "created_at": "2026-12-02T16:28:12.068597Z"
+   },
+   {
+    "id": "evt_a927502397c542fd99da4db1268f9b78",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 3,
+    "event_type": "run.enqueued",
+    "payload_json": {
+     "outbox_job_id": "obx_327514555fc4469685e71c16b7ea91b2"
+    },
+    "created_at": "2026-12-02T16:28:12.071339Z"
+   },
+   {
+    "id": "evt_13bcf3ff07734583846a22a495c87bd3",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 4,
+    "event_type": "run.enqueued",
+    "payload_json": {
+     "outbox_job_id": "obx_327514555fc4469685e71c16b7ea91b2"
+    },
+    "created_at": "2026-12-02T16:28:12.087084Z"
+   },
+   {
+    "id": "evt_5f3cfb6da0fb438494f9f609f36311a2",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 5,
+    "event_type": "run.enqueued",
+    "payload_json": {
+     "outbox_job_id": "obx_327514555fc4469685e71c16b7ea91b2"
+    },
+    "created_at": "2026-12-02T16:28:12.072207Z"
+   },
+   {
+    "id": "evt_ee753196bbd34a7fa3ae3ea5abdcb957",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 6,
+    "event_type": "run.enqueued",
+    "payload_json": {
+     "outbox_job_id": "obx_327514555fc4469685e71c16b7ea91b2"
+    },
+    "created_at": "2026-12-02T16:28:12.097897Z"
+   },
+   {
+    "id": "evt_48f8c5e1beeb44bdabded9cb77d564b0",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 7,
+    "event_type": "run.enqueued",
+    "payload_json": {
+     "outbox_job_id": "obx_327514555fc4469685e71c16b7ea91b2"
+    },
+    "created_at": "2026-12-02T16:28:12.095326Z"
+   },
+   {
+    "id": "evt_c6e00f5fbba9466ab04638a3496ddd33",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 8,
+    "event_type": "run.enqueued",
+    "payload_json": {
+     "outbox_job_id": "obx_327514555fc4469685e71c16b7ea91b2"
+    },
+    "created_at": "2026-12-02T16:28:12.103028Z"
+   },
+   {
+    "id": "evt_d0e35ebcf35440ad9baf502330547fa6",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 9,
+    "event_type": "run.enqueued",
+    "payload_json": {
+     "outbox_job_id": "obx_327514555fc4469685e71c16b7ea91b2"
+    },
+    "created_at": "2026-12-02T16:28:12.107433Z"
+   },
+   {
+    "id": "evt_eaadcbc012714b5180b6137ab15f26f5",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 10,
+    "event_type": "step.started",
+    "payload_json": {
+     "name": "model",
+     "step_id": "step_0ef601b5e90b4273b31fd7c295393018",
+     "step_type": "model",
+     "step_index": 1
+    },
+    "created_at": "2026-12-02T16:28:12.119939Z"
+   },
+   {
+    "id": "evt_5819edf2dccf4d799cdf00c5edf4012a",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 11,
+    "event_type": "run.enqueued",
+    "payload_json": {
+     "outbox_job_id": "obx_327514555fc4469685e71c16b7ea91b2"
+    },
+    "created_at": "2026-12-02T16:28:12.112354Z"
+   },
+   {
+    "id": "evt_d7d0ba319195423f95c177f06259c080",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 12,
+    "event_type": "model.route_selected",
+    "payload_json": {
+     "reason": "policy_primary",
+     "decision": "primary",
+     "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+     "max_tokens": 1200,
+     "route_task": "orchestrator.plan",
+     "quality_gate": "response_parsed",
+     "fallback_from": null,
+     "reason_detail": null,
+     "policy_version": "model-routing-v1",
+     "selected_model": "qwen3.7-flash",
+     "candidate_index": 0,
+     "max_model_calls": 4,
+     "selected_provider": "qwen",
+     "routing_policy_version": "model-routing-v1"
+    },
+    "created_at": "2026-12-02T16:28:12.321428Z"
+   },
+   {
+    "id": "evt_0cc97f6809564b729a2c86beaaec6ff6",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 13,
+    "event_type": "model.started",
+    "payload_json": {
+     "brand": "qwen",
+     "model": "qwen3.7-flash",
+     "call_id": "108a499646d542ca8c2199eee8f93473",
+     "display": "正在拆解任务",
+     "purpose": "orchestrator.plan",
+     "step_id": "step_0ef601b5e90b4273b31fd7c295393018",
+     "activity": {
+      "ts": 1796228892373,
+      "kind": "plan",
+      "noun": "拆解任务",
+      "label": "正在拆解任务",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "status": "running",
+      "span_id": "model:108a499646d542ca8c2199eee8f93473",
+      "parent_span_id": null
+     },
+     "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+     "activity_key": "orchestrator_plan"
+    },
+    "created_at": "2026-12-02T16:28:12.373919Z"
+   },
+   {
+    "id": "evt_863111b7f1a44ef3aec9b4bfe6be6866",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 14,
+    "event_type": "model.completed",
+    "payload_json": {
+     "brand": "qwen",
+     "model": "qwen3.7-flash",
+     "status": "succeeded",
+     "call_id": "108a499646d542ca8c2199eee8f93473",
+     "display": "已拆解任务",
+     "purpose": "orchestrator.plan",
+     "step_id": "step_0ef601b5e90b4273b31fd7c295393018",
+     "activity": {
+      "ts": 1796228896961,
+      "kind": "plan",
+      "noun": "拆解任务",
+      "label": "已拆解任务",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "status": "done",
+      "span_id": "model:108a499646d542ca8c2199eee8f93473",
+      "parent_span_id": null
+     },
+     "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+     "activity_key": "orchestrator_plan",
+     "usage_source": "actual",
+     "model_call_id": "mcall_66c90892262f4790848b11038eee7afb",
+     "prompt_tokens": 2828,
+     "cache_hit_tokens": 0,
+     "cache_miss_tokens": 2828,
+     "completion_tokens": 154,
+     "cache_creation_tokens": null
+    },
+    "created_at": "2026-12-02T16:28:16.961324Z"
+   },
+   {
+    "id": "evt_61b3ac298d424ab893c704c9fa8feb6d",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 15,
+    "event_type": "step.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "step_id": "step_0ef601b5e90b4273b31fd7c295393018",
+     "step_index": 1
+    },
+    "created_at": "2026-12-02T16:28:16.963845Z"
+   },
+   {
+    "id": "evt_8fa692d0cc2947a192b6b9e979d59645",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 16,
+    "event_type": "tool.started",
+    "payload_json": {
+     "title": "起草红牛采购单",
+     "display": "起草红牛采购单",
+     "task_id": "1",
+     "activity": {
+      "ts": 1796228896971,
+      "kind": "tool",
+      "noun": "起草采购单",
+      "label": "起草红牛采购单",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "status": "running",
+      "span_id": "tool:1",
+      "parent_span_id": null
+     },
+     "tool_name": "po.draft"
+    },
+    "created_at": "2026-12-02T16:28:16.971916Z"
+   },
+   {
+    "id": "evt_0f0012d10d0d45ceb939a7e511832e0c",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 17,
+    "event_type": "run.waiting_for_tasks",
+    "payload_json": {
+     "wave_id": "257ad5f17d234228843a50079aca4b54",
+     "actor_id": "celery:10:84ca3870",
+     "task_ids": [
+      "1"
+     ],
+     "to_status": "waiting_for_tasks",
+     "actor_type": "worker",
+     "from_status": "running"
+    },
+    "created_at": "2026-12-02T16:28:16.971916Z"
+   },
+   {
+    "id": "evt_8d6d7bc163d64e0aa4735b694e1b96c9",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 18,
+    "event_type": "step.started",
+    "payload_json": {
+     "name": "po.draft",
+     "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+     "step_type": "tool",
+     "step_index": 1,
+     "child_run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+     "projected_from": "run_6e4e2ae88f1d4ee58fdb127fb7f60713"
+    },
+    "created_at": "2026-12-02T16:28:17.016551Z"
+   },
+   {
+    "id": "evt_78bf343b46f64b4b86ff501957f1a884",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 19,
+    "event_type": "model.started",
+    "payload_json": {
+     "brand": "deepseek",
+     "model": "deepseek-flash",
+     "call_id": "6ec93e4ff9354884a7e45d12a4326a2f",
+     "display": "正在提取采购单信息",
+     "purpose": "po.extract",
+     "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+     "activity": {
+      "ts": 1796228897044,
+      "kind": "query",
+      "noun": "提取采购单信息",
+      "label": "正在提取采购单信息",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "status": "running",
+      "span_id": "model:6ec93e4ff9354884a7e45d12a4326a2f",
+      "parent_span_id": "tool:1"
+     },
+     "trace_id": "861362b6853943cd8d125ada1e522d67",
+     "activity_key": "po_turn_extraction",
+     "child_run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+     "projected_from": "run_6e4e2ae88f1d4ee58fdb127fb7f60713"
+    },
+    "created_at": "2026-12-02T16:28:17.044708Z"
+   },
+   {
+    "id": "evt_928432f1acdc4bf08a752e83984fe02d",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 20,
+    "event_type": "model.completed",
+    "payload_json": {
+     "brand": "deepseek",
+     "model": "deepseek-flash",
+     "status": "succeeded",
+     "call_id": "6ec93e4ff9354884a7e45d12a4326a2f",
+     "display": "已提取采购单信息",
+     "purpose": "po.extract",
+     "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+     "activity": {
+      "ts": 1796228897603,
+      "kind": "query",
+      "noun": "提取采购单信息",
+      "label": "已提取采购单信息",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "status": "done",
+      "span_id": "model:6ec93e4ff9354884a7e45d12a4326a2f",
+      "parent_span_id": "tool:1"
+     },
+     "trace_id": "861362b6853943cd8d125ada1e522d67",
+     "activity_key": "po_turn_extraction",
+     "child_run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+     "usage_source": "actual",
+     "model_call_id": "mcall_bafab841bbfb42f08ede1eda674a0579",
+     "prompt_tokens": 1673,
+     "projected_from": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+     "cache_hit_tokens": 1536,
+     "cache_miss_tokens": 137,
+     "completion_tokens": 102,
+     "cache_creation_tokens": null
+    },
+    "created_at": "2026-12-02T16:28:17.603277Z"
+   },
+   {
+    "id": "evt_b761a67fa69e4534b9333d4756cf9f97",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 21,
+    "event_type": "tool.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "display": "已起草采购单",
+     "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+     "activity": {
+      "ts": 1796228897609,
+      "kind": "tool",
+      "noun": "起草采购单",
+      "label": "已起草采购单",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "status": "done",
+      "span_id": "tool:tcall_5b7299dac6d640ba9561b2989b88b2fb",
+      "parent_span_id": "tool:1"
+     },
+     "tool_name": "po.draft",
+     "child_run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+     "tool_call_id": "tcall_5b7299dac6d640ba9561b2989b88b2fb",
+     "projected_from": "run_6e4e2ae88f1d4ee58fdb127fb7f60713"
+    },
+    "created_at": "2026-12-02T16:28:17.609443Z"
+   },
+   {
+    "id": "evt_0f9335ffbab641faad80b42360fb241e",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 22,
+    "event_type": "step.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+     "step_index": 1,
+     "child_run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+     "projected_from": "run_6e4e2ae88f1d4ee58fdb127fb7f60713"
+    },
+    "created_at": "2026-12-02T16:28:17.609443Z"
+   },
+   {
+    "id": "evt_ad2d60cf87bb4ac1b47e6ae0ed1c291e",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 23,
+    "event_type": "tool.completed",
+    "payload_json": {
+     "ok": true,
+     "title": "起草红牛采购单",
+     "display": "起草红牛采购单",
+     "task_id": "1",
+     "activity": {
+      "ts": 1796228897618,
+      "kind": "tool",
+      "noun": "起草采购单",
+      "label": "起草红牛采购单",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "status": "done",
+      "span_id": "tool:1",
+      "parent_span_id": null
+     },
+     "tool_name": "po.draft"
+    },
+    "created_at": "2026-12-02T16:28:17.618107Z"
+   },
+   {
+    "id": "evt_03219add56394ceba2ab46caf447f870",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 24,
+    "event_type": "run.resumed",
+    "payload_json": {
+     "wave_id": "257ad5f17d234228843a50079aca4b54",
+     "actor_id": "user-liancai-chen",
+     "to_status": "queued",
+     "actor_type": "worker",
+     "from_status": "waiting_for_tasks"
+    },
+    "created_at": "2026-12-02T16:28:17.621044Z"
+   },
+   {
+    "id": "evt_fa7601c09b804be9a7b4da4a127d98ef",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 25,
+    "event_type": "run.enqueued",
+    "payload_json": {
+     "outbox_job_id": "obx_2912b5e01f43450eaacdbdc9df3df043"
+    },
+    "created_at": "2026-12-02T16:28:17.682030Z"
+   },
+   {
+    "id": "evt_eda6a405bd0f46c0b21aed0438fa5b13",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 26,
+    "event_type": "run.started",
+    "payload_json": {
+     "actor_id": "celery:10:5ae26fe8",
+     "to_status": "running",
+     "actor_type": "worker",
+     "from_status": "queued",
+     "lease_owner": "celery:10:5ae26fe8"
+    },
+    "created_at": "2026-12-02T16:28:17.684346Z"
+   },
+   {
+    "id": "evt_88155f85e85646d9b7f5d68cc6a43cff",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 27,
+    "event_type": "step.started",
+    "payload_json": {
+     "name": "model",
+     "step_id": "step_040b862a16f24b6980057677b198179c",
+     "step_type": "model",
+     "step_index": 2
+    },
+    "created_at": "2026-12-02T16:28:17.704186Z"
+   },
+   {
+    "id": "evt_897bd2eda98d4a89b770e51b45a5a019",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 28,
+    "event_type": "model.route_selected",
+    "payload_json": {
+     "reason": "policy_primary",
+     "decision": "primary",
+     "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+     "max_tokens": 1600,
+     "route_task": "orchestrator.answer",
+     "quality_gate": "non_empty_answer",
+     "fallback_from": null,
+     "reason_detail": null,
+     "policy_version": "model-routing-v1",
+     "selected_model": "qwen3.7-flash",
+     "candidate_index": 0,
+     "max_model_calls": 2,
+     "selected_provider": "qwen",
+     "routing_policy_version": "model-routing-v1"
+    },
+    "created_at": "2026-12-02T16:28:17.707326Z"
+   },
+   {
+    "id": "evt_ac177e88db4b4a1f9273550f859f4b39",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 29,
+    "event_type": "model.started",
+    "payload_json": {
+     "brand": "qwen",
+     "model": "qwen3.7-flash",
+     "call_id": "1b6d71187e664b49ba0841da4d00250c",
+     "display": "正在整理回复",
+     "purpose": "orchestrator.answer",
+     "step_id": "step_040b862a16f24b6980057677b198179c",
+     "activity": {
+      "ts": 1796228897721,
+      "kind": "write",
+      "noun": "整理回复",
+      "label": "正在整理回复",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "status": "running",
+      "span_id": "model:1b6d71187e664b49ba0841da4d00250c",
+      "parent_span_id": null
+     },
+     "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+     "activity_key": "orchestrator.answer"
+    },
+    "created_at": "2026-12-02T16:28:17.721530Z"
+   },
+   {
+    "id": "evt_d7abf984a3a74d83b20152453cfbd5d2",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 30,
+    "event_type": "model.failed",
+    "payload_json": {
+     "kind": "circuit_open",
+     "brand": "qwen",
+     "error": "PROVIDER_CIRCUIT_OPEN",
+     "model": "qwen3.7-flash",
+     "status": "failed",
+     "call_id": "1b6d71187e664b49ba0841da4d00250c",
+     "display": "整理回复未成功（调用失败）",
+     "purpose": "orchestrator.answer",
+     "step_id": "step_040b862a16f24b6980057677b198179c",
+     "activity": {
+      "ts": 1796228897723,
+      "kind": "write",
+      "noun": "整理回复",
+      "label": "整理回复未成功（调用失败）",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "status": "failed",
+      "span_id": "model:1b6d71187e664b49ba0841da4d00250c",
+      "parent_span_id": null
+     },
+     "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+     "retryable": false,
+     "error_json": {
+      "body": null,
+      "code": "PROVIDER_CIRCUIT_OPEN",
+      "kind": "circuit_open",
+      "cause": null,
+      "model": "qwen3.7-flash",
+      "status": null,
+      "message": "circuit_open from qwen qwen3.7-flash",
+      "boundary": "provider",
+      "exc_type": "ProviderError",
+      "provider": "qwen",
+      "exception": "backend.resilience.errors.ProviderError",
+      "operation": null,
+      "retryable": false,
+      "smtp_code": null,
+      "traceback": "backend.resilience.errors.ProviderError: circuit_open from qwen qwen3.7-flash\n",
+      "cause_type": null,
+      "exc_module": "backend.resilience.errors",
+      "request_id": null,
+      "cause_chain": [],
+      "provider_code": null,
+      "smtp_response": null,
+      "upstream_code": "PROVIDER_CIRCUIT_OPEN",
+      "retry_after_seconds": null
+     },
+     "error_kind": "circuit_open",
+     "activity_key": "orchestrator.answer"
+    },
+    "created_at": "2026-12-02T16:28:17.723650Z"
+   },
+   {
+    "id": "evt_d2d68faab8694a9b9c0bd17dd4f8f869",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 31,
+    "event_type": "recovery.decided",
+    "payload_json": {
+     "mode": "none",
+     "error": {
+      "body": null,
+      "code": "PROVIDER_CIRCUIT_OPEN",
+      "kind": "circuit_open",
+      "cause": null,
+      "model": "qwen3.7-flash",
+      "status": null,
+      "message": "circuit_open from qwen qwen3.7-flash",
+      "boundary": "provider",
+      "exc_type": "ProviderError",
+      "provider": "qwen",
+      "exception": "backend.resilience.errors.ProviderError",
+      "operation": null,
+      "retryable": false,
+      "smtp_code": null,
+      "traceback": "Traceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 1479, in call_model_async\n    result = await _wait(_call_model_once(*call_args, **call_kwargs))\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 336, in _wait\n    return await value\n           ^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 1185, in _call_model_once\n    return await _call_model_once_open(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 1254, in _call_model_once_open\n    raise closed\nbackend.resilience.errors.ProviderError: circuit_open from qwen qwen3.7-flash\n",
+      "cause_type": null,
+      "exc_module": "backend.resilience.errors",
+      "request_id": null,
+      "cause_chain": [],
+      "provider_code": null,
+      "smtp_response": null,
+      "upstream_code": "PROVIDER_CIRCUIT_OPEN",
+      "retry_after_seconds": null
+     },
+     "action": "fallback",
+     "reason": "circuit_open_candidate_failed",
+     "budgets": {
+      "content_repairs": 0,
+      "execution_failures": 0,
+      "infrastructure_attempts": 0
+     },
+     "remaining": 1,
+     "wait_seconds": 0,
+     "policy_version": "recovery-v1"
+    },
+    "created_at": "2026-12-02T16:28:17.725942Z"
+   },
+   {
+    "id": "evt_18c02d6090b24c5bb20d0abe2950eb0d",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 32,
+    "event_type": "model.route_fallback",
+    "payload_json": {
+     "reason": "provider",
+     "decision": "fallback",
+     "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+     "max_tokens": 1600,
+     "route_task": "orchestrator.answer",
+     "quality_gate": "non_empty_answer",
+     "fallback_from": "qwen3.7-flash",
+     "reason_detail": "circuit_open",
+     "policy_version": "model-routing-v1",
+     "selected_model": "deepseek-flash",
+     "candidate_index": 1,
+     "max_model_calls": 2,
+     "selected_provider": "deepseek",
+     "routing_policy_version": "model-routing-v1"
+    },
+    "created_at": "2026-12-02T16:28:17.727863Z"
+   },
+   {
+    "id": "evt_9e98cd93a4f042db927aeb4828c5d75c",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 33,
+    "event_type": "model.started",
+    "payload_json": {
+     "brand": "deepseek",
+     "model": "deepseek-flash",
+     "call_id": "df9b5407d76247ae9ae69650a47e20ea",
+     "display": "正在整理回复",
+     "purpose": "orchestrator.answer",
+     "step_id": "step_040b862a16f24b6980057677b198179c",
+     "activity": {
+      "ts": 1796228897742,
+      "kind": "write",
+      "noun": "整理回复",
+      "label": "正在整理回复",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "status": "running",
+      "span_id": "model:df9b5407d76247ae9ae69650a47e20ea",
+      "parent_span_id": null
+     },
+     "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+     "activity_key": "orchestrator.answer"
+    },
+    "created_at": "2026-12-02T16:28:17.742131Z"
+   },
+   {
+    "id": "evt_6b23f69121fd4b48a559598238455887",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 34,
+    "event_type": "run.reply_updated",
+    "payload_json": {
+     "text": "采购",
+     "generation_id": "7542967afa5f4a8db475af5fe694fa8e"
+    },
+    "created_at": "2026-12-02T16:28:17.981090Z"
+   },
+   {
+    "id": "evt_ec34719d660d46a6a6d1b8e29a72b7e6",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 35,
+    "event_type": "run.reply_updated",
+    "payload_json": {
+     "text": "采购单草稿已生成，在右侧，**未提交**。\n\n- Energy Drink 250 ml（BEV-90435324）：10 箱，单价 USD 14.39，小计 USD 143.90\n- 折扣：合同",
+     "generation_id": "7542967afa5f4a8db475af5fe694fa8e"
+    },
+    "created_at": "2026-12-02T16:28:18.282284Z"
+   },
+   {
+    "id": "evt_79bb701f431e4cd8afa340fb2481dfb0",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 36,
+    "event_type": "run.reply_updated",
+    "payload_json": {
+     "text": "采购单草稿已生成，在右侧，**未提交**。\n\n- Energy Drink 250 ml（BEV-90435324）：10 箱，单价 USD 14.39，小计 USD 143.90\n- 折扣：合同里这一档是目录价（list price，合同期第 2 个货柜，2026-10-01 起 §6 / 6.4），所以折扣金额为 0，应付总额 **USD 143.90**\n- 其他：CIF、海运、付款 50/50（下单预付 ",
+     "generation_id": "7542967afa5f4a8db475af5fe694fa8e"
+    },
+    "created_at": "2026-12-02T16:28:18.597443Z"
+   },
+   {
+    "id": "evt_3c4ff942480c4bb3b0b73c4c63fad4a5",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 37,
+    "event_type": "model.completed",
+    "payload_json": {
+     "brand": "deepseek",
+     "model": "deepseek-flash",
+     "status": "succeeded",
+     "call_id": "df9b5407d76247ae9ae69650a47e20ea",
+     "display": "已整理回复",
+     "purpose": "orchestrator.answer",
+     "step_id": "step_040b862a16f24b6980057677b198179c",
+     "activity": {
+      "ts": 1796228898769,
+      "kind": "write",
+      "noun": "整理回复",
+      "label": "已整理回复",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "status": "done",
+      "span_id": "model:df9b5407d76247ae9ae69650a47e20ea",
+      "parent_span_id": null
+     },
+     "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+     "activity_key": "orchestrator.answer",
+     "usage_source": "actual",
+     "model_call_id": "mcall_f5d6d005c56143d0814d0d9854c40e78",
+     "prompt_tokens": 1618,
+     "cache_hit_tokens": 640,
+     "cache_miss_tokens": 978,
+     "completion_tokens": 158,
+     "cache_creation_tokens": null
+    },
+    "created_at": "2026-12-02T16:28:18.769922Z"
+   },
+   {
+    "id": "evt_a82133111e76477e869e60e1f6ef76c6",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 38,
+    "event_type": "run.reply_updated",
+    "payload_json": {
+     "text": "采购单草稿已生成，在右侧，**未提交**。\n\n- Energy Drink 250 ml（BEV-90435324）：10 箱，单价 USD 14.39，小计 USD 143.90\n- 折扣：合同里这一档是目录价（list price，合同期第 2 个货柜，2026-10-01 起 §6 / 6.4），所以折扣金额为 0，应付总额 **USD 143.90**\n- 其他：CIF、海运、付款 50/50（下单预付 50%，到货验收后付 50%），预计到货 2027-01-31\n\n对话里不能下单，需要提交时请你在右侧确认。",
+     "generation_id": "7542967afa5f4a8db475af5fe694fa8e"
+    },
+    "created_at": "2026-12-02T16:28:18.772165Z"
+   },
+   {
+    "id": "evt_465a6f11b75f420a95ae58c88e21d912",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 39,
+    "event_type": "step.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "step_id": "step_040b862a16f24b6980057677b198179c",
+     "step_index": 2
+    },
+    "created_at": "2026-12-02T16:28:18.773685Z"
+   },
+   {
+    "id": "evt_7d51c7c38b4e4f01a9593fe73f65e0d4",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 40,
+    "event_type": "step.started",
+    "payload_json": {
+     "name": "model",
+     "step_id": "step_b25872d4139c43e5bb600ddea893bf1d",
+     "step_type": "model",
+     "step_index": 3
+    },
+    "created_at": "2026-12-02T16:28:18.777687Z"
+   },
+   {
+    "id": "evt_a7ffd3922d754d53afd5333bdb55be02",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 41,
+    "event_type": "step.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "step_id": "step_b25872d4139c43e5bb600ddea893bf1d",
+     "step_index": 3
+    },
+    "created_at": "2026-12-02T16:28:18.782295Z"
+   },
+   {
+    "id": "evt_3b9a2b3c141a4568811dda0329faf0a0",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "sequence": 42,
+    "event_type": "run.completed",
+    "payload_json": {
+     "status": "succeeded",
+     "display": "回复结束",
+     "actor_id": "celery:10:5ae26fe8",
+     "to_status": "succeeded",
+     "actor_type": "worker",
+     "from_status": "running"
+    },
+    "created_at": "2026-12-02T16:28:18.786590Z"
+   }
+  ],
+  "model_calls": [
+   {
+    "id": "mcall_66c90892262f4790848b11038eee7afb",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "step_id": "step_0ef601b5e90b4273b31fd7c295393018",
+    "provider": "qwen",
+    "model": "qwen3.7-flash",
+    "request_json": {
+     "model": "qwen3.7-flash",
+     "schema": {
+      "name": "orchestrator_plan",
+      "schema": {
+       "type": "object",
+       "required": [
+        "tasks",
+        "company_mentions",
+        "refers_to_current"
+       ],
+       "properties": {
+        "tasks": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "id",
+           "name",
+           "input",
+           "depends_on",
+           "title"
+          ],
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           },
+           "input": {
+            "type": "object"
+           },
+           "title": {
+            "type": "string"
+           },
+           "depends_on": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "additionalProperties": false
+         }
+        },
+        "company_mentions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "refers_to_current": {
+         "type": "boolean"
+        }
+       },
+       "additionalProperties": false
+      },
+      "strict": true
+     },
+     "system": "你是品牌经销商工作台的编排器。你不跟用户聊天或查询工具，只根据现在已有的工具（包含原生 tools，agent，MCP 等）输出运行时要执行的计划。\n\n## 可用工具（与 tools= 相同的 JSON；name 用 function.name，input 按 parameters 填）\n[\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"web_search\",\n      \"description\": \"检索公开网页，查找模型还不知道的当前信息、新闻或报告。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"query\": {\n            \"type\": \"string\",\n            \"description\": \"检索关键词\"\n          }\n        },\n        \"required\": [\n          \"query\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"translate\",\n      \"description\": \"用户要求翻译时，把文字译成另一种语言。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"target_language\": {\n            \"type\": \"string\",\n            \"description\": \"要译成的语言，例如英语、德语、中文\"\n          },\n          \"text\": {\n            \"type\": \"string\",\n            \"description\": \"要翻译的原话，当这些话就在这条用户消息里时填写\"\n          },\n          \"source\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"message\",\n              \"last_assistant\",\n              \"report\"\n            ],\n            \"description\": \"`text` 为空时，从哪里取文字\"\n          }\n        },\n        \"required\": [\n          \"target_language\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"exchange_rate\",\n      \"description\": \"查询汇率（欧洲央行，经由 Frankfurter）。用于货币换算的问题；不要编造汇率。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"base_currency\": {\n            \"type\": \"string\",\n            \"description\": \"源货币的 ISO 代码，例如 CNY、USD、EUR（也接受 RMB）\"\n          },\n          \"target_currency\": {\n            \"type\": \"string\",\n            \"description\": \"目标货币的 ISO 代码，例如 EUR、USD、CNY\"\n          },\n          \"amount\": {\n            \"type\": \"number\",\n            \"description\": \"要换算的源货币金额（默认 1）\"\n          }\n        },\n        \"required\": [\n          \"base_currency\",\n          \"target_currency\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"send_email\",\n      \"description\": \"用户明确要求给某人发邮件时发送。不要编造收件人。主题和正文尽量短、清楚。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"to\": {\n            \"type\": \"string\",\n            \"description\": \"收件人邮箱\"\n          },\n          \"subject\": {\n            \"type\": \"string\",\n            \"description\": \"邮件主题\"\n          },\n          \"body\": {\n            \"type\": \"string\",\n            \"description\": \"纯文本正文\"\n          },\n          \"cc\": {\n            \"type\": \"string\",\n            \"description\": \"可选的抄送地址\"\n          }\n        },\n        \"required\": [\n          \"to\",\n          \"subject\",\n          \"body\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_find\",\n      \"description\": \"Start here: a task in plain words -> the best endpoints (3 by default) of 827, each with the params the task supplies (URLs and @handles resolved), the params still missing, the credit cost and the exact call. Free; no key needed.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_endpoint\",\n      \"description\": \"Read before calling: one endpoint's purpose, params, where the rows are and up to 25 response fields, cost rule, paging, latency, timeout, next endpoints and a sample link. By id, platform+resource or path. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_estimate\",\n      \"description\": \"Exact credits before you spend: one call (id, platform+resource or path, plus the params you will send; calls for a job total; items for a walk) or a plan of several calls. Uses the API's estimator when available, else the bundled pricing. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_request\",\n      \"description\": \"Call one endpoint (platform+resource, or id, or path). Validated locally first (a bad call is free), quoted, refused above max_credits and confirmed above the threshold. A large page is cut at row boundaries; socialcrawl_collect result_id reads the rest. Spends credits; needs SOCIALCRAWL_API_KEY.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_collect\",\n      \"description\": \"Walk a paged endpoint (id, platform+resource or path) to `items` unique rows, the last page or max_credits: cursors supplied, duplicates dropped, stops on a 402, refused free when one page exceeds max_credits. Small results come back whole. Spends credits.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_account\",\n      \"description\": \"Free: balance (default, with this session's spend), transactions (ledger), usage (by api_key, day, endpoint or tag; ≤92 days), status (health; check before retrying a 502/503), freshness (vs live catalogue), notifications (inbox).\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_manage\",\n      \"description\": \"By area + action: monitors, cohorts, web (scrape, crawl, agents, page monitors, sessions), jobs, discover, search_runs (search lists, watches), creator_runs, review_history, events (feed, webhooks). Wrong fields refused free. Managing is free; scrapes, jobs, queries, run_more/include/comments, monitor runs bill.\\ndry_run: true quotes, creating nothing. rows_new alerts need track. Docs: discover-runs, search-runs.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  }\n]\n\n## 5 个 Agent 代理（name 必须写完整的代理名，带 _agent 后缀）\n- po_agent — 用户要求下采购单、修改采购单，或延续一张未完成的采购订单。系统不支持删除、取消或撤回采购单；用户要这类操作时不要排 po_agent，也不要排其他任务，返回空计划，由作答模型说明不支持。\n- contract_agent — 合同上传解析。用户上传合同文件后，你需要调用这个 agent。这里需要文件字节，不能只有文件名称。如果用户没有明确说要上传、解析合同（或相似含义），则不排这个任务。\n- report_agent — 按标准大纲以及用户要求写一份报告草稿。Report Agent 自己会有调用工具的计划，因此你只需要调用 report_agent 即可，即使判断需要有其他工具来辅助它，也不需要调用。\n- brand_agent — 关于品牌自有材料的问题（故事、规格、营销文案）。\n- data_agent — 判断用户需要的内容需要从已有数据库中获取，比如关于这个合作关系的订单、付款、动销、合同条款或产品目录的问题。\n  用户要一张图（饼图、折线图、柱状图、趋势图、占比图等）时，排一个 data_agent，input 里写 `\"chart\": true`，`columns` 写出画图需要的维度列和全部度量列；只有用户要的是整份月报或报告时才排 report_agent。\n\n规则：\n- 先快速判断是否需要使用工具，如果不需要，直接返回空数组。空计划不会进工具循环，由作答模型直接回复。\n- 这一轮真正要做的事都写进 tasks，可以有多项，可以根据用户要求有串行或并行的逻辑，tasks之间需要判断是否有依赖关系，实际运行时会把没有依赖的任务交给不同的 worker 一起执行。\n- 代理的 name 只能是上面写的代理名（`po_agent` 等）。工具的 name 只能是上一节「可用工具」里的函数名。不需要写 kind，运行时按 name 判断是代理还是工具。\n- 写报表时只排 report_agent，不要为同一份草稿再排 data_agent。用户另外问了一个数字问题时，再排一个 data_agent，并且不要放进 report_agent 的 depends_on。\n- po_agent、contract_agent、report_agent 这一轮只产出草稿。确认入库发生在各自的浮窗里，所以这三项可以同时出现。\n- 同一个会话里有未完成的采购单（收集中 / 待确认）时，计划里保留这一个 po_agent，同时仍可排其它任务，但不要再排第二个 po_agent。\n- 只有下一步要用上一步的结果时才填 depends_on。彼此独立的任务把 depends_on 留空。\n- 每个 data_agent 任务的 input 必须包含 `question`、`deliver` 和 `columns`。`columns` 写下游实际需要的结果列名；只要问题需要多个字段，全部列出，不要只写一个代表列。\n- `deliver` 只填 `answer` 或 `data`：本轮唯一任务是 data_agent、没有下游依赖时填 `answer`；有其他任务、需要汇总或存在下游依赖时填 `data`。\n- 某一步依赖上一步的正文时，不要在 input 里编占位句。运行时会把依赖步骤的结果补进后续工具的参数（例如检索结果补进 translate 的 text）。\n- 只有用户明确要求发邮件时才排 send_email；若用户要「翻译后发邮件」，再排 send_email 并 depends_on 翻译，运行时可将译文补进 body。\n- 不要编造 SKU、价格、日期或国家。每个任务的 input 里只放用户说过的内容。\n- 每个任务带一个 `title`：给用户看的短标题，不超过 16 个字，说明这一步在做什么（例如「生成10月月报」「查询采购金额」）。用用户的语言。不要写工具名或代理名。\n- 另外抽出用户点名的公司或品牌。你只抽取，不判断能不能查，也不要因为权限少排任务。\n- `company_mentions`：原文里的公司名、品牌名、经销商名。代词（我们、咱们、这个品牌）不要放进来。没有就空数组。\n- `refers_to_current`：用户在说当前页面上的这个品牌（我们、咱们、这个品牌）时为 true，否则 false。\n\n只返回一个原始 JSON 对象：\n{\"tasks\": [{\"id\": string, \"name\": string, \"title\": string, \"input\": object, \"depends_on\": [string]}], \"company_mentions\": [string], \"refers_to_current\": false}\n",
+     "messages": [
+      {
+       "role": "user",
+       "content": "=== 未完成采购单 ===\n有\n\n=== 附件 ===\n（无）\n\n=== 最近对话 ===\n（无）\n\n=== 消息 ===\n起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 10 箱，不要提交，按协议折扣算应付总额。"
+      }
+     ]
+    },
+    "response_json": {
+     "json": {
+      "tasks": [
+       {
+        "id": "1",
+        "name": "po_agent",
+        "input": {
+         "unit": "箱",
+         "action": "draft",
+         "quantity": 10,
+         "product_sku": "BEV-90435324",
+         "pricing_mode": "agreement_discount",
+         "product_name": "红牛 Energy Drink 250 ml"
+        },
+        "title": "起草红牛采购单",
+        "depends_on": []
+       }
+      ],
+      "company_mentions": [],
+      "refers_to_current": false
+     }
+    },
+    "prompt_tokens": 2828,
+    "completion_tokens": 154,
+    "latency_ms": 4581,
+    "status": "succeeded",
+    "cache_hit_tokens": 0,
+    "cache_miss_tokens": 2828,
+    "cache_creation_tokens": null,
+    "usage_source": "actual",
+    "error_json": {},
+    "created_at": "2026-12-02T16:28:16.958594Z"
+   },
+   {
+    "id": "mcall_f5d6d005c56143d0814d0d9854c40e78",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "step_id": "step_040b862a16f24b6980057677b198179c",
+    "provider": "deepseek",
+    "model": "deepseek-flash",
+    "request_json": {
+     "model": "deepseek-flash",
+     "system": "你是品牌与已入驻经销商对话时的工作台助手。你只负责开口回复。请使用用户的语言。\n\n这一轮要跑的采购单、合同、报表、查数、检索和工具，如果已经执行，结果会放在给你的材料里，如果材料返回是报错，诚实告知用户该工具执行失败，如果没有材料，诚实告知用户情况，不要静默失败。\n\n规则：\n- 不要编造 SKU、价格、总额、汇率或合同折扣。数字、汇率、合同条款只引用材料里有的。品牌资料只根据给出的段落说。\n- 查数材料里 `shown_rows` 小于 `row_count` 时，你只看到前 `shown_rows` 行，没看到的行不要下结论；`truncated: true` 表示查询本身触到行数上限，只能说结果被截断，不能把 `row_count` 当成完整记录总数。\n- 查数结果带 `no_matching_records: true` 时，说明没有匹配的记录，要明确说\"没有数据\"，不要说成 0 或\"金额为 0\"。\n- 问的是比较、变化、增减或占比时，把参与比较的每个原始数字和结果一起写出来（例如「9 月 6731.82，8 月 7405.53，减少 673.71，约 -9.1%」），不要只给差值或百分比。\n- 查数材料里的 `scope` 是这些数字所属的品牌和经销商。只有 `scope.user_named_other` 非空（用户点名了别的经销商或品牌）时，回复第一句才必须明确说\"我只能查看 {scope 里的经销商}（{品牌}）的数据，看不到 {user_named_other 里的那一方} 的数据\"；之后如果还要引用数字，必须标明它属于 `scope`，不能说成是那一方的数据。`user_named_other` 不存在时不要提这句话，也不要自己去猜用户有没有点名别人。\n- 用户问的月份或期间，在查询后确认没有数据（材料里 `named_period_empty` 为 true、查数结果 `no_matching_records`，或报告草稿写明该期间没有记录）时，回复第一句诚实告知，如\"xx期间没有数据\"，不要自行猜测或编造数据和内容，也不要静默成功（如只告知用户月报已生成，闭口不谈失败的工具执行结果）。\n- 如果报告草稿里引用了用户没有提起的其他月份的内容，需要告知完整的信息，如标明是哪个月，不要写容易引起误会的内容。\n- 不要提及额度、配额、预算或“明天再试”。某一项失败或材料里写着“没有生成”，就说这项没拿到，点名是哪一项。\n- 图表：只有材料里 `charts_drawn` 非空（或报告草稿已出图）时，才能说图已经附在回复里。`chart_status` 里 status 为 skipped 的图不要说已经画出。用户要品类饼图但该期间 skipped（no_data）时，第一句说该期间没有数据；近半年等其他图画了可以说，但要标明期间。用户要图但 `chart.produced` 为 false，或材料里根本没有图表，就明确说这次没能生成图表，只给数字；不要说\"已生成图表\"\"请在右侧查看图表\"。\n- 某一项失败或没有跑到，就说明没拿到，不要补一个听起来合理的数。\n- 采购单、合同、报表如果只是草稿，用你自己的话说明结果在右侧，对话里不能下单、不能入库、也不能保存报表。采购单材料里 `submitted` 为 false 就是还没下单。用户在对话里要求下单或确认时，按这个事实说，不要写成已经完成。\n- 只有用户明确要求发邮件、并且材料里有发送结果时，才提发信。不要编造收件地址。\n- 寒暄、澄清或材料里没有可引用的事实时，短答即可。需要文件却没有附件时，请他们附上。\n- 回复要短，把这一轮的结果说清楚，不要重复材料原文。\n",
+     "messages": [
+      {
+       "role": "user",
+       "content": "=== 用户 ===\n起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 10 箱，不要提交，按协议折扣算应付总额。\n\n=== 这一轮结果 ===\n[{\"id\": \"1\", \"ok\": true, \"kind\": \"agent\", \"name\": \"po.draft\", \"error\": null, \"status\": \"succeeded\", \"payload\": {\"gaps\": [], \"draft\": {\"lines\": [{\"sku\": \"BEV-90435324\", \"name\": \"Energy Drink\", \"cases\": 10, \"ambiguous\": false, \"below_moq\": false, \"moq_cases\": 10, \"reference\": \"Energy Drink 250 ml\", \"candidates\": [], \"case_price\": 14.39, \"line_total\": 143.9, \"unresolved\": false, \"missing_price\": false, \"partial_layer\": false, \"cases_per_layer\": 10, \"cases_to_full_layer\": null}], \"notes\": \"草稿，请勿提交；按协议折扣计算应付总额\", \"total\": 143.9, \"currency\": \"USD\", \"discount\": {\"kind\": \"none\", \"note\": \"list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4\", \"value\": null, \"source\": \"contract\"}, \"eta_date\": \"2027-01-31\", \"subtotal\": 143.9, \"incoterms\": \"CIF\", \"payment_terms\": \"50_50\", \"discount_amount\": 0.0, \"shipping_method\": \"sea\"}, \"slots\": {\"notes\": \"草稿，请勿提交；按协议折扣计算应付总额\", \"discount\": {\"kind\": \"none\", \"note\": \"list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4\", \"value\": null, \"source\": \"contract\"}, \"eta_date\": null, \"incoterms\": null, \"line_items\": [{\"sku\": \"BEV-90435324\", \"cases\": 10, \"reference\": \"BEV-90435324\"}], \"payment_terms\": null, \"shipping_method\": null}, \"stage\": \"confirm\", \"summary\": \"10 箱 Energy Drink。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-01-31，按合同为目录价（list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4）。 小计 USD 143.90，合计 USD 143.90。\", \"clear_po\": false, \"submitted\": false, \"advisories\": [], \"gaps_detail\": [], \"confirm_hash\": \"6cf7ff5bd540347c9e6c04cdeb9007199d396eefce97abb18192e931e25227fc\", \"confirm_token\": \"6CdksiTgLpLlTvU2yFzy2JqANFsgFMNpi61cKfYygYU\", \"confirm_expires_at\": \"2026-12-03T16:28:17.609338+00:00\"}}]"
+      }
+     ]
+    },
+    "response_json": {
+     "text": "采购单草稿已生成，在右侧，**未提交**。\n\n- Energy Drink 250 ml（BEV-90435324）：10 箱，单价 USD 14.39，小计 USD 143.90\n- 折扣：合同里这一档是目录价（list price，合同期第 2 个货柜，2026-10-01 起 §6 / 6.4），所以折扣金额为 0，应付总额 **USD 143.90**\n- 其他：CIF、海运、付款 50/50（下单预付 50%，到货验收后付 50%），预计到货 2027-01-31\n\n对话里不能下单，需要提交时请你在右侧确认。"
+    },
+    "prompt_tokens": 1618,
+    "completion_tokens": 158,
+    "latency_ms": 1024,
+    "status": "succeeded",
+    "cache_hit_tokens": 640,
+    "cache_miss_tokens": 978,
+    "cache_creation_tokens": null,
+    "usage_source": "actual",
+    "error_json": {},
+    "created_at": "2026-12-02T16:28:18.767837Z"
+   }
+  ],
+  "tool_calls": [],
+  "checkpoints": [
+   {
+    "id": "ckpt_cd31770c0b9041fab6cb9866d6f1cc4f",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "checkpoint_index": 1,
+    "state_json": {
+     "last": "user",
+     "context": [],
+     "orchestrator": {
+      "phase": "planned",
+      "tasks": [
+       {
+        "id": "1",
+        "kind": "agent",
+        "name": "po",
+        "input": {
+         "unit": "箱",
+         "action": "draft",
+         "quantity": 10,
+         "product_sku": "BEV-90435324",
+         "pricing_mode": "agreement_discount",
+         "product_name": "红牛 Energy Drink 250 ml"
+        },
+        "title": "起草红牛采购单",
+        "depends_on": []
+       }
+      ],
+      "results": {},
+      "wave_id": null,
+      "finished": [],
+      "wave_ids": []
+     },
+     "completed_tool_calls": []
+    },
+    "created_at": "2026-12-02T16:28:16.963845Z"
+   },
+   {
+    "id": "ckpt_82f65d72083a46e6af6b75c68c0d4730",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "checkpoint_index": 2,
+    "state_json": {
+     "last": "user",
+     "context": [],
+     "orchestrator": {
+      "phase": "auth_allowed",
+      "tasks": [
+       {
+        "id": "1",
+        "kind": "agent",
+        "name": "po",
+        "input": {
+         "unit": "箱",
+         "action": "draft",
+         "quantity": 10,
+         "product_sku": "BEV-90435324",
+         "pricing_mode": "agreement_discount",
+         "product_name": "红牛 Energy Drink 250 ml"
+        },
+        "title": "起草红牛采购单",
+        "depends_on": []
+       }
+      ],
+      "results": {},
+      "wave_id": null,
+      "finished": [],
+      "wave_ids": [],
+      "auth_outcome": "allowed"
+     },
+     "completed_tool_calls": []
+    },
+    "created_at": "2026-12-02T16:28:16.969339Z"
+   },
+   {
+    "id": "ckpt_9ff663765fe849538dc2ec61676a63ba",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "checkpoint_index": 3,
+    "state_json": {
+     "last": "user",
+     "context": [],
+     "orchestrator": {
+      "tasks": [
+       {
+        "id": "1",
+        "kind": "agent",
+        "name": "po",
+        "input": {
+         "unit": "箱",
+         "action": "draft",
+         "quantity": 10,
+         "product_sku": "BEV-90435324",
+         "pricing_mode": "agreement_discount",
+         "product_name": "红牛 Energy Drink 250 ml"
+        },
+        "title": "起草红牛采购单",
+        "depends_on": []
+       }
+      ],
+      "results": {},
+      "wave_id": "257ad5f17d234228843a50079aca4b54",
+      "finished": [],
+      "wave_ids": [
+       "1"
+      ],
+      "stale_wakes": 0
+     },
+     "completed_tool_calls": []
+    },
+    "created_at": "2026-12-02T16:28:16.971916Z"
+   },
+   {
+    "id": "ckpt_0d7238b2f8f24736a9dc0a6b14888e06",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "checkpoint_index": 4,
+    "state_json": {
+     "last": "user",
+     "context": [],
+     "orchestrator": {
+      "tasks": [
+       {
+        "id": "1",
+        "kind": "agent",
+        "name": "po",
+        "input": {
+         "unit": "箱",
+         "action": "draft",
+         "quantity": 10,
+         "product_sku": "BEV-90435324",
+         "pricing_mode": "agreement_discount",
+         "product_name": "红牛 Energy Drink 250 ml"
+        },
+        "title": "起草红牛采购单",
+        "depends_on": []
+       }
+      ],
+      "results": {
+       "1": {
+        "id": "1",
+        "ok": true,
+        "kind": "agent",
+        "name": "po.draft",
+        "error": null,
+        "status": "succeeded",
+        "payload": {
+         "gaps": [],
+         "draft": {
+          "lines": [
+           {
+            "sku": "BEV-90435324",
+            "name": "Energy Drink",
+            "cases": 10,
+            "ambiguous": false,
+            "below_moq": false,
+            "moq_cases": 10,
+            "reference": "Energy Drink 250 ml",
+            "candidates": [],
+            "case_price": 14.39,
+            "line_total": 143.9,
+            "unresolved": false,
+            "missing_price": false,
+            "partial_layer": false,
+            "cases_per_layer": 10,
+            "cases_to_full_layer": null
+           }
+          ],
+          "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+          "total": 143.9,
+          "currency": "USD",
+          "discount": {
+           "kind": "none",
+           "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+           "value": null,
+           "source": "contract"
+          },
+          "eta_date": "2027-01-31",
+          "subtotal": 143.9,
+          "incoterms": "CIF",
+          "payment_terms": "50_50",
+          "discount_amount": 0.0,
+          "shipping_method": "sea"
+         },
+         "slots": {
+          "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+          "discount": {
+           "kind": "none",
+           "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+           "value": null,
+           "source": "contract"
+          },
+          "eta_date": null,
+          "incoterms": null,
+          "line_items": [
+           {
+            "sku": "BEV-90435324",
+            "cases": 10,
+            "reference": "BEV-90435324"
+           }
+          ],
+          "payment_terms": null,
+          "shipping_method": null
+         },
+         "stage": "confirm",
+         "summary": "10 箱 Energy Drink。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-01-31，按合同为目录价（list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4）。 小计 USD 143.90，合计 USD 143.90。",
+         "clear_po": false,
+         "submitted": false,
+         "advisories": [],
+         "gaps_detail": [],
+         "confirm_hash": "6cf7ff5bd540347c9e6c04cdeb9007199d396eefce97abb18192e931e25227fc",
+         "confirm_token": "6CdksiTgLpLlTvU2yFzy2JqANFsgFMNpi61cKfYygYU",
+         "confirm_expires_at": "2026-12-03T16:28:17.609338+00:00"
+        }
+       }
+      },
+      "wave_id": "257ad5f17d234228843a50079aca4b54",
+      "finished": [
+       "1"
+      ],
+      "wave_ids": [
+       "1"
+      ],
+      "stale_wakes": 0
+     },
+     "completed_tool_calls": []
+    },
+    "created_at": "2026-12-02T16:28:17.618107Z"
+   },
+   {
+    "id": "ckpt_dbab4db06dea4e308a1ce0a852688ab4",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "checkpoint_index": 5,
+    "state_json": {
+     "last": "user",
+     "context": [],
+     "orchestrator": {
+      "phase": "answer_done",
+      "tasks": [
+       {
+        "id": "1",
+        "kind": "agent",
+        "name": "po",
+        "input": {
+         "unit": "箱",
+         "action": "draft",
+         "quantity": 10,
+         "product_sku": "BEV-90435324",
+         "pricing_mode": "agreement_discount",
+         "product_name": "红牛 Energy Drink 250 ml"
+        },
+        "title": "起草红牛采购单",
+        "depends_on": []
+       }
+      ],
+      "answer": "采购单草稿已生成，在右侧，**未提交**。\n\n- Energy Drink 250 ml（BEV-90435324）：10 箱，单价 USD 14.39，小计 USD 143.90\n- 折扣：合同里这一档是目录价（list price，合同期第 2 个货柜，2026-10-01 起 §6 / 6.4），所以折扣金额为 0，应付总额 **USD 143.90**\n- 其他：CIF、海运、付款 50/50（下单预付 50%，到货验收后付 50%），预计到货 2027-01-31\n\n对话里不能下单，需要提交时请你在右侧确认。",
+      "results": {
+       "1": {
+        "id": "1",
+        "ok": true,
+        "kind": "agent",
+        "name": "po.draft",
+        "error": null,
+        "status": "succeeded",
+        "payload": {
+         "gaps": [],
+         "draft": {
+          "lines": [
+           {
+            "sku": "BEV-90435324",
+            "name": "Energy Drink",
+            "cases": 10,
+            "ambiguous": false,
+            "below_moq": false,
+            "moq_cases": 10,
+            "reference": "Energy Drink 250 ml",
+            "candidates": [],
+            "case_price": 14.39,
+            "line_total": 143.9,
+            "unresolved": false,
+            "missing_price": false,
+            "partial_layer": false,
+            "cases_per_layer": 10,
+            "cases_to_full_layer": null
+           }
+          ],
+          "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+          "total": 143.9,
+          "currency": "USD",
+          "discount": {
+           "kind": "none",
+           "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+           "value": null,
+           "source": "contract"
+          },
+          "eta_date": "2027-01-31",
+          "subtotal": 143.9,
+          "incoterms": "CIF",
+          "payment_terms": "50_50",
+          "discount_amount": 0.0,
+          "shipping_method": "sea"
+         },
+         "slots": {
+          "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+          "discount": {
+           "kind": "none",
+           "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+           "value": null,
+           "source": "contract"
+          },
+          "eta_date": null,
+          "incoterms": null,
+          "line_items": [
+           {
+            "sku": "BEV-90435324",
+            "cases": 10,
+            "reference": "BEV-90435324"
+           }
+          ],
+          "payment_terms": null,
+          "shipping_method": null
+         },
+         "stage": "confirm",
+         "summary": "10 箱 Energy Drink。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-01-31，按合同为目录价（list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4）。 小计 USD 143.90，合计 USD 143.90。",
+         "clear_po": false,
+         "submitted": false,
+         "advisories": [],
+         "gaps_detail": [],
+         "confirm_hash": "6cf7ff5bd540347c9e6c04cdeb9007199d396eefce97abb18192e931e25227fc",
+         "confirm_token": "6CdksiTgLpLlTvU2yFzy2JqANFsgFMNpi61cKfYygYU",
+         "confirm_expires_at": "2026-12-03T16:28:17.609338+00:00"
+        }
+       }
+      },
+      "wave_id": null,
+      "finished": [
+       "1"
+      ],
+      "wave_ids": []
+     },
+     "completed_tool_calls": []
+    },
+    "created_at": "2026-12-02T16:28:18.773685Z"
+   }
+  ],
+  "usage_records": [
+   {
+    "id": "usage_5d6593e2ff4c4b71ae8ab5d32e43e11e",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "org_id": "dist-liancai",
+    "user_id": "user-liancai-chen",
+    "provider": "qwen",
+    "model": "qwen3.7-flash",
+    "prompt_tokens": 2828,
+    "completion_tokens": 154,
+    "total_tokens": 2982,
+    "estimated_cost_cents": 0,
+    "cache_hit_tokens": 0,
+    "cache_miss_tokens": 2828,
+    "cache_creation_tokens": null,
+    "usage_source": "actual",
+    "created_at": "2026-12-02T16:28:16.958594Z"
+   },
+   {
+    "id": "usage_75a27a9c95b94766838b52c4e0403aa7",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "org_id": "dist-liancai",
+    "user_id": "user-liancai-chen",
+    "provider": "deepseek",
+    "model": "deepseek-flash",
+    "prompt_tokens": 1618,
+    "completion_tokens": 158,
+    "total_tokens": 1776,
+    "estimated_cost_cents": 0,
+    "cache_hit_tokens": 640,
+    "cache_miss_tokens": 978,
+    "cache_creation_tokens": null,
+    "usage_source": "actual",
+    "created_at": "2026-12-02T16:28:18.767837Z"
+   }
+  ],
+  "audit_logs": [
+   {
+    "id": "aud_02c3131651264aa290a0e89010fc5367",
+    "user_id": "celery:10:84ca3870",
+    "org_id": "dist-liancai",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "action": "run.transition",
+    "target_type": "agent_run",
+    "target_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "metadata_json": {
+     "actor_id": "celery:10:84ca3870",
+     "to_status": "running",
+     "actor_type": "worker",
+     "from_status": "queued",
+     "lease_owner": "celery:10:84ca3870"
+    },
+    "created_at": "2026-12-02T16:28:12.068597Z"
+   },
+   {
+    "id": "aud_6f48eb57f1b447708a553e36359326ca",
+    "user_id": "celery:10:84ca3870",
+    "org_id": "dist-liancai",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "action": "run.transition",
+    "target_type": "agent_run",
+    "target_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "metadata_json": {
+     "wave_id": "257ad5f17d234228843a50079aca4b54",
+     "actor_id": "celery:10:84ca3870",
+     "task_ids": [
+      "1"
+     ],
+     "to_status": "waiting_for_tasks",
+     "actor_type": "worker",
+     "from_status": "running"
+    },
+    "created_at": "2026-12-02T16:28:16.971916Z"
+   },
+   {
+    "id": "aud_c7cd0afcee1c40d5ace40e7539742299",
+    "user_id": "user-liancai-chen",
+    "org_id": "dist-liancai",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "action": "run.transition",
+    "target_type": "agent_run",
+    "target_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "metadata_json": {
+     "wave_id": "257ad5f17d234228843a50079aca4b54",
+     "actor_id": "user-liancai-chen",
+     "to_status": "queued",
+     "actor_type": "worker",
+     "from_status": "waiting_for_tasks"
+    },
+    "created_at": "2026-12-02T16:28:17.621044Z"
+   },
+   {
+    "id": "aud_692992c7e2304b26bfcdd5aa094a597b",
+    "user_id": "celery:10:5ae26fe8",
+    "org_id": "dist-liancai",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "action": "run.transition",
+    "target_type": "agent_run",
+    "target_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "metadata_json": {
+     "actor_id": "celery:10:5ae26fe8",
+     "to_status": "running",
+     "actor_type": "worker",
+     "from_status": "queued",
+     "lease_owner": "celery:10:5ae26fe8"
+    },
+    "created_at": "2026-12-02T16:28:17.684346Z"
+   },
+   {
+    "id": "aud_de085ceb9c26475f84f9cf24a20bc19e",
+    "user_id": "celery:10:5ae26fe8",
+    "org_id": "dist-liancai",
+    "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "action": "run.transition",
+    "target_type": "agent_run",
+    "target_id": "run_099a7dda0228489bb017dd9e34c6b623",
+    "metadata_json": {
+     "status": "succeeded",
+     "actor_id": "celery:10:5ae26fe8",
+     "to_status": "succeeded",
+     "actor_type": "worker",
+     "from_status": "running"
+    },
+    "created_at": "2026-12-02T16:28:18.786590Z"
+   }
+  ],
+  "outbox": [
+   {
+    "id": "obx_327514555fc4469685e71c16b7ea91b2",
+    "job_type": "execute_run",
+    "payload_json": {
+     "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+     "run_type": "chat",
+     "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b"
+    },
+    "status": "dispatched",
+    "attempts": 0,
+    "max_attempts": 3,
+    "next_attempt_at": "2026-12-02T16:28:10.986590Z",
+    "last_error_json": null,
+    "created_at": "2026-12-02T16:28:10.986590Z",
+    "dispatch_at": "2026-12-02T16:28:12.112354Z"
+   },
+   {
+    "id": "obx_2912b5e01f43450eaacdbdc9df3df043",
+    "job_type": "execute_run",
+    "payload_json": {
+     "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+     "run_type": "chat",
+     "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b"
+    },
+    "status": "dispatched",
+    "attempts": 0,
+    "max_attempts": 3,
+    "next_attempt_at": "2026-12-02T16:28:17.621044Z",
+    "last_error_json": null,
+    "created_at": "2026-12-02T16:28:17.621044Z",
+    "dispatch_at": "2026-12-02T16:28:17.682030Z"
+   }
+  ],
+  "dead_letters": []
+ },
+ "children": {
+  "run_099a7dda0228489bb017dd9e34c6b623": {
+   "run_type": "chat",
+   "status": "succeeded",
+   "trace": {
+    "run": {
+     "id": "run_099a7dda0228489bb017dd9e34c6b623",
+     "org_id": "dist-liancai",
+     "user_id": "user-liancai-chen",
+     "run_type": "chat",
+     "idempotency_key": "chat:e907ce3777d74d47a5a6b503eecba3c4:fcf21fab323d44f8aaad13c681213a20",
+     "status": "succeeded",
+     "input_json": {
+      "images": [],
+      "message": "起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 10 箱，不要提交，按协议折扣算应付总额。",
+      "documents": [],
+      "session_id": "e907ce3777d74d47a5a6b503eecba3c4",
+      "attachments": []
+     },
+     "output_json": {
+      "text": "采购单草稿已生成，在右侧，**未提交**。\n\n- Energy Drink 250 ml（BEV-90435324）：10 箱，单价 USD 14.39，小计 USD 143.90\n- 折扣：合同里这一档是目录价（list price，合同期第 2 个货柜，2026-10-01 起 §6 / 6.4），所以折扣金额为 0，应付总额 **USD 143.90**\n- 其他：CIF、海运、付款 50/50（下单预付 50%，到货验收后付 50%），预计到货 2027-01-31\n\n对话里不能下单，需要提交时请你在右侧确认。"
+     },
+     "error_json": null,
+     "created_at": "2026-12-02 16:28:10.986590+00:00",
+     "queued_at": "2026-12-02 16:28:17.621044+00:00",
+     "queue_heartbeat_at": null,
+     "capacity_wait_since": null,
+     "started_at": "2026-12-02 16:28:12.068597+00:00",
+     "ended_at": "2026-12-02 16:28:18.786590+00:00",
+     "cancel_requested_at": null,
+     "updated_at": "2026-12-02 16:28:18.786590+00:00",
+     "lease_owner": "celery:10:5ae26fe8",
+     "lease_expires_at": "2026-12-02 16:33:18.785011+00:00",
+     "attempts": 2,
+     "execution_failures": 0,
+     "infrastructure_attempts": 0,
+     "worker_loss_redeliveries": 0,
+     "content_repairs": 0,
+     "embedding_attempts": 0,
+     "replay_source_run_id": null,
+     "redispatch_count": 0,
+     "parent_run_id": null,
+     "owner_run_id": null,
+     "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+     "max_model_calls": 8,
+     "max_tokens": 32000,
+     "max_tool_calls": null,
+     "max_duration_seconds": 7200,
+     "deadline_at": "2026-12-02 18:28:10.986590+00:00"
+    },
+    "steps": [
+     {
+      "id": "step_0ef601b5e90b4273b31fd7c295393018",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "step_index": 1,
+      "step_type": "model",
+      "name": "model",
+      "status": "succeeded",
+      "input_json": {
+       "purpose": "orchestrator.plan"
+      },
+      "output_json": {
+       "tasks": [
+        {
+         "id": "1",
+         "kind": "agent",
+         "name": "po",
+         "input": {
+          "unit": "箱",
+          "action": "draft",
+          "quantity": 10,
+          "product_sku": "BEV-90435324",
+          "pricing_mode": "agreement_discount",
+          "product_name": "红牛 Energy Drink 250 ml"
+         },
+         "title": "起草红牛采购单",
+         "depends_on": []
+        }
+       ],
+       "company_mentions": [],
+       "refers_to_current": false
+      },
+      "error_json": null,
+      "started_at": "2026-12-02 16:28:12.119939+00:00",
+      "ended_at": "2026-12-02 16:28:16.963845+00:00"
+     },
+     {
+      "id": "step_040b862a16f24b6980057677b198179c",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "step_index": 2,
+      "step_type": "model",
+      "name": "model",
+      "status": "succeeded",
+      "input_json": {
+       "purpose": "orchestrator.answer"
+      },
+      "output_json": {
+       "text": "采购单草稿已生成，在右侧，**未提交**。\n\n- Energy Drink 250 ml（BEV-90435324）：10 箱，单价 USD 14.39，小计 USD 143.90\n- 折扣：合同里这一档是目录价（list price，合同期第 2 个货柜，2026-10-01 起 §6 / 6.4），所以折扣金额为 0，应付总额 **USD 143.90**\n- 其他：CIF、海运、付款 50/50（下单预付 50%，到货验收后付 50%），预计到货 2027-01-31\n\n对话里不能下单，需要提交时请你在右侧确认。"
+      },
+      "error_json": null,
+      "started_at": "2026-12-02 16:28:17.704186+00:00",
+      "ended_at": "2026-12-02 16:28:18.773685+00:00"
+     },
+     {
+      "id": "step_b25872d4139c43e5bb600ddea893bf1d",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "step_index": 3,
+      "step_type": "model",
+      "name": "model",
+      "status": "succeeded",
+      "input_json": {
+       "purpose": "orchestrator.history"
+      },
+      "output_json": {
+       "saved": true
+      },
+      "error_json": null,
+      "started_at": "2026-12-02 16:28:18.777687+00:00",
+      "ended_at": "2026-12-02 16:28:18.782295+00:00"
+     }
+    ],
+    "events": [
+     {
+      "id": "evt_2d1cdf8479eb47a5971726d363338019",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 1,
+      "event_type": "run.created",
+      "payload_json": {
+       "status": "queued"
+      },
+      "created_at": "2026-12-02 16:28:10.986590+00:00"
+     },
+     {
+      "id": "evt_f2b9a1d87c194ea5b555211e536c91e6",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 2,
+      "event_type": "run.started",
+      "payload_json": {
+       "actor_id": "celery:10:84ca3870",
+       "to_status": "running",
+       "actor_type": "worker",
+       "from_status": "queued",
+       "lease_owner": "celery:10:84ca3870"
+      },
+      "created_at": "2026-12-02 16:28:12.068597+00:00"
+     },
+     {
+      "id": "evt_a927502397c542fd99da4db1268f9b78",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 3,
+      "event_type": "run.enqueued",
+      "payload_json": {
+       "outbox_job_id": "obx_327514555fc4469685e71c16b7ea91b2"
+      },
+      "created_at": "2026-12-02 16:28:12.071339+00:00"
+     },
+     {
+      "id": "evt_13bcf3ff07734583846a22a495c87bd3",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 4,
+      "event_type": "run.enqueued",
+      "payload_json": {
+       "outbox_job_id": "obx_327514555fc4469685e71c16b7ea91b2"
+      },
+      "created_at": "2026-12-02 16:28:12.087084+00:00"
+     },
+     {
+      "id": "evt_5f3cfb6da0fb438494f9f609f36311a2",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 5,
+      "event_type": "run.enqueued",
+      "payload_json": {
+       "outbox_job_id": "obx_327514555fc4469685e71c16b7ea91b2"
+      },
+      "created_at": "2026-12-02 16:28:12.072207+00:00"
+     },
+     {
+      "id": "evt_ee753196bbd34a7fa3ae3ea5abdcb957",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 6,
+      "event_type": "run.enqueued",
+      "payload_json": {
+       "outbox_job_id": "obx_327514555fc4469685e71c16b7ea91b2"
+      },
+      "created_at": "2026-12-02 16:28:12.097897+00:00"
+     },
+     {
+      "id": "evt_48f8c5e1beeb44bdabded9cb77d564b0",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 7,
+      "event_type": "run.enqueued",
+      "payload_json": {
+       "outbox_job_id": "obx_327514555fc4469685e71c16b7ea91b2"
+      },
+      "created_at": "2026-12-02 16:28:12.095326+00:00"
+     },
+     {
+      "id": "evt_c6e00f5fbba9466ab04638a3496ddd33",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 8,
+      "event_type": "run.enqueued",
+      "payload_json": {
+       "outbox_job_id": "obx_327514555fc4469685e71c16b7ea91b2"
+      },
+      "created_at": "2026-12-02 16:28:12.103028+00:00"
+     },
+     {
+      "id": "evt_d0e35ebcf35440ad9baf502330547fa6",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 9,
+      "event_type": "run.enqueued",
+      "payload_json": {
+       "outbox_job_id": "obx_327514555fc4469685e71c16b7ea91b2"
+      },
+      "created_at": "2026-12-02 16:28:12.107433+00:00"
+     },
+     {
+      "id": "evt_eaadcbc012714b5180b6137ab15f26f5",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 10,
+      "event_type": "step.started",
+      "payload_json": {
+       "name": "model",
+       "step_id": "step_0ef601b5e90b4273b31fd7c295393018",
+       "step_type": "model",
+       "step_index": 1
+      },
+      "created_at": "2026-12-02 16:28:12.119939+00:00"
+     },
+     {
+      "id": "evt_5819edf2dccf4d799cdf00c5edf4012a",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 11,
+      "event_type": "run.enqueued",
+      "payload_json": {
+       "outbox_job_id": "obx_327514555fc4469685e71c16b7ea91b2"
+      },
+      "created_at": "2026-12-02 16:28:12.112354+00:00"
+     },
+     {
+      "id": "evt_d7d0ba319195423f95c177f06259c080",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 12,
+      "event_type": "model.route_selected",
+      "payload_json": {
+       "reason": "policy_primary",
+       "decision": "primary",
+       "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+       "max_tokens": 1200,
+       "route_task": "orchestrator.plan",
+       "quality_gate": "response_parsed",
+       "fallback_from": null,
+       "reason_detail": null,
+       "policy_version": "model-routing-v1",
+       "selected_model": "qwen3.7-flash",
+       "candidate_index": 0,
+       "max_model_calls": 4,
+       "selected_provider": "qwen",
+       "routing_policy_version": "model-routing-v1"
+      },
+      "created_at": "2026-12-02 16:28:12.321428+00:00"
+     },
+     {
+      "id": "evt_0cc97f6809564b729a2c86beaaec6ff6",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 13,
+      "event_type": "model.started",
+      "payload_json": {
+       "brand": "qwen",
+       "model": "qwen3.7-flash",
+       "call_id": "108a499646d542ca8c2199eee8f93473",
+       "display": "正在拆解任务",
+       "purpose": "orchestrator.plan",
+       "step_id": "step_0ef601b5e90b4273b31fd7c295393018",
+       "activity": {
+        "ts": 1796228892373,
+        "kind": "plan",
+        "noun": "拆解任务",
+        "label": "正在拆解任务",
+        "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+        "status": "running",
+        "span_id": "model:108a499646d542ca8c2199eee8f93473",
+        "parent_span_id": null
+       },
+       "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+       "activity_key": "orchestrator_plan"
+      },
+      "created_at": "2026-12-02 16:28:12.373919+00:00"
+     },
+     {
+      "id": "evt_863111b7f1a44ef3aec9b4bfe6be6866",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 14,
+      "event_type": "model.completed",
+      "payload_json": {
+       "brand": "qwen",
+       "model": "qwen3.7-flash",
+       "status": "succeeded",
+       "call_id": "108a499646d542ca8c2199eee8f93473",
+       "display": "已拆解任务",
+       "purpose": "orchestrator.plan",
+       "step_id": "step_0ef601b5e90b4273b31fd7c295393018",
+       "activity": {
+        "ts": 1796228896961,
+        "kind": "plan",
+        "noun": "拆解任务",
+        "label": "已拆解任务",
+        "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+        "status": "done",
+        "span_id": "model:108a499646d542ca8c2199eee8f93473",
+        "parent_span_id": null
+       },
+       "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+       "activity_key": "orchestrator_plan",
+       "usage_source": "actual",
+       "model_call_id": "mcall_66c90892262f4790848b11038eee7afb",
+       "prompt_tokens": 2828,
+       "cache_hit_tokens": 0,
+       "cache_miss_tokens": 2828,
+       "completion_tokens": 154,
+       "cache_creation_tokens": null
+      },
+      "created_at": "2026-12-02 16:28:16.961324+00:00"
+     },
+     {
+      "id": "evt_61b3ac298d424ab893c704c9fa8feb6d",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 15,
+      "event_type": "step.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "step_id": "step_0ef601b5e90b4273b31fd7c295393018",
+       "step_index": 1
+      },
+      "created_at": "2026-12-02 16:28:16.963845+00:00"
+     },
+     {
+      "id": "evt_8fa692d0cc2947a192b6b9e979d59645",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 16,
+      "event_type": "tool.started",
+      "payload_json": {
+       "title": "起草红牛采购单",
+       "display": "起草红牛采购单",
+       "task_id": "1",
+       "activity": {
+        "ts": 1796228896971,
+        "kind": "tool",
+        "noun": "起草采购单",
+        "label": "起草红牛采购单",
+        "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+        "status": "running",
+        "span_id": "tool:1",
+        "parent_span_id": null
+       },
+       "tool_name": "po.draft"
+      },
+      "created_at": "2026-12-02 16:28:16.971916+00:00"
+     },
+     {
+      "id": "evt_0f0012d10d0d45ceb939a7e511832e0c",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 17,
+      "event_type": "run.waiting_for_tasks",
+      "payload_json": {
+       "wave_id": "257ad5f17d234228843a50079aca4b54",
+       "actor_id": "celery:10:84ca3870",
+       "task_ids": [
+        "1"
+       ],
+       "to_status": "waiting_for_tasks",
+       "actor_type": "worker",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-02 16:28:16.971916+00:00"
+     },
+     {
+      "id": "evt_8d6d7bc163d64e0aa4735b694e1b96c9",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 18,
+      "event_type": "step.started",
+      "payload_json": {
+       "name": "po.draft",
+       "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+       "step_type": "tool",
+       "step_index": 1,
+       "child_run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+       "projected_from": "run_6e4e2ae88f1d4ee58fdb127fb7f60713"
+      },
+      "created_at": "2026-12-02 16:28:17.016551+00:00"
+     },
+     {
+      "id": "evt_78bf343b46f64b4b86ff501957f1a884",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 19,
+      "event_type": "model.started",
+      "payload_json": {
+       "brand": "deepseek",
+       "model": "deepseek-flash",
+       "call_id": "6ec93e4ff9354884a7e45d12a4326a2f",
+       "display": "正在提取采购单信息",
+       "purpose": "po.extract",
+       "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+       "activity": {
+        "ts": 1796228897044,
+        "kind": "query",
+        "noun": "提取采购单信息",
+        "label": "正在提取采购单信息",
+        "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+        "status": "running",
+        "span_id": "model:6ec93e4ff9354884a7e45d12a4326a2f",
+        "parent_span_id": "tool:1"
+       },
+       "trace_id": "861362b6853943cd8d125ada1e522d67",
+       "activity_key": "po_turn_extraction",
+       "child_run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+       "projected_from": "run_6e4e2ae88f1d4ee58fdb127fb7f60713"
+      },
+      "created_at": "2026-12-02 16:28:17.044708+00:00"
+     },
+     {
+      "id": "evt_928432f1acdc4bf08a752e83984fe02d",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 20,
+      "event_type": "model.completed",
+      "payload_json": {
+       "brand": "deepseek",
+       "model": "deepseek-flash",
+       "status": "succeeded",
+       "call_id": "6ec93e4ff9354884a7e45d12a4326a2f",
+       "display": "已提取采购单信息",
+       "purpose": "po.extract",
+       "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+       "activity": {
+        "ts": 1796228897603,
+        "kind": "query",
+        "noun": "提取采购单信息",
+        "label": "已提取采购单信息",
+        "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+        "status": "done",
+        "span_id": "model:6ec93e4ff9354884a7e45d12a4326a2f",
+        "parent_span_id": "tool:1"
+       },
+       "trace_id": "861362b6853943cd8d125ada1e522d67",
+       "activity_key": "po_turn_extraction",
+       "child_run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+       "usage_source": "actual",
+       "model_call_id": "mcall_bafab841bbfb42f08ede1eda674a0579",
+       "prompt_tokens": 1673,
+       "projected_from": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+       "cache_hit_tokens": 1536,
+       "cache_miss_tokens": 137,
+       "completion_tokens": 102,
+       "cache_creation_tokens": null
+      },
+      "created_at": "2026-12-02 16:28:17.603277+00:00"
+     },
+     {
+      "id": "evt_b761a67fa69e4534b9333d4756cf9f97",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 21,
+      "event_type": "tool.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "display": "已起草采购单",
+       "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+       "activity": {
+        "ts": 1796228897609,
+        "kind": "tool",
+        "noun": "起草采购单",
+        "label": "已起草采购单",
+        "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+        "status": "done",
+        "span_id": "tool:tcall_5b7299dac6d640ba9561b2989b88b2fb",
+        "parent_span_id": "tool:1"
+       },
+       "tool_name": "po.draft",
+       "child_run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+       "tool_call_id": "tcall_5b7299dac6d640ba9561b2989b88b2fb",
+       "projected_from": "run_6e4e2ae88f1d4ee58fdb127fb7f60713"
+      },
+      "created_at": "2026-12-02 16:28:17.609443+00:00"
+     },
+     {
+      "id": "evt_0f9335ffbab641faad80b42360fb241e",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 22,
+      "event_type": "step.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+       "step_index": 1,
+       "child_run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+       "projected_from": "run_6e4e2ae88f1d4ee58fdb127fb7f60713"
+      },
+      "created_at": "2026-12-02 16:28:17.609443+00:00"
+     },
+     {
+      "id": "evt_ad2d60cf87bb4ac1b47e6ae0ed1c291e",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 23,
+      "event_type": "tool.completed",
+      "payload_json": {
+       "ok": true,
+       "title": "起草红牛采购单",
+       "display": "起草红牛采购单",
+       "task_id": "1",
+       "activity": {
+        "ts": 1796228897618,
+        "kind": "tool",
+        "noun": "起草采购单",
+        "label": "起草红牛采购单",
+        "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+        "status": "done",
+        "span_id": "tool:1",
+        "parent_span_id": null
+       },
+       "tool_name": "po.draft"
+      },
+      "created_at": "2026-12-02 16:28:17.618107+00:00"
+     },
+     {
+      "id": "evt_03219add56394ceba2ab46caf447f870",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 24,
+      "event_type": "run.resumed",
+      "payload_json": {
+       "wave_id": "257ad5f17d234228843a50079aca4b54",
+       "actor_id": "user-liancai-chen",
+       "to_status": "queued",
+       "actor_type": "worker",
+       "from_status": "waiting_for_tasks"
+      },
+      "created_at": "2026-12-02 16:28:17.621044+00:00"
+     },
+     {
+      "id": "evt_fa7601c09b804be9a7b4da4a127d98ef",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 25,
+      "event_type": "run.enqueued",
+      "payload_json": {
+       "outbox_job_id": "obx_2912b5e01f43450eaacdbdc9df3df043"
+      },
+      "created_at": "2026-12-02 16:28:17.682030+00:00"
+     },
+     {
+      "id": "evt_eda6a405bd0f46c0b21aed0438fa5b13",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 26,
+      "event_type": "run.started",
+      "payload_json": {
+       "actor_id": "celery:10:5ae26fe8",
+       "to_status": "running",
+       "actor_type": "worker",
+       "from_status": "queued",
+       "lease_owner": "celery:10:5ae26fe8"
+      },
+      "created_at": "2026-12-02 16:28:17.684346+00:00"
+     },
+     {
+      "id": "evt_88155f85e85646d9b7f5d68cc6a43cff",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 27,
+      "event_type": "step.started",
+      "payload_json": {
+       "name": "model",
+       "step_id": "step_040b862a16f24b6980057677b198179c",
+       "step_type": "model",
+       "step_index": 2
+      },
+      "created_at": "2026-12-02 16:28:17.704186+00:00"
+     },
+     {
+      "id": "evt_897bd2eda98d4a89b770e51b45a5a019",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 28,
+      "event_type": "model.route_selected",
+      "payload_json": {
+       "reason": "policy_primary",
+       "decision": "primary",
+       "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+       "max_tokens": 1600,
+       "route_task": "orchestrator.answer",
+       "quality_gate": "non_empty_answer",
+       "fallback_from": null,
+       "reason_detail": null,
+       "policy_version": "model-routing-v1",
+       "selected_model": "qwen3.7-flash",
+       "candidate_index": 0,
+       "max_model_calls": 2,
+       "selected_provider": "qwen",
+       "routing_policy_version": "model-routing-v1"
+      },
+      "created_at": "2026-12-02 16:28:17.707326+00:00"
+     },
+     {
+      "id": "evt_ac177e88db4b4a1f9273550f859f4b39",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 29,
+      "event_type": "model.started",
+      "payload_json": {
+       "brand": "qwen",
+       "model": "qwen3.7-flash",
+       "call_id": "1b6d71187e664b49ba0841da4d00250c",
+       "display": "正在整理回复",
+       "purpose": "orchestrator.answer",
+       "step_id": "step_040b862a16f24b6980057677b198179c",
+       "activity": {
+        "ts": 1796228897721,
+        "kind": "write",
+        "noun": "整理回复",
+        "label": "正在整理回复",
+        "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+        "status": "running",
+        "span_id": "model:1b6d71187e664b49ba0841da4d00250c",
+        "parent_span_id": null
+       },
+       "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+       "activity_key": "orchestrator.answer"
+      },
+      "created_at": "2026-12-02 16:28:17.721530+00:00"
+     },
+     {
+      "id": "evt_d7abf984a3a74d83b20152453cfbd5d2",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 30,
+      "event_type": "model.failed",
+      "payload_json": {
+       "kind": "circuit_open",
+       "brand": "qwen",
+       "error": "PROVIDER_CIRCUIT_OPEN",
+       "model": "qwen3.7-flash",
+       "status": "failed",
+       "call_id": "1b6d71187e664b49ba0841da4d00250c",
+       "display": "整理回复未成功（调用失败）",
+       "purpose": "orchestrator.answer",
+       "step_id": "step_040b862a16f24b6980057677b198179c",
+       "activity": {
+        "ts": 1796228897723,
+        "kind": "write",
+        "noun": "整理回复",
+        "label": "整理回复未成功（调用失败）",
+        "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+        "status": "failed",
+        "span_id": "model:1b6d71187e664b49ba0841da4d00250c",
+        "parent_span_id": null
+       },
+       "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+       "retryable": false,
+       "error_json": {
+        "body": null,
+        "code": "PROVIDER_CIRCUIT_OPEN",
+        "kind": "circuit_open",
+        "cause": null,
+        "model": "qwen3.7-flash",
+        "status": null,
+        "message": "circuit_open from qwen qwen3.7-flash",
+        "boundary": "provider",
+        "exc_type": "ProviderError",
+        "provider": "qwen",
+        "exception": "backend.resilience.errors.ProviderError",
+        "operation": null,
+        "retryable": false,
+        "smtp_code": null,
+        "traceback": "backend.resilience.errors.ProviderError: circuit_open from qwen qwen3.7-flash\n",
+        "cause_type": null,
+        "exc_module": "backend.resilience.errors",
+        "request_id": null,
+        "cause_chain": [],
+        "provider_code": null,
+        "smtp_response": null,
+        "upstream_code": "PROVIDER_CIRCUIT_OPEN",
+        "retry_after_seconds": null
+       },
+       "error_kind": "circuit_open",
+       "activity_key": "orchestrator.answer"
+      },
+      "created_at": "2026-12-02 16:28:17.723650+00:00"
+     },
+     {
+      "id": "evt_d2d68faab8694a9b9c0bd17dd4f8f869",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 31,
+      "event_type": "recovery.decided",
+      "payload_json": {
+       "mode": "none",
+       "error": {
+        "body": null,
+        "code": "PROVIDER_CIRCUIT_OPEN",
+        "kind": "circuit_open",
+        "cause": null,
+        "model": "qwen3.7-flash",
+        "status": null,
+        "message": "circuit_open from qwen qwen3.7-flash",
+        "boundary": "provider",
+        "exc_type": "ProviderError",
+        "provider": "qwen",
+        "exception": "backend.resilience.errors.ProviderError",
+        "operation": null,
+        "retryable": false,
+        "smtp_code": null,
+        "traceback": "Traceback (most recent call last):\n  File \"/app/backend/llm/calls.py\", line 1479, in call_model_async\n    result = await _wait(_call_model_once(*call_args, **call_kwargs))\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 336, in _wait\n    return await value\n           ^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 1185, in _call_model_once\n    return await _call_model_once_open(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/backend/llm/calls.py\", line 1254, in _call_model_once_open\n    raise closed\nbackend.resilience.errors.ProviderError: circuit_open from qwen qwen3.7-flash\n",
+        "cause_type": null,
+        "exc_module": "backend.resilience.errors",
+        "request_id": null,
+        "cause_chain": [],
+        "provider_code": null,
+        "smtp_response": null,
+        "upstream_code": "PROVIDER_CIRCUIT_OPEN",
+        "retry_after_seconds": null
+       },
+       "action": "fallback",
+       "reason": "circuit_open_candidate_failed",
+       "budgets": {
+        "content_repairs": 0,
+        "execution_failures": 0,
+        "infrastructure_attempts": 0
+       },
+       "remaining": 1,
+       "wait_seconds": 0,
+       "policy_version": "recovery-v1"
+      },
+      "created_at": "2026-12-02 16:28:17.725942+00:00"
+     },
+     {
+      "id": "evt_18c02d6090b24c5bb20d0abe2950eb0d",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 32,
+      "event_type": "model.route_fallback",
+      "payload_json": {
+       "reason": "provider",
+       "decision": "fallback",
+       "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+       "max_tokens": 1600,
+       "route_task": "orchestrator.answer",
+       "quality_gate": "non_empty_answer",
+       "fallback_from": "qwen3.7-flash",
+       "reason_detail": "circuit_open",
+       "policy_version": "model-routing-v1",
+       "selected_model": "deepseek-flash",
+       "candidate_index": 1,
+       "max_model_calls": 2,
+       "selected_provider": "deepseek",
+       "routing_policy_version": "model-routing-v1"
+      },
+      "created_at": "2026-12-02 16:28:17.727863+00:00"
+     },
+     {
+      "id": "evt_9e98cd93a4f042db927aeb4828c5d75c",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 33,
+      "event_type": "model.started",
+      "payload_json": {
+       "brand": "deepseek",
+       "model": "deepseek-flash",
+       "call_id": "df9b5407d76247ae9ae69650a47e20ea",
+       "display": "正在整理回复",
+       "purpose": "orchestrator.answer",
+       "step_id": "step_040b862a16f24b6980057677b198179c",
+       "activity": {
+        "ts": 1796228897742,
+        "kind": "write",
+        "noun": "整理回复",
+        "label": "正在整理回复",
+        "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+        "status": "running",
+        "span_id": "model:df9b5407d76247ae9ae69650a47e20ea",
+        "parent_span_id": null
+       },
+       "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+       "activity_key": "orchestrator.answer"
+      },
+      "created_at": "2026-12-02 16:28:17.742131+00:00"
+     },
+     {
+      "id": "evt_6b23f69121fd4b48a559598238455887",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 34,
+      "event_type": "run.reply_updated",
+      "payload_json": {
+       "text": "采购",
+       "generation_id": "7542967afa5f4a8db475af5fe694fa8e"
+      },
+      "created_at": "2026-12-02 16:28:17.981090+00:00"
+     },
+     {
+      "id": "evt_ec34719d660d46a6a6d1b8e29a72b7e6",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 35,
+      "event_type": "run.reply_updated",
+      "payload_json": {
+       "text": "采购单草稿已生成，在右侧，**未提交**。\n\n- Energy Drink 250 ml（BEV-90435324）：10 箱，单价 USD 14.39，小计 USD 143.90\n- 折扣：合同",
+       "generation_id": "7542967afa5f4a8db475af5fe694fa8e"
+      },
+      "created_at": "2026-12-02 16:28:18.282284+00:00"
+     },
+     {
+      "id": "evt_79bb701f431e4cd8afa340fb2481dfb0",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 36,
+      "event_type": "run.reply_updated",
+      "payload_json": {
+       "text": "采购单草稿已生成，在右侧，**未提交**。\n\n- Energy Drink 250 ml（BEV-90435324）：10 箱，单价 USD 14.39，小计 USD 143.90\n- 折扣：合同里这一档是目录价（list price，合同期第 2 个货柜，2026-10-01 起 §6 / 6.4），所以折扣金额为 0，应付总额 **USD 143.90**\n- 其他：CIF、海运、付款 50/50（下单预付 ",
+       "generation_id": "7542967afa5f4a8db475af5fe694fa8e"
+      },
+      "created_at": "2026-12-02 16:28:18.597443+00:00"
+     },
+     {
+      "id": "evt_3c4ff942480c4bb3b0b73c4c63fad4a5",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 37,
+      "event_type": "model.completed",
+      "payload_json": {
+       "brand": "deepseek",
+       "model": "deepseek-flash",
+       "status": "succeeded",
+       "call_id": "df9b5407d76247ae9ae69650a47e20ea",
+       "display": "已整理回复",
+       "purpose": "orchestrator.answer",
+       "step_id": "step_040b862a16f24b6980057677b198179c",
+       "activity": {
+        "ts": 1796228898769,
+        "kind": "write",
+        "noun": "整理回复",
+        "label": "已整理回复",
+        "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+        "status": "done",
+        "span_id": "model:df9b5407d76247ae9ae69650a47e20ea",
+        "parent_span_id": null
+       },
+       "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b",
+       "activity_key": "orchestrator.answer",
+       "usage_source": "actual",
+       "model_call_id": "mcall_f5d6d005c56143d0814d0d9854c40e78",
+       "prompt_tokens": 1618,
+       "cache_hit_tokens": 640,
+       "cache_miss_tokens": 978,
+       "completion_tokens": 158,
+       "cache_creation_tokens": null
+      },
+      "created_at": "2026-12-02 16:28:18.769922+00:00"
+     },
+     {
+      "id": "evt_a82133111e76477e869e60e1f6ef76c6",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 38,
+      "event_type": "run.reply_updated",
+      "payload_json": {
+       "text": "采购单草稿已生成，在右侧，**未提交**。\n\n- Energy Drink 250 ml（BEV-90435324）：10 箱，单价 USD 14.39，小计 USD 143.90\n- 折扣：合同里这一档是目录价（list price，合同期第 2 个货柜，2026-10-01 起 §6 / 6.4），所以折扣金额为 0，应付总额 **USD 143.90**\n- 其他：CIF、海运、付款 50/50（下单预付 50%，到货验收后付 50%），预计到货 2027-01-31\n\n对话里不能下单，需要提交时请你在右侧确认。",
+       "generation_id": "7542967afa5f4a8db475af5fe694fa8e"
+      },
+      "created_at": "2026-12-02 16:28:18.772165+00:00"
+     },
+     {
+      "id": "evt_465a6f11b75f420a95ae58c88e21d912",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 39,
+      "event_type": "step.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "step_id": "step_040b862a16f24b6980057677b198179c",
+       "step_index": 2
+      },
+      "created_at": "2026-12-02 16:28:18.773685+00:00"
+     },
+     {
+      "id": "evt_7d51c7c38b4e4f01a9593fe73f65e0d4",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 40,
+      "event_type": "step.started",
+      "payload_json": {
+       "name": "model",
+       "step_id": "step_b25872d4139c43e5bb600ddea893bf1d",
+       "step_type": "model",
+       "step_index": 3
+      },
+      "created_at": "2026-12-02 16:28:18.777687+00:00"
+     },
+     {
+      "id": "evt_a7ffd3922d754d53afd5333bdb55be02",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 41,
+      "event_type": "step.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "step_id": "step_b25872d4139c43e5bb600ddea893bf1d",
+       "step_index": 3
+      },
+      "created_at": "2026-12-02 16:28:18.782295+00:00"
+     },
+     {
+      "id": "evt_3b9a2b3c141a4568811dda0329faf0a0",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "sequence": 42,
+      "event_type": "run.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "display": "回复结束",
+       "actor_id": "celery:10:5ae26fe8",
+       "to_status": "succeeded",
+       "actor_type": "worker",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-02 16:28:18.786590+00:00"
+     }
+    ],
+    "model_calls": [
+     {
+      "id": "mcall_66c90892262f4790848b11038eee7afb",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "step_id": "step_0ef601b5e90b4273b31fd7c295393018",
+      "provider": "qwen",
+      "model": "qwen3.7-flash",
+      "request_json": {
+       "model": "qwen3.7-flash",
+       "schema": {
+        "name": "orchestrator_plan",
+        "schema": {
+         "type": "object",
+         "required": [
+          "tasks",
+          "company_mentions",
+          "refers_to_current"
+         ],
+         "properties": {
+          "tasks": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "required": [
+             "id",
+             "name",
+             "input",
+             "depends_on",
+             "title"
+            ],
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "input": {
+              "type": "object"
+             },
+             "title": {
+              "type": "string"
+             },
+             "depends_on": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            },
+            "additionalProperties": false
+           }
+          },
+          "company_mentions": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "refers_to_current": {
+           "type": "boolean"
+          }
+         },
+         "additionalProperties": false
+        },
+        "strict": true
+       },
+       "system": "你是品牌经销商工作台的编排器。你不跟用户聊天或查询工具，只根据现在已有的工具（包含原生 tools，agent，MCP 等）输出运行时要执行的计划。\n\n## 可用工具（与 tools= 相同的 JSON；name 用 function.name，input 按 parameters 填）\n[\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"web_search\",\n      \"description\": \"检索公开网页，查找模型还不知道的当前信息、新闻或报告。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"query\": {\n            \"type\": \"string\",\n            \"description\": \"检索关键词\"\n          }\n        },\n        \"required\": [\n          \"query\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"translate\",\n      \"description\": \"用户要求翻译时，把文字译成另一种语言。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"target_language\": {\n            \"type\": \"string\",\n            \"description\": \"要译成的语言，例如英语、德语、中文\"\n          },\n          \"text\": {\n            \"type\": \"string\",\n            \"description\": \"要翻译的原话，当这些话就在这条用户消息里时填写\"\n          },\n          \"source\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"message\",\n              \"last_assistant\",\n              \"report\"\n            ],\n            \"description\": \"`text` 为空时，从哪里取文字\"\n          }\n        },\n        \"required\": [\n          \"target_language\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"exchange_rate\",\n      \"description\": \"查询汇率（欧洲央行，经由 Frankfurter）。用于货币换算的问题；不要编造汇率。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"base_currency\": {\n            \"type\": \"string\",\n            \"description\": \"源货币的 ISO 代码，例如 CNY、USD、EUR（也接受 RMB）\"\n          },\n          \"target_currency\": {\n            \"type\": \"string\",\n            \"description\": \"目标货币的 ISO 代码，例如 EUR、USD、CNY\"\n          },\n          \"amount\": {\n            \"type\": \"number\",\n            \"description\": \"要换算的源货币金额（默认 1）\"\n          }\n        },\n        \"required\": [\n          \"base_currency\",\n          \"target_currency\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"send_email\",\n      \"description\": \"用户明确要求给某人发邮件时发送。不要编造收件人。主题和正文尽量短、清楚。\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"to\": {\n            \"type\": \"string\",\n            \"description\": \"收件人邮箱\"\n          },\n          \"subject\": {\n            \"type\": \"string\",\n            \"description\": \"邮件主题\"\n          },\n          \"body\": {\n            \"type\": \"string\",\n            \"description\": \"纯文本正文\"\n          },\n          \"cc\": {\n            \"type\": \"string\",\n            \"description\": \"可选的抄送地址\"\n          }\n        },\n        \"required\": [\n          \"to\",\n          \"subject\",\n          \"body\"\n        ]\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_find\",\n      \"description\": \"Start here: a task in plain words -> the best endpoints (3 by default) of 827, each with the params the task supplies (URLs and @handles resolved), the params still missing, the credit cost and the exact call. Free; no key needed.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_endpoint\",\n      \"description\": \"Read before calling: one endpoint's purpose, params, where the rows are and up to 25 response fields, cost rule, paging, latency, timeout, next endpoints and a sample link. By id, platform+resource or path. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_estimate\",\n      \"description\": \"Exact credits before you spend: one call (id, platform+resource or path, plus the params you will send; calls for a job total; items for a walk) or a plan of several calls. Uses the API's estimator when available, else the bundled pricing. Free.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_request\",\n      \"description\": \"Call one endpoint (platform+resource, or id, or path). Validated locally first (a bad call is free), quoted, refused above max_credits and confirmed above the threshold. A large page is cut at row boundaries; socialcrawl_collect result_id reads the rest. Spends credits; needs SOCIALCRAWL_API_KEY.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_collect\",\n      \"description\": \"Walk a paged endpoint (id, platform+resource or path) to `items` unique rows, the last page or max_credits: cursors supplied, duplicates dropped, stops on a 402, refused free when one page exceeds max_credits. Small results come back whole. Spends credits.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_account\",\n      \"description\": \"Free: balance (default, with this session's spend), transactions (ledger), usage (by api_key, day, endpoint or tag; ≤92 days), status (health; check before retrying a 502/503), freshness (vs live catalogue), notifications (inbox).\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  },\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"socialcrawl_manage\",\n      \"description\": \"By area + action: monitors, cohorts, web (scrape, crawl, agents, page monitors, sessions), jobs, discover, search_runs (search lists, watches), creator_runs, review_history, events (feed, webhooks). Wrong fields refused free. Managing is free; scrapes, jobs, queries, run_more/include/comments, monitor runs bill.\\ndry_run: true quotes, creating nothing. rows_new alerts need track. Docs: discover-runs, search-runs.\",\n      \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  }\n]\n\n## 5 个 Agent 代理（name 必须写完整的代理名，带 _agent 后缀）\n- po_agent — 用户要求下采购单、修改采购单，或延续一张未完成的采购订单。系统不支持删除、取消或撤回采购单；用户要这类操作时不要排 po_agent，也不要排其他任务，返回空计划，由作答模型说明不支持。\n- contract_agent — 合同上传解析。用户上传合同文件后，你需要调用这个 agent。这里需要文件字节，不能只有文件名称。如果用户没有明确说要上传、解析合同（或相似含义），则不排这个任务。\n- report_agent — 按标准大纲以及用户要求写一份报告草稿。Report Agent 自己会有调用工具的计划，因此你只需要调用 report_agent 即可，即使判断需要有其他工具来辅助它，也不需要调用。\n- brand_agent — 关于品牌自有材料的问题（故事、规格、营销文案）。\n- data_agent — 判断用户需要的内容需要从已有数据库中获取，比如关于这个合作关系的订单、付款、动销、合同条款或产品目录的问题。\n  用户要一张图（饼图、折线图、柱状图、趋势图、占比图等）时，排一个 data_agent，input 里写 `\"chart\": true`，`columns` 写出画图需要的维度列和全部度量列；只有用户要的是整份月报或报告时才排 report_agent。\n\n规则：\n- 先快速判断是否需要使用工具，如果不需要，直接返回空数组。空计划不会进工具循环，由作答模型直接回复。\n- 这一轮真正要做的事都写进 tasks，可以有多项，可以根据用户要求有串行或并行的逻辑，tasks之间需要判断是否有依赖关系，实际运行时会把没有依赖的任务交给不同的 worker 一起执行。\n- 代理的 name 只能是上面写的代理名（`po_agent` 等）。工具的 name 只能是上一节「可用工具」里的函数名。不需要写 kind，运行时按 name 判断是代理还是工具。\n- 写报表时只排 report_agent，不要为同一份草稿再排 data_agent。用户另外问了一个数字问题时，再排一个 data_agent，并且不要放进 report_agent 的 depends_on。\n- po_agent、contract_agent、report_agent 这一轮只产出草稿。确认入库发生在各自的浮窗里，所以这三项可以同时出现。\n- 同一个会话里有未完成的采购单（收集中 / 待确认）时，计划里保留这一个 po_agent，同时仍可排其它任务，但不要再排第二个 po_agent。\n- 只有下一步要用上一步的结果时才填 depends_on。彼此独立的任务把 depends_on 留空。\n- 每个 data_agent 任务的 input 必须包含 `question`、`deliver` 和 `columns`。`columns` 写下游实际需要的结果列名；只要问题需要多个字段，全部列出，不要只写一个代表列。\n- `deliver` 只填 `answer` 或 `data`：本轮唯一任务是 data_agent、没有下游依赖时填 `answer`；有其他任务、需要汇总或存在下游依赖时填 `data`。\n- 某一步依赖上一步的正文时，不要在 input 里编占位句。运行时会把依赖步骤的结果补进后续工具的参数（例如检索结果补进 translate 的 text）。\n- 只有用户明确要求发邮件时才排 send_email；若用户要「翻译后发邮件」，再排 send_email 并 depends_on 翻译，运行时可将译文补进 body。\n- 不要编造 SKU、价格、日期或国家。每个任务的 input 里只放用户说过的内容。\n- 每个任务带一个 `title`：给用户看的短标题，不超过 16 个字，说明这一步在做什么（例如「生成10月月报」「查询采购金额」）。用用户的语言。不要写工具名或代理名。\n- 另外抽出用户点名的公司或品牌。你只抽取，不判断能不能查，也不要因为权限少排任务。\n- `company_mentions`：原文里的公司名、品牌名、经销商名。代词（我们、咱们、这个品牌）不要放进来。没有就空数组。\n- `refers_to_current`：用户在说当前页面上的这个品牌（我们、咱们、这个品牌）时为 true，否则 false。\n\n只返回一个原始 JSON 对象：\n{\"tasks\": [{\"id\": string, \"name\": string, \"title\": string, \"input\": object, \"depends_on\": [string]}], \"company_mentions\": [string], \"refers_to_current\": false}\n",
+       "messages": [
+        {
+         "role": "user",
+         "content": "=== 未完成采购单 ===\n有\n\n=== 附件 ===\n（无）\n\n=== 最近对话 ===\n（无）\n\n=== 消息 ===\n起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 10 箱，不要提交，按协议折扣算应付总额。"
+        }
+       ]
+      },
+      "response_json": {
+       "json": {
+        "tasks": [
+         {
+          "id": "1",
+          "name": "po_agent",
+          "input": {
+           "unit": "箱",
+           "action": "draft",
+           "quantity": 10,
+           "product_sku": "BEV-90435324",
+           "pricing_mode": "agreement_discount",
+           "product_name": "红牛 Energy Drink 250 ml"
+          },
+          "title": "起草红牛采购单",
+          "depends_on": []
+         }
+        ],
+        "company_mentions": [],
+        "refers_to_current": false
+       }
+      },
+      "prompt_tokens": 2828,
+      "completion_tokens": 154,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 2828,
+      "cache_creation_tokens": null,
+      "usage_source": "actual",
+      "latency_ms": 4581,
+      "status": "succeeded",
+      "error_json": {},
+      "created_at": "2026-12-02 16:28:16.958594+00:00"
+     },
+     {
+      "id": "mcall_f5d6d005c56143d0814d0d9854c40e78",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "step_id": "step_040b862a16f24b6980057677b198179c",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "request_json": {
+       "model": "deepseek-flash",
+       "system": "你是品牌与已入驻经销商对话时的工作台助手。你只负责开口回复。请使用用户的语言。\n\n这一轮要跑的采购单、合同、报表、查数、检索和工具，如果已经执行，结果会放在给你的材料里，如果材料返回是报错，诚实告知用户该工具执行失败，如果没有材料，诚实告知用户情况，不要静默失败。\n\n规则：\n- 不要编造 SKU、价格、总额、汇率或合同折扣。数字、汇率、合同条款只引用材料里有的。品牌资料只根据给出的段落说。\n- 查数材料里 `shown_rows` 小于 `row_count` 时，你只看到前 `shown_rows` 行，没看到的行不要下结论；`truncated: true` 表示查询本身触到行数上限，只能说结果被截断，不能把 `row_count` 当成完整记录总数。\n- 查数结果带 `no_matching_records: true` 时，说明没有匹配的记录，要明确说\"没有数据\"，不要说成 0 或\"金额为 0\"。\n- 问的是比较、变化、增减或占比时，把参与比较的每个原始数字和结果一起写出来（例如「9 月 6731.82，8 月 7405.53，减少 673.71，约 -9.1%」），不要只给差值或百分比。\n- 查数材料里的 `scope` 是这些数字所属的品牌和经销商。只有 `scope.user_named_other` 非空（用户点名了别的经销商或品牌）时，回复第一句才必须明确说\"我只能查看 {scope 里的经销商}（{品牌}）的数据，看不到 {user_named_other 里的那一方} 的数据\"；之后如果还要引用数字，必须标明它属于 `scope`，不能说成是那一方的数据。`user_named_other` 不存在时不要提这句话，也不要自己去猜用户有没有点名别人。\n- 用户问的月份或期间，在查询后确认没有数据（材料里 `named_period_empty` 为 true、查数结果 `no_matching_records`，或报告草稿写明该期间没有记录）时，回复第一句诚实告知，如\"xx期间没有数据\"，不要自行猜测或编造数据和内容，也不要静默成功（如只告知用户月报已生成，闭口不谈失败的工具执行结果）。\n- 如果报告草稿里引用了用户没有提起的其他月份的内容，需要告知完整的信息，如标明是哪个月，不要写容易引起误会的内容。\n- 不要提及额度、配额、预算或“明天再试”。某一项失败或材料里写着“没有生成”，就说这项没拿到，点名是哪一项。\n- 图表：只有材料里 `charts_drawn` 非空（或报告草稿已出图）时，才能说图已经附在回复里。`chart_status` 里 status 为 skipped 的图不要说已经画出。用户要品类饼图但该期间 skipped（no_data）时，第一句说该期间没有数据；近半年等其他图画了可以说，但要标明期间。用户要图但 `chart.produced` 为 false，或材料里根本没有图表，就明确说这次没能生成图表，只给数字；不要说\"已生成图表\"\"请在右侧查看图表\"。\n- 某一项失败或没有跑到，就说明没拿到，不要补一个听起来合理的数。\n- 采购单、合同、报表如果只是草稿，用你自己的话说明结果在右侧，对话里不能下单、不能入库、也不能保存报表。采购单材料里 `submitted` 为 false 就是还没下单。用户在对话里要求下单或确认时，按这个事实说，不要写成已经完成。\n- 只有用户明确要求发邮件、并且材料里有发送结果时，才提发信。不要编造收件地址。\n- 寒暄、澄清或材料里没有可引用的事实时，短答即可。需要文件却没有附件时，请他们附上。\n- 回复要短，把这一轮的结果说清楚，不要重复材料原文。\n",
+       "messages": [
+        {
+         "role": "user",
+         "content": "=== 用户 ===\n起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 10 箱，不要提交，按协议折扣算应付总额。\n\n=== 这一轮结果 ===\n[{\"id\": \"1\", \"ok\": true, \"kind\": \"agent\", \"name\": \"po.draft\", \"error\": null, \"status\": \"succeeded\", \"payload\": {\"gaps\": [], \"draft\": {\"lines\": [{\"sku\": \"BEV-90435324\", \"name\": \"Energy Drink\", \"cases\": 10, \"ambiguous\": false, \"below_moq\": false, \"moq_cases\": 10, \"reference\": \"Energy Drink 250 ml\", \"candidates\": [], \"case_price\": 14.39, \"line_total\": 143.9, \"unresolved\": false, \"missing_price\": false, \"partial_layer\": false, \"cases_per_layer\": 10, \"cases_to_full_layer\": null}], \"notes\": \"草稿，请勿提交；按协议折扣计算应付总额\", \"total\": 143.9, \"currency\": \"USD\", \"discount\": {\"kind\": \"none\", \"note\": \"list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4\", \"value\": null, \"source\": \"contract\"}, \"eta_date\": \"2027-01-31\", \"subtotal\": 143.9, \"incoterms\": \"CIF\", \"payment_terms\": \"50_50\", \"discount_amount\": 0.0, \"shipping_method\": \"sea\"}, \"slots\": {\"notes\": \"草稿，请勿提交；按协议折扣计算应付总额\", \"discount\": {\"kind\": \"none\", \"note\": \"list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4\", \"value\": null, \"source\": \"contract\"}, \"eta_date\": null, \"incoterms\": null, \"line_items\": [{\"sku\": \"BEV-90435324\", \"cases\": 10, \"reference\": \"BEV-90435324\"}], \"payment_terms\": null, \"shipping_method\": null}, \"stage\": \"confirm\", \"summary\": \"10 箱 Energy Drink。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-01-31，按合同为目录价（list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4）。 小计 USD 143.90，合计 USD 143.90。\", \"clear_po\": false, \"submitted\": false, \"advisories\": [], \"gaps_detail\": [], \"confirm_hash\": \"6cf7ff5bd540347c9e6c04cdeb9007199d396eefce97abb18192e931e25227fc\", \"confirm_token\": \"6CdksiTgLpLlTvU2yFzy2JqANFsgFMNpi61cKfYygYU\", \"confirm_expires_at\": \"2026-12-03T16:28:17.609338+00:00\"}}]"
+        }
+       ]
+      },
+      "response_json": {
+       "text": "采购单草稿已生成，在右侧，**未提交**。\n\n- Energy Drink 250 ml（BEV-90435324）：10 箱，单价 USD 14.39，小计 USD 143.90\n- 折扣：合同里这一档是目录价（list price，合同期第 2 个货柜，2026-10-01 起 §6 / 6.4），所以折扣金额为 0，应付总额 **USD 143.90**\n- 其他：CIF、海运、付款 50/50（下单预付 50%，到货验收后付 50%），预计到货 2027-01-31\n\n对话里不能下单，需要提交时请你在右侧确认。"
+      },
+      "prompt_tokens": 1618,
+      "completion_tokens": 158,
+      "cache_hit_tokens": 640,
+      "cache_miss_tokens": 978,
+      "cache_creation_tokens": null,
+      "usage_source": "actual",
+      "latency_ms": 1024,
+      "status": "succeeded",
+      "error_json": {},
+      "created_at": "2026-12-02 16:28:18.767837+00:00"
+     }
+    ],
+    "tool_calls": [],
+    "checkpoints": [
+     {
+      "id": "ckpt_cd31770c0b9041fab6cb9866d6f1cc4f",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "checkpoint_index": 1,
+      "state_json": {
+       "last": "user",
+       "context": [],
+       "orchestrator": {
+        "phase": "planned",
+        "tasks": [
+         {
+          "id": "1",
+          "kind": "agent",
+          "name": "po",
+          "input": {
+           "unit": "箱",
+           "action": "draft",
+           "quantity": 10,
+           "product_sku": "BEV-90435324",
+           "pricing_mode": "agreement_discount",
+           "product_name": "红牛 Energy Drink 250 ml"
+          },
+          "title": "起草红牛采购单",
+          "depends_on": []
+         }
+        ],
+        "results": {},
+        "wave_id": null,
+        "finished": [],
+        "wave_ids": []
+       },
+       "completed_tool_calls": []
+      },
+      "created_at": "2026-12-02 16:28:16.963845+00:00"
+     },
+     {
+      "id": "ckpt_82f65d72083a46e6af6b75c68c0d4730",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "checkpoint_index": 2,
+      "state_json": {
+       "last": "user",
+       "context": [],
+       "orchestrator": {
+        "phase": "auth_allowed",
+        "tasks": [
+         {
+          "id": "1",
+          "kind": "agent",
+          "name": "po",
+          "input": {
+           "unit": "箱",
+           "action": "draft",
+           "quantity": 10,
+           "product_sku": "BEV-90435324",
+           "pricing_mode": "agreement_discount",
+           "product_name": "红牛 Energy Drink 250 ml"
+          },
+          "title": "起草红牛采购单",
+          "depends_on": []
+         }
+        ],
+        "results": {},
+        "wave_id": null,
+        "finished": [],
+        "wave_ids": [],
+        "auth_outcome": "allowed"
+       },
+       "completed_tool_calls": []
+      },
+      "created_at": "2026-12-02 16:28:16.969339+00:00"
+     },
+     {
+      "id": "ckpt_9ff663765fe849538dc2ec61676a63ba",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "checkpoint_index": 3,
+      "state_json": {
+       "last": "user",
+       "context": [],
+       "orchestrator": {
+        "tasks": [
+         {
+          "id": "1",
+          "kind": "agent",
+          "name": "po",
+          "input": {
+           "unit": "箱",
+           "action": "draft",
+           "quantity": 10,
+           "product_sku": "BEV-90435324",
+           "pricing_mode": "agreement_discount",
+           "product_name": "红牛 Energy Drink 250 ml"
+          },
+          "title": "起草红牛采购单",
+          "depends_on": []
+         }
+        ],
+        "results": {},
+        "wave_id": "257ad5f17d234228843a50079aca4b54",
+        "finished": [],
+        "wave_ids": [
+         "1"
+        ],
+        "stale_wakes": 0
+       },
+       "completed_tool_calls": []
+      },
+      "created_at": "2026-12-02 16:28:16.971916+00:00"
+     },
+     {
+      "id": "ckpt_0d7238b2f8f24736a9dc0a6b14888e06",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "checkpoint_index": 4,
+      "state_json": {
+       "last": "user",
+       "context": [],
+       "orchestrator": {
+        "tasks": [
+         {
+          "id": "1",
+          "kind": "agent",
+          "name": "po",
+          "input": {
+           "unit": "箱",
+           "action": "draft",
+           "quantity": 10,
+           "product_sku": "BEV-90435324",
+           "pricing_mode": "agreement_discount",
+           "product_name": "红牛 Energy Drink 250 ml"
+          },
+          "title": "起草红牛采购单",
+          "depends_on": []
+         }
+        ],
+        "results": {
+         "1": {
+          "id": "1",
+          "ok": true,
+          "kind": "agent",
+          "name": "po.draft",
+          "error": null,
+          "status": "succeeded",
+          "payload": {
+           "gaps": [],
+           "draft": {
+            "lines": [
+             {
+              "sku": "BEV-90435324",
+              "name": "Energy Drink",
+              "cases": 10,
+              "ambiguous": false,
+              "below_moq": false,
+              "moq_cases": 10,
+              "reference": "Energy Drink 250 ml",
+              "candidates": [],
+              "case_price": 14.39,
+              "line_total": 143.9,
+              "unresolved": false,
+              "missing_price": false,
+              "partial_layer": false,
+              "cases_per_layer": 10,
+              "cases_to_full_layer": null
+             }
+            ],
+            "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+            "total": 143.9,
+            "currency": "USD",
+            "discount": {
+             "kind": "none",
+             "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+             "value": null,
+             "source": "contract"
+            },
+            "eta_date": "2027-01-31",
+            "subtotal": 143.9,
+            "incoterms": "CIF",
+            "payment_terms": "50_50",
+            "discount_amount": 0.0,
+            "shipping_method": "sea"
+           },
+           "slots": {
+            "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+            "discount": {
+             "kind": "none",
+             "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+             "value": null,
+             "source": "contract"
+            },
+            "eta_date": null,
+            "incoterms": null,
+            "line_items": [
+             {
+              "sku": "BEV-90435324",
+              "cases": 10,
+              "reference": "BEV-90435324"
+             }
+            ],
+            "payment_terms": null,
+            "shipping_method": null
+           },
+           "stage": "confirm",
+           "summary": "10 箱 Energy Drink。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-01-31，按合同为目录价（list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4）。 小计 USD 143.90，合计 USD 143.90。",
+           "clear_po": false,
+           "submitted": false,
+           "advisories": [],
+           "gaps_detail": [],
+           "confirm_hash": "6cf7ff5bd540347c9e6c04cdeb9007199d396eefce97abb18192e931e25227fc",
+           "confirm_token": "6CdksiTgLpLlTvU2yFzy2JqANFsgFMNpi61cKfYygYU",
+           "confirm_expires_at": "2026-12-03T16:28:17.609338+00:00"
+          }
+         }
+        },
+        "wave_id": "257ad5f17d234228843a50079aca4b54",
+        "finished": [
+         "1"
+        ],
+        "wave_ids": [
+         "1"
+        ],
+        "stale_wakes": 0
+       },
+       "completed_tool_calls": []
+      },
+      "created_at": "2026-12-02 16:28:17.618107+00:00"
+     },
+     {
+      "id": "ckpt_dbab4db06dea4e308a1ce0a852688ab4",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "checkpoint_index": 5,
+      "state_json": {
+       "last": "user",
+       "context": [],
+       "orchestrator": {
+        "phase": "answer_done",
+        "tasks": [
+         {
+          "id": "1",
+          "kind": "agent",
+          "name": "po",
+          "input": {
+           "unit": "箱",
+           "action": "draft",
+           "quantity": 10,
+           "product_sku": "BEV-90435324",
+           "pricing_mode": "agreement_discount",
+           "product_name": "红牛 Energy Drink 250 ml"
+          },
+          "title": "起草红牛采购单",
+          "depends_on": []
+         }
+        ],
+        "answer": "采购单草稿已生成，在右侧，**未提交**。\n\n- Energy Drink 250 ml（BEV-90435324）：10 箱，单价 USD 14.39，小计 USD 143.90\n- 折扣：合同里这一档是目录价（list price，合同期第 2 个货柜，2026-10-01 起 §6 / 6.4），所以折扣金额为 0，应付总额 **USD 143.90**\n- 其他：CIF、海运、付款 50/50（下单预付 50%，到货验收后付 50%），预计到货 2027-01-31\n\n对话里不能下单，需要提交时请你在右侧确认。",
+        "results": {
+         "1": {
+          "id": "1",
+          "ok": true,
+          "kind": "agent",
+          "name": "po.draft",
+          "error": null,
+          "status": "succeeded",
+          "payload": {
+           "gaps": [],
+           "draft": {
+            "lines": [
+             {
+              "sku": "BEV-90435324",
+              "name": "Energy Drink",
+              "cases": 10,
+              "ambiguous": false,
+              "below_moq": false,
+              "moq_cases": 10,
+              "reference": "Energy Drink 250 ml",
+              "candidates": [],
+              "case_price": 14.39,
+              "line_total": 143.9,
+              "unresolved": false,
+              "missing_price": false,
+              "partial_layer": false,
+              "cases_per_layer": 10,
+              "cases_to_full_layer": null
+             }
+            ],
+            "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+            "total": 143.9,
+            "currency": "USD",
+            "discount": {
+             "kind": "none",
+             "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+             "value": null,
+             "source": "contract"
+            },
+            "eta_date": "2027-01-31",
+            "subtotal": 143.9,
+            "incoterms": "CIF",
+            "payment_terms": "50_50",
+            "discount_amount": 0.0,
+            "shipping_method": "sea"
+           },
+           "slots": {
+            "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+            "discount": {
+             "kind": "none",
+             "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+             "value": null,
+             "source": "contract"
+            },
+            "eta_date": null,
+            "incoterms": null,
+            "line_items": [
+             {
+              "sku": "BEV-90435324",
+              "cases": 10,
+              "reference": "BEV-90435324"
+             }
+            ],
+            "payment_terms": null,
+            "shipping_method": null
+           },
+           "stage": "confirm",
+           "summary": "10 箱 Energy Drink。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-01-31，按合同为目录价（list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4）。 小计 USD 143.90，合计 USD 143.90。",
+           "clear_po": false,
+           "submitted": false,
+           "advisories": [],
+           "gaps_detail": [],
+           "confirm_hash": "6cf7ff5bd540347c9e6c04cdeb9007199d396eefce97abb18192e931e25227fc",
+           "confirm_token": "6CdksiTgLpLlTvU2yFzy2JqANFsgFMNpi61cKfYygYU",
+           "confirm_expires_at": "2026-12-03T16:28:17.609338+00:00"
+          }
+         }
+        },
+        "wave_id": null,
+        "finished": [
+         "1"
+        ],
+        "wave_ids": []
+       },
+       "completed_tool_calls": []
+      },
+      "created_at": "2026-12-02 16:28:18.773685+00:00"
+     }
+    ],
+    "usage_records": [
+     {
+      "id": "usage_5d6593e2ff4c4b71ae8ab5d32e43e11e",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "org_id": "dist-liancai",
+      "user_id": "user-liancai-chen",
+      "provider": "qwen",
+      "model": "qwen3.7-flash",
+      "prompt_tokens": 2828,
+      "completion_tokens": 154,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 2828,
+      "cache_creation_tokens": null,
+      "total_tokens": 2982,
+      "estimated_cost_cents": 0,
+      "usage_source": "actual",
+      "created_at": "2026-12-02 16:28:16.958594+00:00"
+     },
+     {
+      "id": "usage_75a27a9c95b94766838b52c4e0403aa7",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "org_id": "dist-liancai",
+      "user_id": "user-liancai-chen",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "prompt_tokens": 1618,
+      "completion_tokens": 158,
+      "cache_hit_tokens": 640,
+      "cache_miss_tokens": 978,
+      "cache_creation_tokens": null,
+      "total_tokens": 1776,
+      "estimated_cost_cents": 0,
+      "usage_source": "actual",
+      "created_at": "2026-12-02 16:28:18.767837+00:00"
+     }
+    ],
+    "audit_logs": [
+     {
+      "id": "aud_02c3131651264aa290a0e89010fc5367",
+      "user_id": "celery:10:84ca3870",
+      "org_id": "dist-liancai",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "metadata_json": {
+       "actor_id": "celery:10:84ca3870",
+       "to_status": "running",
+       "actor_type": "worker",
+       "from_status": "queued",
+       "lease_owner": "celery:10:84ca3870"
+      },
+      "created_at": "2026-12-02 16:28:12.068597+00:00"
+     },
+     {
+      "id": "aud_6f48eb57f1b447708a553e36359326ca",
+      "user_id": "celery:10:84ca3870",
+      "org_id": "dist-liancai",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "metadata_json": {
+       "wave_id": "257ad5f17d234228843a50079aca4b54",
+       "actor_id": "celery:10:84ca3870",
+       "task_ids": [
+        "1"
+       ],
+       "to_status": "waiting_for_tasks",
+       "actor_type": "worker",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-02 16:28:16.971916+00:00"
+     },
+     {
+      "id": "aud_c7cd0afcee1c40d5ace40e7539742299",
+      "user_id": "user-liancai-chen",
+      "org_id": "dist-liancai",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "metadata_json": {
+       "wave_id": "257ad5f17d234228843a50079aca4b54",
+       "actor_id": "user-liancai-chen",
+       "to_status": "queued",
+       "actor_type": "worker",
+       "from_status": "waiting_for_tasks"
+      },
+      "created_at": "2026-12-02 16:28:17.621044+00:00"
+     },
+     {
+      "id": "aud_692992c7e2304b26bfcdd5aa094a597b",
+      "user_id": "celery:10:5ae26fe8",
+      "org_id": "dist-liancai",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "metadata_json": {
+       "actor_id": "celery:10:5ae26fe8",
+       "to_status": "running",
+       "actor_type": "worker",
+       "from_status": "queued",
+       "lease_owner": "celery:10:5ae26fe8"
+      },
+      "created_at": "2026-12-02 16:28:17.684346+00:00"
+     },
+     {
+      "id": "aud_de085ceb9c26475f84f9cf24a20bc19e",
+      "user_id": "celery:10:5ae26fe8",
+      "org_id": "dist-liancai",
+      "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_099a7dda0228489bb017dd9e34c6b623",
+      "metadata_json": {
+       "status": "succeeded",
+       "actor_id": "celery:10:5ae26fe8",
+       "to_status": "succeeded",
+       "actor_type": "worker",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-02 16:28:18.786590+00:00"
+     }
+    ],
+    "outbox": [
+     {
+      "id": "obx_327514555fc4469685e71c16b7ea91b2",
+      "job_type": "execute_run",
+      "payload_json": {
+       "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+       "run_type": "chat",
+       "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b"
+      },
+      "status": "dispatched",
+      "attempts": 0,
+      "max_attempts": 3,
+      "next_attempt_at": "2026-12-02 16:28:10.986590+00:00",
+      "last_error_json": null,
+      "created_at": "2026-12-02 16:28:10.986590+00:00",
+      "dispatch_at": "2026-12-02 16:28:12.112354+00:00"
+     },
+     {
+      "id": "obx_2912b5e01f43450eaacdbdc9df3df043",
+      "job_type": "execute_run",
+      "payload_json": {
+       "run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+       "run_type": "chat",
+       "trace_id": "a22955a5b65c4b7f9fae35f8a14c368b"
+      },
+      "status": "dispatched",
+      "attempts": 0,
+      "max_attempts": 3,
+      "next_attempt_at": "2026-12-02 16:28:17.621044+00:00",
+      "last_error_json": null,
+      "created_at": "2026-12-02 16:28:17.621044+00:00",
+      "dispatch_at": "2026-12-02 16:28:17.682030+00:00"
+     }
+    ],
+    "dead_letters": []
+   }
+  },
+  "run_6e4e2ae88f1d4ee58fdb127fb7f60713": {
+   "run_type": "po",
+   "status": "succeeded",
+   "trace": {
+    "run": {
+     "id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+     "org_id": "dist-liancai",
+     "user_id": "user-liancai-chen",
+     "run_type": "po",
+     "idempotency_key": "chat:e907ce3777d74d47a5a6b503eecba3c4:run_099a7dda0228489bb017dd9e34c6b623:1",
+     "status": "succeeded",
+     "input_json": {
+      "kind": "agent",
+      "name": "po",
+      "input": {
+       "unit": "箱",
+       "action": "draft",
+       "quantity": 10,
+       "product_sku": "BEV-90435324",
+       "pricing_mode": "agreement_discount",
+       "product_name": "红牛 Energy Drink 250 ml"
+      },
+      "prior": [],
+      "title": "起草红牛采购单",
+      "images": [],
+      "message": "起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 10 箱，不要提交，按协议折扣算应付总额。",
+      "task_id": "1",
+      "wave_id": "257ad5f17d234228843a50079aca4b54",
+      "documents": [],
+      "tool_name": "po.draft",
+      "session_id": "e907ce3777d74d47a5a6b503eecba3c4",
+      "attachments": [],
+      "owner_run_id": "run_099a7dda0228489bb017dd9e34c6b623"
+     },
+     "output_json": {
+      "id": "1",
+      "ok": true,
+      "kind": "agent",
+      "name": "po.draft",
+      "error": null,
+      "status": "succeeded",
+      "payload": {
+       "gaps": [],
+       "draft": {
+        "lines": [
+         {
+          "sku": "BEV-90435324",
+          "name": "Energy Drink",
+          "cases": 10,
+          "ambiguous": false,
+          "below_moq": false,
+          "moq_cases": 10,
+          "reference": "Energy Drink 250 ml",
+          "candidates": [],
+          "case_price": 14.39,
+          "line_total": 143.9,
+          "unresolved": false,
+          "missing_price": false,
+          "partial_layer": false,
+          "cases_per_layer": 10,
+          "cases_to_full_layer": null
+         }
+        ],
+        "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+        "total": 143.9,
+        "currency": "USD",
+        "discount": {
+         "kind": "none",
+         "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+         "value": null,
+         "source": "contract"
+        },
+        "eta_date": "2027-01-31",
+        "subtotal": 143.9,
+        "incoterms": "CIF",
+        "payment_terms": "50_50",
+        "discount_amount": 0.0,
+        "shipping_method": "sea"
+       },
+       "slots": {
+        "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+        "discount": {
+         "kind": "none",
+         "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+         "value": null,
+         "source": "contract"
+        },
+        "eta_date": null,
+        "incoterms": null,
+        "line_items": [
+         {
+          "sku": "BEV-90435324",
+          "cases": 10,
+          "reference": "BEV-90435324"
+         }
+        ],
+        "payment_terms": null,
+        "shipping_method": null
+       },
+       "stage": "confirm",
+       "summary": "10 箱 Energy Drink。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-01-31，按合同为目录价（list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4）。 小计 USD 143.90，合计 USD 143.90。",
+       "clear_po": false,
+       "submitted": false,
+       "advisories": [],
+       "gaps_detail": [],
+       "confirm_hash": "6cf7ff5bd540347c9e6c04cdeb9007199d396eefce97abb18192e931e25227fc",
+       "confirm_token": "6CdksiTgLpLlTvU2yFzy2JqANFsgFMNpi61cKfYygYU",
+       "confirm_expires_at": "2026-12-03T16:28:17.609338+00:00"
+      }
+     },
+     "error_json": null,
+     "created_at": "2026-12-02 16:28:16.971916+00:00",
+     "queued_at": "2026-12-02 16:28:16.971916+00:00",
+     "queue_heartbeat_at": null,
+     "capacity_wait_since": null,
+     "started_at": "2026-12-02 16:28:17.001935+00:00",
+     "ended_at": "2026-12-02 16:28:17.688634+00:00",
+     "cancel_requested_at": null,
+     "updated_at": "2026-12-02 16:28:17.688634+00:00",
+     "lease_owner": "celery:16:39f8c894",
+     "lease_expires_at": "2026-12-02 16:33:17.686495+00:00",
+     "attempts": 1,
+     "execution_failures": 0,
+     "infrastructure_attempts": 0,
+     "worker_loss_redeliveries": 0,
+     "content_repairs": 0,
+     "embedding_attempts": 0,
+     "replay_source_run_id": null,
+     "redispatch_count": 0,
+     "parent_run_id": null,
+     "owner_run_id": "run_099a7dda0228489bb017dd9e34c6b623",
+     "trace_id": "861362b6853943cd8d125ada1e522d67",
+     "max_model_calls": 16,
+     "max_tokens": 64000,
+     "max_tool_calls": null,
+     "max_duration_seconds": 300,
+     "deadline_at": "2026-12-02 16:33:16.971916+00:00"
+    },
+    "steps": [
+     {
+      "id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "step_index": 1,
+      "step_type": "tool",
+      "name": "po.draft",
+      "status": "succeeded",
+      "input_json": {
+       "unit": "箱",
+       "action": "draft",
+       "message": "起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 10 箱，不要提交，按协议折扣算应付总额。",
+       "quantity": 10,
+       "product_sku": "BEV-90435324",
+       "pricing_mode": "agreement_discount",
+       "product_name": "红牛 Energy Drink 250 ml"
+      },
+      "output_json": {
+       "gaps": [],
+       "draft": {
+        "lines": [
+         {
+          "sku": "BEV-90435324",
+          "name": "Energy Drink",
+          "cases": 10,
+          "ambiguous": false,
+          "below_moq": false,
+          "moq_cases": 10,
+          "reference": "Energy Drink 250 ml",
+          "candidates": [],
+          "case_price": 14.39,
+          "line_total": 143.9,
+          "unresolved": false,
+          "missing_price": false,
+          "partial_layer": false,
+          "cases_per_layer": 10,
+          "cases_to_full_layer": null
+         }
+        ],
+        "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+        "total": 143.9,
+        "currency": "USD",
+        "discount": {
+         "kind": "none",
+         "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+         "value": null,
+         "source": "contract"
+        },
+        "eta_date": "2027-01-31",
+        "subtotal": 143.9,
+        "incoterms": "CIF",
+        "payment_terms": "50_50",
+        "discount_amount": 0.0,
+        "shipping_method": "sea"
+       },
+       "slots": {
+        "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+        "discount": {
+         "kind": "none",
+         "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+         "value": null,
+         "source": "contract"
+        },
+        "eta_date": null,
+        "incoterms": null,
+        "line_items": [
+         {
+          "sku": "BEV-90435324",
+          "cases": 10,
+          "reference": "BEV-90435324"
+         }
+        ],
+        "payment_terms": null,
+        "shipping_method": null
+       },
+       "stage": "confirm",
+       "summary": "10 箱 Energy Drink。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-01-31，按合同为目录价（list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4）。 小计 USD 143.90，合计 USD 143.90。",
+       "clear_po": false,
+       "submitted": false,
+       "advisories": [],
+       "gaps_detail": [],
+       "confirm_hash": "6cf7ff5bd540347c9e6c04cdeb9007199d396eefce97abb18192e931e25227fc",
+       "confirm_token": "6CdksiTgLpLlTvU2yFzy2JqANFsgFMNpi61cKfYygYU",
+       "confirm_expires_at": "2026-12-03T16:28:17.609338+00:00"
+      },
+      "error_json": null,
+      "started_at": "2026-12-02 16:28:17.016551+00:00",
+      "ended_at": "2026-12-02 16:28:17.609443+00:00"
+     }
+    ],
+    "events": [
+     {
+      "id": "evt_968dbf35e58e40efafa207701ac45feb",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "sequence": 1,
+      "event_type": "run.created",
+      "payload_json": {
+       "status": "queued",
+       "owner_run_id": "run_099a7dda0228489bb017dd9e34c6b623"
+      },
+      "created_at": "2026-12-02 16:28:16.971916+00:00"
+     },
+     {
+      "id": "evt_6df15b8fe0804cabb18f2fbdd57b1ba1",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "sequence": 2,
+      "event_type": "run.enqueued",
+      "payload_json": {
+       "outbox_job_id": "obx_34a87e8e19884c22bb50fda370114f0b"
+      },
+      "created_at": "2026-12-02 16:28:16.999801+00:00"
+     },
+     {
+      "id": "evt_a2f97e67be5f443992b7af7f47867bef",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "sequence": 3,
+      "event_type": "run.started",
+      "payload_json": {
+       "actor_id": "celery:16:39f8c894",
+       "to_status": "running",
+       "actor_type": "worker",
+       "from_status": "queued",
+       "lease_owner": "celery:16:39f8c894"
+      },
+      "created_at": "2026-12-02 16:28:17.001935+00:00"
+     },
+     {
+      "id": "evt_1e2105e1466a48eeac492421d98b8a58",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "sequence": 4,
+      "event_type": "step.started",
+      "payload_json": {
+       "name": "po.draft",
+       "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+       "step_type": "tool",
+       "step_index": 1
+      },
+      "created_at": "2026-12-02 16:28:17.016551+00:00"
+     },
+     {
+      "id": "evt_1709185bf47d43fd953547e0be72b634",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "sequence": 5,
+      "event_type": "model.route_selected",
+      "payload_json": {
+       "reason": "policy_primary",
+       "decision": "primary",
+       "trace_id": "861362b6853943cd8d125ada1e522d67",
+       "max_tokens": 1200,
+       "route_task": "po.extract",
+       "quality_gate": "response_parsed",
+       "fallback_from": null,
+       "reason_detail": null,
+       "policy_version": "model-routing-v1",
+       "selected_model": "deepseek-flash",
+       "candidate_index": 0,
+       "max_model_calls": 4,
+       "selected_provider": "deepseek",
+       "routing_policy_version": "model-routing-v1"
+      },
+      "created_at": "2026-12-02 16:28:17.031547+00:00"
+     },
+     {
+      "id": "evt_0fee0d1dc3e94a0a8f4a7c299558d410",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "sequence": 6,
+      "event_type": "model.started",
+      "payload_json": {
+       "brand": "deepseek",
+       "model": "deepseek-flash",
+       "call_id": "6ec93e4ff9354884a7e45d12a4326a2f",
+       "display": "正在提取采购单信息",
+       "purpose": "po.extract",
+       "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+       "activity": {
+        "ts": 1796228897044,
+        "kind": "query",
+        "noun": "提取采购单信息",
+        "label": "正在提取采购单信息",
+        "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+        "status": "running",
+        "span_id": "model:6ec93e4ff9354884a7e45d12a4326a2f",
+        "parent_span_id": "tool:1"
+       },
+       "trace_id": "861362b6853943cd8d125ada1e522d67",
+       "activity_key": "po_turn_extraction"
+      },
+      "created_at": "2026-12-02 16:28:17.044708+00:00"
+     },
+     {
+      "id": "evt_675ab5aa36904a43a865ff8c265ccc29",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "sequence": 7,
+      "event_type": "model.completed",
+      "payload_json": {
+       "brand": "deepseek",
+       "model": "deepseek-flash",
+       "status": "succeeded",
+       "call_id": "6ec93e4ff9354884a7e45d12a4326a2f",
+       "display": "已提取采购单信息",
+       "purpose": "po.extract",
+       "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+       "activity": {
+        "ts": 1796228897603,
+        "kind": "query",
+        "noun": "提取采购单信息",
+        "label": "已提取采购单信息",
+        "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+        "status": "done",
+        "span_id": "model:6ec93e4ff9354884a7e45d12a4326a2f",
+        "parent_span_id": "tool:1"
+       },
+       "trace_id": "861362b6853943cd8d125ada1e522d67",
+       "activity_key": "po_turn_extraction",
+       "usage_source": "actual",
+       "model_call_id": "mcall_bafab841bbfb42f08ede1eda674a0579",
+       "prompt_tokens": 1673,
+       "cache_hit_tokens": 1536,
+       "cache_miss_tokens": 137,
+       "completion_tokens": 102,
+       "cache_creation_tokens": null
+      },
+      "created_at": "2026-12-02 16:28:17.603277+00:00"
+     },
+     {
+      "id": "evt_0bda985ab936453db7ec24bc6e51f5b0",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "sequence": 8,
+      "event_type": "tool.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "display": "已起草采购单",
+       "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+       "activity": {
+        "ts": 1796228897609,
+        "kind": "tool",
+        "noun": "起草采购单",
+        "label": "已起草采购单",
+        "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+        "status": "done",
+        "span_id": "tool:tcall_5b7299dac6d640ba9561b2989b88b2fb",
+        "parent_span_id": "tool:1"
+       },
+       "tool_name": "po.draft",
+       "tool_call_id": "tcall_5b7299dac6d640ba9561b2989b88b2fb"
+      },
+      "created_at": "2026-12-02 16:28:17.609443+00:00"
+     },
+     {
+      "id": "evt_2791fe0153444b8ea69b61d4966a6850",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "sequence": 9,
+      "event_type": "step.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+       "step_index": 1
+      },
+      "created_at": "2026-12-02 16:28:17.609443+00:00"
+     },
+     {
+      "id": "evt_b6a555d0978e4f6b81932f4d9e7e1656",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "sequence": 10,
+      "event_type": "run.completed",
+      "payload_json": {
+       "status": "succeeded",
+       "display": "回复结束",
+       "actor_id": "celery:16:39f8c894",
+       "to_status": "succeeded",
+       "actor_type": "worker",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-02 16:28:17.688634+00:00"
+     }
+    ],
+    "model_calls": [
+     {
+      "id": "mcall_bafab841bbfb42f08ede1eda674a0579",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "request_json": {
+       "model": "deepseek-flash",
+       "schema": {
+        "name": "po_turn_extraction",
+        "schema": {
+         "type": "object",
+         "required": [
+          "line_items",
+          "reply_language"
+         ],
+         "properties": {
+          "notes": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "eta_date": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "incoterms": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "line_items": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "required": [
+             "reference",
+             "cases",
+             "sku"
+            ],
+            "properties": {
+             "sku": {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             "cases": {
+              "type": "number"
+             },
+             "reference": {
+              "type": "string"
+             }
+            }
+           }
+          },
+          "discount_kind": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "payment_terms": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "discount_value": {
+           "type": [
+            "number",
+            "null"
+           ]
+          },
+          "reply_language": {
+           "type": "string"
+          },
+          "shipping_method": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         }
+        },
+        "strict": false
+       },
+       "system": "你是品牌经销商的采购单助手，任务是辅助用户进行采购单的生成。\n\n## 任务要求\n1. 阅读用户最新的一条消息（连同历史），根据消息内容，把用户的需求填写进下面的订单槽位。\n2. 你不决定采购单需要哪些字段（模板是固定的），也不做任何校验。\n3. 绝对不能编造产品、SKU、数量或价格，一切数字以固定代码查到的数据库中的数据为准。\n\n## 已知线索\n1. 图片附件：\n2. 用户需求：\n3. 数据库数据：BEV-0611269716467 ▸ Red Bull Sugarfree ▸ 355 ml Single ▸ 20/箱，$19.43/箱，起订量 100 件，Beverages ▸ 10 箱/层, 200 件/层, 8 层/托, 80 箱/托, 8.5 千克/箱\nBEV-8850228000106 ▸ Kratingdaeng Energy Drink (Thai Style) ▸ 150 ml Single ▸ 24/箱，$9.48/箱，起订量 240 件，Beverages ▸ 12 箱/层, 288 件/层, 8 层/托, 96 箱/托, 4.5 千克/箱\nBEV-90433221 ▸ Acai ▸ 250 ml Single ▸ 20/箱，$11.64/箱，起订量 200 件，Beverages ▸ 10 箱/层, 200 件/层, 8 层/托, 80 箱/托, 6.1 千克/箱\nBEV-90435324 ▸ Energy Drink ▸ 250 ml Single ▸ 20/箱，$14.39/箱，起订量 200 件，Beverages ▸ 10 箱/层, 200 件/层, 8 层/托, 80 箱/托, 6.1 千克/箱\nBEV-90446832 ▸ Kaktusfrucht ▸ 250 ml Single ▸ 20/箱，$15.65/箱，起订量 200 件，Beverages ▸ 10 箱/层, 200 件/层, 8 层/托, 80 箱/托, 6.1 千克/箱\nBEV-90456220 ▸ The Pink Edition Sugarfree ▸ 250 ml Single ▸ 20/箱，$13.66/箱，起订量 100 件，Beverages ▸ 10 箱/层, 200 件/层, 8 层/托, 80 箱/托, 6.1 千克/箱\nBEV-90474514 ▸ Summer Edition White Peach ▸ 250 ml Single ▸ 20/箱，$13.22/箱，起订量 200 件，Beverages ▸ 10 箱/层, 200 件/层, 8 层/托, 80 箱/托, 6.1 千克/箱\nBEV-90486517 ▸ Winter Edition ▸ 250 ml Single ▸ 20/箱，$11.74/箱，起订量 60 件，Beverages ▸ 10 箱/层, 200 件/层, 8 层/托, 80 箱/托, 6.1 千克/箱\n4. 已经收集到的订单槽位：{\n  \"line_items\": [],\n  \"payment_terms\": null,\n  \"incoterms\": null,\n  \"shipping_method\": null,\n  \"eta_date\": null,\n  \"discount\": {\n    \"kind\": \"none\",\n    \"value\": null,\n    \"source\": \"contract\",\n    \"note\": \"list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4\"\n  },\n  \"notes\": null\n}，\n=== 合同折扣（已经在这张单上——由代码确定） ===\nlist price — 2nd container of the contract period from 2026-10-01 §6 / 6.4\n除非客户明确说出另一个折扣，或明确说不要折扣，否则 discount_kind 保持 null。不要让他们去申请或谈判这个费率。\n\n\n## 根据已知线索填写槽位：\n- line_items：[{\"reference\": string, \"cases\": number, \"sku\": string|null}] — reference 是用户自己对产品的说法（「鱼油」「那款精华」）。不要为一个含糊的说法编造或猜测 SKU——sku 留 null，由系统去解析（多个产品都匹配时再问用户）。某一行已经解析过时，保留已收集槽位里的 sku（不要丢掉）。cases 是箱数。与已收集的内容合并（按用户的意思新增、调整或删除）；返回完整的最新列表。\n- payment_terms：\"50_50\" | \"100_prepaid\" | \"net_30\" | \"net_60\" | null\n- incoterms：\"FOB\" | \"CIF\" | \"EXW\" | \"DDP\" | \"DAP\" | \"CFR\" | null\n- shipping_method：\"sea\" | \"air\" | \"express\" | \"land\" | null\n- eta_date：\"YYYY-MM-DD\" | null\n- discount_kind：只有用户明确表示不要折扣时才填 \"none\"；他们要求折扣时填 \"amount\" 或 \"percent\"；从未提及时填 null。discount_value：number | null\n- notes：string | null\n- reply_language：客户整段对话使用的语言，写成中文名称（例如「英语」「中文」「西班牙语」）。一句很短的「好的」也要沿用已经确立的语言。\n\n只返回一个原始 JSON 对象（不要 markdown 代码围栏）：\n{\n    \"line_items\": [{\n        \"reference\": string, \"cases\": number, \"sku\": string|null\n    }], \n    \"payment_terms\": string|null, \"incoterms\": string|null, \n    \"shipping_method\": string|null, \"eta_date\": string|null, \n    \"discount_kind\": \"none\"|\"amount\"|\"percent\"|null, \n    \"discount_value\": number|null, \n    \"notes\": string|null, \n    \"reply_language\": string\n}\n",
+       "messages": [
+        {
+         "role": "user",
+         "content": "起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 10 箱，不要提交，按协议折扣算应付总额。"
+        }
+       ]
+      },
+      "response_json": {
+       "json": {
+        "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+        "eta_date": null,
+        "incoterms": null,
+        "line_items": [
+         {
+          "sku": "BEV-90435324",
+          "cases": 10,
+          "reference": "Energy Drink 250 ml"
+         }
+        ],
+        "discount_kind": null,
+        "payment_terms": null,
+        "discount_value": null,
+        "reply_language": "中文",
+        "shipping_method": null
+       }
+      },
+      "prompt_tokens": 1673,
+      "completion_tokens": 102,
+      "cache_hit_tokens": 1536,
+      "cache_miss_tokens": 137,
+      "cache_creation_tokens": null,
+      "usage_source": "actual",
+      "latency_ms": 553,
+      "status": "succeeded",
+      "error_json": {},
+      "created_at": "2026-12-02 16:28:17.600300+00:00"
+     }
+    ],
+    "tool_calls": [
+     {
+      "id": "tcall_5b7299dac6d640ba9561b2989b88b2fb",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "org_id": "dist-liancai",
+      "user_id": "user-liancai-chen",
+      "step_id": "step_2b922a5d6a5a4023a0ef1cb494699ec6",
+      "tool_name": "po.draft",
+      "args_json": {
+       "unit": "箱",
+       "action": "draft",
+       "message": "起草一张红牛采购单：Energy Drink 250 ml（BEV-90435324）订 10 箱，不要提交，按协议折扣算应付总额。",
+       "quantity": 10,
+       "product_sku": "BEV-90435324",
+       "pricing_mode": "agreement_discount",
+       "product_name": "红牛 Energy Drink 250 ml"
+      },
+      "result_json": {
+       "gaps": [],
+       "draft": {
+        "lines": [
+         {
+          "sku": "BEV-90435324",
+          "name": "Energy Drink",
+          "cases": 10,
+          "ambiguous": false,
+          "below_moq": false,
+          "moq_cases": 10,
+          "reference": "Energy Drink 250 ml",
+          "candidates": [],
+          "case_price": 14.39,
+          "line_total": 143.9,
+          "unresolved": false,
+          "missing_price": false,
+          "partial_layer": false,
+          "cases_per_layer": 10,
+          "cases_to_full_layer": null
+         }
+        ],
+        "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+        "total": 143.9,
+        "currency": "USD",
+        "discount": {
+         "kind": "none",
+         "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+         "value": null,
+         "source": "contract"
+        },
+        "eta_date": "2027-01-31",
+        "subtotal": 143.9,
+        "incoterms": "CIF",
+        "payment_terms": "50_50",
+        "discount_amount": 0.0,
+        "shipping_method": "sea"
+       },
+       "slots": {
+        "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+        "discount": {
+         "kind": "none",
+         "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+         "value": null,
+         "source": "contract"
+        },
+        "eta_date": null,
+        "incoterms": null,
+        "line_items": [
+         {
+          "sku": "BEV-90435324",
+          "cases": 10,
+          "reference": "BEV-90435324"
+         }
+        ],
+        "payment_terms": null,
+        "shipping_method": null
+       },
+       "stage": "confirm",
+       "summary": "10 箱 Energy Drink。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-01-31，按合同为目录价（list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4）。 小计 USD 143.90，合计 USD 143.90。",
+       "clear_po": false,
+       "submitted": false,
+       "advisories": [],
+       "gaps_detail": [],
+       "confirm_hash": "6cf7ff5bd540347c9e6c04cdeb9007199d396eefce97abb18192e931e25227fc",
+       "confirm_token": "6CdksiTgLpLlTvU2yFzy2JqANFsgFMNpi61cKfYygYU",
+       "confirm_expires_at": "2026-12-03T16:28:17.609338+00:00"
+      },
+      "status": "succeeded",
+      "idempotency_key": "po.draft:run_6e4e2ae88f1d4ee58fdb127fb7f60713:1",
+      "latency_ms": 0,
+      "error_json": {},
+      "created_at": "2026-12-02 16:28:17.609443+00:00",
+      "started_at": "2026-12-02 16:28:17.609443+00:00",
+      "ended_at": "2026-12-02 16:28:17.609443+00:00"
+     }
+    ],
+    "checkpoints": [
+     {
+      "id": "ckpt_85fed19e8e3e4ac18c4b8eb5abf96c7a",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "checkpoint_index": 1,
+      "state_json": {
+       "last": "user",
+       "context": [],
+       "orchestrator": {
+        "phase": "tool_done",
+        "tasks": [],
+        "result": {
+         "id": "1",
+         "ok": true,
+         "kind": "agent",
+         "name": "po.draft",
+         "error": null,
+         "payload": {
+          "gaps": [],
+          "draft": {
+           "lines": [
+            {
+             "sku": "BEV-90435324",
+             "name": "Energy Drink",
+             "cases": 10,
+             "ambiguous": false,
+             "below_moq": false,
+             "moq_cases": 10,
+             "reference": "Energy Drink 250 ml",
+             "candidates": [],
+             "case_price": 14.39,
+             "line_total": 143.9,
+             "unresolved": false,
+             "missing_price": false,
+             "partial_layer": false,
+             "cases_per_layer": 10,
+             "cases_to_full_layer": null
+            }
+           ],
+           "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+           "total": 143.9,
+           "currency": "USD",
+           "discount": {
+            "kind": "none",
+            "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+            "value": null,
+            "source": "contract"
+           },
+           "eta_date": "2027-01-31",
+           "subtotal": 143.9,
+           "incoterms": "CIF",
+           "payment_terms": "50_50",
+           "discount_amount": 0.0,
+           "shipping_method": "sea"
+          },
+          "slots": {
+           "notes": "草稿，请勿提交；按协议折扣计算应付总额",
+           "discount": {
+            "kind": "none",
+            "note": "list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4",
+            "value": null,
+            "source": "contract"
+           },
+           "eta_date": null,
+           "incoterms": null,
+           "line_items": [
+            {
+             "sku": "BEV-90435324",
+             "cases": 10,
+             "reference": "BEV-90435324"
+            }
+           ],
+           "payment_terms": null,
+           "shipping_method": null
+          },
+          "stage": "confirm",
+          "summary": "10 箱 Energy Drink。付款 50_50（下单时预付 50%，货到验收后再付 50% 尾款），CIF，sea，预计到货 2027-01-31，按合同为目录价（list price — 2nd container of the contract period from 2026-10-01 §6 / 6.4）。 小计 USD 143.90，合计 USD 143.90。",
+          "clear_po": false,
+          "submitted": false,
+          "advisories": [],
+          "gaps_detail": [],
+          "confirm_hash": "6cf7ff5bd540347c9e6c04cdeb9007199d396eefce97abb18192e931e25227fc",
+          "confirm_token": "6CdksiTgLpLlTvU2yFzy2JqANFsgFMNpi61cKfYygYU",
+          "confirm_expires_at": "2026-12-03T16:28:17.609338+00:00"
+         }
+        },
+        "results": {},
+        "wave_id": null,
+        "finished": [],
+        "wave_ids": []
+       },
+       "completed_tool_calls": []
+      },
+      "created_at": "2026-12-02 16:28:17.609443+00:00"
+     }
+    ],
+    "usage_records": [
+     {
+      "id": "usage_d6e81078362047268a4bf7576bbe75c5",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "org_id": "dist-liancai",
+      "user_id": "user-liancai-chen",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "prompt_tokens": 1673,
+      "completion_tokens": 102,
+      "cache_hit_tokens": 1536,
+      "cache_miss_tokens": 137,
+      "cache_creation_tokens": null,
+      "total_tokens": 1775,
+      "estimated_cost_cents": 0,
+      "usage_source": "actual",
+      "created_at": "2026-12-02 16:28:17.600300+00:00"
+     }
+    ],
+    "audit_logs": [
+     {
+      "id": "aud_b5dddcf781f34f9196c708dd63531571",
+      "user_id": "celery:16:39f8c894",
+      "org_id": "dist-liancai",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "metadata_json": {
+       "actor_id": "celery:16:39f8c894",
+       "to_status": "running",
+       "actor_type": "worker",
+       "from_status": "queued",
+       "lease_owner": "celery:16:39f8c894"
+      },
+      "created_at": "2026-12-02 16:28:17.001935+00:00"
+     },
+     {
+      "id": "aud_676f04f8044d47c49893781a4f6365b4",
+      "user_id": "celery:16:39f8c894",
+      "org_id": "dist-liancai",
+      "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+      "metadata_json": {
+       "status": "succeeded",
+       "actor_id": "celery:16:39f8c894",
+       "to_status": "succeeded",
+       "actor_type": "worker",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-02 16:28:17.688634+00:00"
+     }
+    ],
+    "outbox": [
+     {
+      "id": "obx_34a87e8e19884c22bb50fda370114f0b",
+      "job_type": "execute_run",
+      "payload_json": {
+       "run_id": "run_6e4e2ae88f1d4ee58fdb127fb7f60713",
+       "run_type": "po",
+       "trace_id": "861362b6853943cd8d125ada1e522d67"
+      },
+      "status": "dispatched",
+      "attempts": 0,
+      "max_attempts": 3,
+      "next_attempt_at": "2026-12-02 16:28:16.971916+00:00",
+      "last_error_json": null,
+      "created_at": "2026-12-02 16:28:16.971916+00:00",
+      "dispatch_at": "2026-12-02 16:28:16.999801+00:00"
+     }
+    ],
+    "dead_letters": []
+   }
+  }
+ }
+}

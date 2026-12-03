@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 from sqlalchemy import select, update
@@ -38,6 +39,24 @@ class SessionMixin:
                 q.order_by(orm.ChatSession.updated_at.desc(), orm.ChatSession.created_at.desc()).limit(limit)
             ).all()
             return [_row_dict(r) for r in rows]
+
+    def drop_session_chart(self, session_id: str, history_index: int, chart_id: str) -> None:
+        """Take one standalone chart off a saved reply. A report's own charts stay."""
+        chart_id = str(chart_id or "").strip()
+        if not chart_id:
+            raise ValueError("chart_id is required")
+        with self.tx() as s:
+            row = s.get(orm.ChatSession, session_id, with_for_update=True)
+            if row is None:
+                raise KeyError(f"session {session_id} not found")
+            history = copy.deepcopy(list(row.history or []))
+            if history_index < 0 or history_index >= len(history):
+                raise KeyError("chart not found")
+            message = history[history_index]
+            if not isinstance(message, dict) or not _drop_standalone_chart(message, chart_id):
+                raise KeyError("chart not found")
+            row.history = history
+            row.updated_at = utcnow()
 
     def update_session(self, id: str, **fields: Any) -> None:
         with self.tx() as s:
@@ -108,3 +127,29 @@ class SessionMixin:
         with self.tx() as s:
             row = s.scalars(select(orm.ChatSession).where(orm.ChatSession.confirm_token == token)).first()
             return _row_dict(row) if row else None
+
+
+def _drop_standalone_chart(message: dict[str, Any], chart_id: str) -> bool:
+    """月报自己的图留在报告里。单独要的图在 query_charts，没有月报时在 charts。"""
+    if isinstance(message.get("query_charts"), list):
+        return _take_chart(message, "query_charts", chart_id)
+    if message.get("report_draft"):
+        return False
+    return _take_chart(message, "charts", chart_id)
+
+
+def _take_chart(message: dict[str, Any], key: str, chart_id: str) -> bool:
+    charts = message.get(key)
+    if not isinstance(charts, list):
+        return False
+    kept = [
+        chart for chart in charts
+        if not (isinstance(chart, dict) and str(chart.get("id") or "") == chart_id)
+    ]
+    if len(kept) == len(charts):
+        return False
+    if kept:
+        message[key] = kept
+    else:
+        message.pop(key, None)
+    return True

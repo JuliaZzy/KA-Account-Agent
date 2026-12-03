@@ -27,6 +27,7 @@ from .memory import MemoryMixin
 from .order import OrderMixin
 from .queue import QueueMixin
 from .records import RecordMixin
+from .recovery import RecoveryMixin
 from .report import ReportMixin
 from .run import RunMixin
 from .session import SessionMixin
@@ -41,6 +42,7 @@ class Database(
     RunMixin,
     QueueMixin,
     RecordMixin,
+    RecoveryMixin,
     OrderMixin,
     DocumentMixin,
     ReportMixin,

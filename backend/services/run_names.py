@@ -19,6 +19,8 @@ from __future__ import annotations
 import re
 from enum import StrEnum
 
+from .activity import TOOL_STARTED_DISPLAY
+
 # `web_search`, and maybe later `po.lookup_sku`. Dots separate a domain from the tool. 
 _TOOL_NAME = re.compile(r"^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$")
 
@@ -135,8 +137,8 @@ class StepEvent(StrEnum):
 
 MODEL_STEP_NAME = StepType.MODEL.value
 
-# Pushed to the chat page. Trace still returns every stored event.
-# Copied onto each owner so the chat page sees nested model/step progress.
+# 抄到每一层 owner，聊天页才能看到嵌套的 model / step。路由和 quality gate 不抄。
+# /trace 仍返回发出方 run 上的原事件。
 PROJECTED_CHILD_EVENTS = frozenset({
     StepEvent.STEP_STARTED,
     StepEvent.STEP_COMPLETED,
@@ -144,9 +146,19 @@ PROJECTED_CHILD_EVENTS = frozenset({
     StepEvent.MODEL_STARTED,
     StepEvent.MODEL_COMPLETED,
     StepEvent.MODEL_FAILED,
-    StepEvent.MODEL_ROUTE_SELECTED,
-    StepEvent.MODEL_ROUTE_FALLBACK,
-    StepEvent.MODEL_QUALITY_GATE_FAILED,
+    StepEvent.TOOL_STARTED,
+    StepEvent.TOOL_COMPLETED,
+    StepEvent.TOOL_FAILED,
+    StepEvent.RUN_RETRY_SCHEDULED,
+})
+
+# 工具和重试只在已经写好 activity 时才抄到父 run。
+# 路由和 quality gate 只留在发出它们的那次 run 上，监控按原事件计数，不读父 run 上的抄本。
+ACTIVITY_GATED_EVENTS = frozenset({
+    StepEvent.TOOL_STARTED,
+    StepEvent.TOOL_COMPLETED,
+    StepEvent.TOOL_FAILED,
+    StepEvent.RUN_RETRY_SCHEDULED,
 })
 
 PUBLIC_RUN_EVENTS = frozenset({
@@ -156,6 +168,7 @@ PUBLIC_RUN_EVENTS = frozenset({
     StepEvent.STEP_COMPLETED,
     StepEvent.MODEL_STARTED,
     StepEvent.MODEL_COMPLETED,
+    StepEvent.MODEL_FAILED,
     StepEvent.TOOL_STARTED,
     StepEvent.TOOL_COMPLETED,
     StepEvent.TOOL_FAILED,
@@ -167,36 +180,26 @@ PUBLIC_RUN_EVENTS = frozenset({
     StepEvent.RUN_FAILED,
     StepEvent.RUN_CANCELLED,
     StepEvent.RUN_REPLY_UPDATED,
+    StepEvent.RUN_RETRY_SCHEDULED,
 })
 
 # The page paints `display` and does not keep a second copy of these sentences.
+# 没有 activity 时才用。模型步骤和 run.started 改由 activity 决定，这里不再填「正在思考」。
 EVENT_DISPLAY: dict[str, str] = {
-    StepEvent.RUN_STARTED: "正在运行",
-    StepEvent.MODEL_STARTED: "正在思考",
     StepEvent.RUN_WAITING_FOR_USER: "等待确认",
-    StepEvent.RUN_WAITING_FOR_TASKS: "正在执行任务",
     StepEvent.TOOL_MANUAL_REVIEW: "结果不确定，需要人确认",
-    StepEvent.RUN_REQUEUED_BY_SWEEPER: "继续处理",
+    StepEvent.RUN_REQUEUED_BY_SWEEPER: "任务中断，已自动继续",
     StepEvent.RUN_COMPLETED: "回复结束",
     StepEvent.RUN_FAILED: "这次没有完成",
     StepEvent.RUN_CANCELLED: "已停止",
 }
 
-TOOL_STARTED_DISPLAY: dict[str, str] = {
-    "po.draft": "正在起草采购单",
-    "contract.read": "正在读合同",
-    "report.draft": "正在写报告",
-    "data.query": "正在查数",
-    "brand.search": "正在查品牌资料",
-    "web_search": "正在检索",
-    "translate": "正在翻译",
-    "exchange_rate": "正在查汇率",
-    "send_email": "正在发信",
-}
-
-# Dropped when a row is read for the page. The stored payload keeps them.
+# 读给页面时丢掉。库存原文仍在，/trace 不过滤。
 PRIVATE_PAYLOAD_KEYS = frozenset({
     "purpose",
+    "activity_key",
+    "call_id",
+    "parent_span_id",
     "prompt",
     "token",
     "tokens",
@@ -204,6 +207,12 @@ PRIVATE_PAYLOAD_KEYS = frozenset({
     "completion_tokens",
     "total_tokens",
     "reasoning",
+    "error",
+    "error_json",
+    "traceback",
+    "exc_type",
+    "body",
+    "available_at",
 })
 
 

@@ -17,6 +17,7 @@ from enum import StrEnum
 from typing import Any
 
 from ..resilience import KIND_CAPACITY, KIND_INVALID_JSON, KIND_PROVIDER
+from ..run_policy import run_budget_for  # noqa: F401
 
 log = logging.getLogger(__name__)
 
@@ -62,36 +63,6 @@ class RoutePolicy:
         return (self.primary, *self.fallbacks)
 
 
-@dataclass(frozen=True)
-class RunBudget:
-    """Safety-net caps on the run row. Purpose policies still cap one task.
-
-    `max_duration_seconds` is wall time from `started_at`, including a parent
-    parked in `waiting_for_tasks`. None leaves the duration sweep with nothing to close.
-    """
-
-    max_model_calls: int | None = None
-    max_tokens: int | None = None
-    max_duration_seconds: int | None = None
-
-
-# Prompt plus completion. Purpose policies cap accepted completion tokens separately.
-# Two hours is the chat parent's own clock, not the queue-age setting.
-CHAT_MAX_DURATION_SECONDS = 2 * 60 * 60
-RUN_BUDGETS: dict[str, RunBudget] = {
-    "chat": RunBudget(
-        max_model_calls=8, max_tokens=32_000, max_duration_seconds=CHAT_MAX_DURATION_SECONDS,
-    ),
-    # One title draft plus two JSON repairs.
-    "open": RunBudget(max_model_calls=4, max_tokens=8_000),
-}
-
-
-def run_budget_for(run_type: str | None) -> RunBudget:
-    """Return the run-level cap written at create time. Unknown types stay uncapped."""
-    return RUN_BUDGETS.get(str(run_type or ""), RunBudget())
-
-
 def _cheap_text(task: str, *, max_tokens: int = 1600, max_model_calls: int = 4) -> RoutePolicy:
     return RoutePolicy(
         task=task,
@@ -125,8 +96,8 @@ ROUTES: dict[str, RoutePolicy] = {
         primary=QWEN_FLASH,
         fallbacks=(DEEPSEEK_FLASH,),
         max_tokens=1200,
-        # Draft, two repairs, one shorter plan, two more repairs.
-        max_model_calls=6,
+        # 首次生成、一次修复、一次简化、最后一次修复。
+        max_model_calls=4,
         quality_gate="response_parsed",
         fallback_on=(KIND_PROVIDER, KIND_CAPACITY),
     ),
@@ -167,7 +138,10 @@ ROUTES: dict[str, RoutePolicy] = {
     "po.extract": _structured("po.extract"),
     # Three classifiers on one run, each allowed a draft and two repairs.
     "po.claim": _cheap_text("po.claim", max_model_calls=9),
-    "contract.extract": _structured("contract.extract"),
+    # 一节一次抽取，最多三遍（read.MAX_READ_PASSES）。默认 4 次 / 1200 token
+    # 会在第 5 节拒绝：家乐氏经销协议选出 10 节，前 4 节已用掉约 1179 个输出 token。
+    # 24 次、12000 token 盖住首遍十几节再加两遍补读，仍低于 contract run 的 96 / 192000。
+    "contract.extract": _structured("contract.extract", max_tokens=12_000, max_model_calls=24),
     # Catch-all if a report call forgets a graded purpose. Graded caps are per purpose, not a
     # shared 24. Writes ~7, review ~6 for two rounds, optional (plan/charts/wizards) ~4–8.
     "report": _structured("report", max_tokens=24_000, max_model_calls=26),
@@ -211,7 +185,6 @@ def policy_for(
     fallback_by_provider = {
         "deepseek": QWEN_FLASH,
         "qwen": DEEPSEEK_FLASH,
-        "glm": QWEN_FLASH,
     }
     fallback = fallback_by_provider.get(requested_provider)
     return RoutePolicy(

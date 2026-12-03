@@ -1,9 +1,7 @@
-"""Agent runs, the status machine, and the trace read.
+"""Run 状态机、持久化执行所有权与轨迹。
 
-Status is assigned only in `_transition`. `_append_event` and `_append_audit`
-share the caller's transaction. A single leading underscore keeps those helpers
-visible to the other mixins on `Database`; a double underscore would be renamed
-per class and the queue mixin could not call them.
+状态只通过 _transition 改变，事件和审计跟随调用方事务。
+单下划线供 Database 的其他 mixin 复用，避免各自实现一份状态转换。
 """
 
 from __future__ import annotations
@@ -17,7 +15,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ...llm.pricing import sum_usage_cost_cents
+from ...run_policy import run_budget_for
+from ...services.activity import build_activity
 from ...services.run_names import (
+    ACTIVITY_GATED_EVENTS,
     LIVE_CHILD_STATUSES,
     PROJECTED_CHILD_EVENTS,
     RUN_EVENT_CHANNEL,
@@ -179,10 +180,28 @@ def _wave_child(child: dict[str, Any]) -> tuple[str, str, dict[str, Any], dict[s
     return key, run_type, run_input, started
 
 
-# Statuses from which a terminal write is legal. Copied from ALLOWED_RUN_TRANSITIONS.
+def _has_display(body: dict[str, Any]) -> bool:
+    return isinstance(body.get("display"), str) and bool(body["display"].strip())
+
+
+def _parent_span_id(run: Any, body: dict[str, Any]) -> str | None:
+    """调用方已经放了 parent 就用它。否则用这趟 run 被派发时的 task_id。"""
+    given = body.get("parent_span_id")
+    if isinstance(given, str) and given.strip():
+        return given.strip()
+    raw = getattr(run, "input_json", None)
+    if not isinstance(raw, dict):
+        return None
+    task_id = raw.get("task_id")
+    if not isinstance(task_id, str) or not task_id.strip():
+        return None
+    return f"tool:{task_id.strip()}"
+
+
+# 终态允许从哪些状态写入。来自 ALLOWED_RUN_TRANSITIONS。
 _ENTRY: dict[str, frozenset[RunStatus]] = {
     "succeeded": frozenset({RunStatus.RUNNING}),
-    "failed": frozenset({RunStatus.RUNNING, RunStatus.WAITING_FOR_TASKS}),
+    "failed": frozenset({RunStatus.RUNNING, RunStatus.WAITING_FOR_TASKS, RunStatus.WAITING_FOR_USER}),
     "cancelled": frozenset({
         RunStatus.RUNNING,
         RunStatus.QUEUED,
@@ -289,9 +308,34 @@ class RunMixin:
         event_payload.update(payload)
         self._append_event(s, run.id, RUN_TRANSITION_EVENTS[(source, to_status)], event_payload, now)
         self._append_audit(s, run, event_payload, now, who)
+        if to_status in (RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED):
+            s.execute(update(orm.OutboxJob).where(
+                orm.OutboxJob.job_type == "execute_run",
+                orm.OutboxJob.payload_json["run_id"].as_string() == run.id,
+                orm.OutboxJob.status == OutboxStatus.PENDING,
+            ).values(status=OutboxStatus.FAILED))
+            self._stop_owned_runs(s, run.id, now)
         if source in (RunStatus.WAITING_FOR_USER, RunStatus.WAITING_FOR_TASKS) and to_status == RunStatus.QUEUED:
             self._add_execute_outbox(s, run, now)
             s.flush()
+
+    def _stop_owned_runs(self, s: Session, owner_id: str, now: datetime) -> None:
+        """父任务终止或取消时，在同一事务关闭未执行后代并通知运行中的后代停止。"""
+        children = list(s.scalars(select(orm.AgentRun).where(
+            orm.AgentRun.owner_run_id == owner_id,
+            orm.AgentRun.status.not_in((RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED)),
+        ).order_by(orm.AgentRun.created_at, orm.AgentRun.id).with_for_update()))
+        for child in children:
+            if child.cancel_requested_at is None:
+                child.cancel_requested_at = now
+                child.updated_at = now
+                self._append_event(s, child.id, StepEvent.RUN_CANCEL_REQUESTED, {
+                    "reason": "owner_stopped", "owner_run_id": owner_id,
+                }, now)
+            if child.status == RunStatus.RUNNING:
+                self._stop_owned_runs(s, child.id, now)
+            else:
+                self._write_terminal(s, child, Outcome(kind="cancelled", reason="owner_stopped"), now)
 
     def _apply_status_fields(
         self,
@@ -304,9 +348,9 @@ class RunMixin:
         output: dict[str, Any] | None = None,
         error: dict[str, Any] | None = None,
     ) -> None:
-        """Columns that ride along with the status. The event is written by `_transition`.
-        `agent_runs.attempts` counts entries into `running`. The execution budget
-        that dead-letters a run lives on the outbox row, counted in `schedule_retry`.
+        """状态迁移附带的列更新，事件由 _transition 记录。
+
+        attempts 只统计进入 running；业务失败在 execution_failures 中单独计数。
         """
         if to_status == RunStatus.RUNNING:
             if run.started_at is None:
@@ -360,6 +404,7 @@ class RunMixin:
             if run.status != RunStatus.RUNNING:
                 return _row_dict(run)
             run.cancel_requested_at = now
+            self._stop_owned_runs(s, run.id, now)
             run.updated_at = now
             payload: dict[str, Any] = {"status": RunStatus.RUNNING}
             if reason:
@@ -398,17 +443,29 @@ class RunMixin:
         payload: dict[str, Any],
         now: datetime,
     ) -> orm.RunEvent:
-        s.scalars(
+        run = s.scalars(
             select(orm.AgentRun).where(orm.AgentRun.id == run_id).with_for_update()
         ).first()
         current = s.scalar(
             select(func.max(orm.RunEvent.sequence)).where(orm.RunEvent.run_id == run_id)
         )
         body = dict(payload)
-        if not (isinstance(body.get("display"), str) and body["display"].strip()):
-            sentence = event_display(event_type, body)
-            if sentence:
-                body["display"] = sentence
+        # 投影副本已经带 activity，不能按父 run 的 task_id 重算 parent。
+        if isinstance(body.get("activity"), dict):
+            label = body["activity"].get("label")
+            if isinstance(label, str) and label.strip() and not _has_display(body):
+                body["display"] = label
+        else:
+            activity = build_activity(
+                event_type, body, now=now, run_id=run_id, parent_span_id=_parent_span_id(run, body),
+            )
+            if activity is not None:
+                body["activity"] = activity
+                body["display"] = activity["label"]
+            elif not _has_display(body):
+                sentence = event_display(event_type, body)
+                if sentence:
+                    body["display"] = sentence
         event = orm.RunEvent(
             id=f"evt_{uuid.uuid4().hex}",
             run_id=run_id,
@@ -436,18 +493,21 @@ class RunMixin:
         payload: dict[str, Any],
         now: datetime,
     ) -> orm.RunEvent:
-        # Serialize sequence assignment on this run. A second lock in the same
-        # transaction is the one `_transition` already holds.
+        # 同一事务里 _transition 已经锁过这行。序号在这把锁上递增。
         event = RunMixin._write_event(s, run_id, event_type, payload, now)
-        if event_type not in PROJECTED_CHILD_EVENTS or payload.get("projected_from"):
+        stored = event.payload_json if isinstance(event.payload_json, dict) else {}
+        if stored.get("projected_from") or event_type not in PROJECTED_CHILD_EVENTS:
+            return event
+        if event_type in ACTIVITY_GATED_EVENTS and not isinstance(stored.get("activity"), dict):
             return event
         locked = s.get(orm.AgentRun, run_id)
         if locked is not None and locked.run_type == RunType.OPEN:
             return event
         owner_id = None if locked is None else locked.owner_run_id
+        # projected_from 始终指向最初发出事件的 run，不跟着往上改。
         source_id = run_id
         while owner_id:
-            copy = dict(payload)
+            copy = dict(stored)
             copy["projected_from"] = source_id
             copy["child_run_id"] = source_id
             RunMixin._write_event(s, owner_id, event_type, copy, now)
@@ -573,7 +633,26 @@ class RunMixin:
         enqueue: bool = True,
     ) -> orm.AgentRun:
         """Insert a queued run and its creation event, optionally scheduling execution."""
+        budget = run_budget_for(run_type)
+        max_model_calls = budget.max_model_calls if max_model_calls is None else max_model_calls
+        max_tokens = budget.max_tokens if max_tokens is None else max_tokens
+        duration = budget.max_duration_seconds if max_duration_seconds is None else max_duration_seconds
+        deadline = now + timedelta(seconds=duration)
+        if owner_run_id is not None:
+            owner = self._lock_run(s, owner_run_id)
+            if owner is None or owner.status in (RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED):
+                raise ValueError("调度者已结束，不能创建下游任务")
+            if owner.cancel_requested_at is not None:
+                raise ValueError("调度者已请求取消，不能创建下游任务")
+            if owner.deadline_at is not None:
+                deadline = min(deadline, owner.deadline_at)
+        replay_source = owner.replay_source_run_id if owner_run_id is not None else None
+        if parent_run_id is not None and run_type != "open":
+            source = s.get(orm.AgentRun, parent_run_id)
+            if source is not None and source.org_id == org_id:
+                replay_source = source.replay_source_run_id or source.id
         run = orm.AgentRun(
+            replay_source_run_id=replay_source,
             id=run_id,
             org_id=org_id,
             user_id=user_id,
@@ -587,7 +666,8 @@ class RunMixin:
             max_model_calls=max_model_calls,
             max_tokens=max_tokens,
             max_tool_calls=max_tool_calls,
-            max_duration_seconds=max_duration_seconds,
+            max_duration_seconds=duration,
+            deadline_at=deadline,
             created_at=now,
             queued_at=now,
             updated_at=now,
@@ -728,20 +808,19 @@ class RunMixin:
                     )
                     terminal.append(run.id)
                     continue
-                # From RUNNING once the execution budget is spent. A live budget goes back to QUEUED.
-                if int(run.attempts) >= EXECUTION_MAX_ATTEMPTS:
-                    self._write_terminal(
-                        s, run, Outcome(
-                            kind="failed",
-                            reason="lease_expired",
-                            error={"kind": "transient", "message": "execution attempts exhausted"},
-                        ), now, actor_type="sweeper", actor_id="lease-sweep",
-                    )
+                # 租约丢失也是一次失败，使用同一个持久化失败预算，不把波次唤醒当重试。
+                run.infrastructure_attempts += 1
+                total = int(run.execution_failures) + int(run.infrastructure_attempts)
+                error = {"kind": "worker_lost", "code": "WORKER_LEASE_EXPIRED", "message": "worker lease expired"}
+                if total >= EXECUTION_MAX_ATTEMPTS:
+                    self._write_terminal(s, run, Outcome(
+                        kind="failed", reason="lease_expired", error=error, dead_letter=True,
+                    ), now, actor_type="sweeper", actor_id="lease-sweep", attempts=total)
                     terminal.append(run.id)
                     continue
                 self._transition(
-                    s, run, RunStatus.QUEUED, {"reason": "lease_expired"}, now,
-                    actor_type="sweeper", actor_id="lease-sweep",
+                    s, run, RunStatus.QUEUED, {"reason": "lease_expired", "kind": "infrastructure"}, now,
+                    error=error, actor_type="sweeper", actor_id="lease-sweep",
                 )
                 self._add_execute_outbox(s, run, now)
                 self._append_event(
@@ -817,6 +896,7 @@ class RunMixin:
         now = utcnow()
         self._note_stale_queued(now - queue_after, limit)
         self._note_waiting(now - waiting_after, limit)
+        self._stop_finished_owners(now, limit)
         terminal = self._fail_over_duration(now, limit)
         self._lose_side_effects(now - tool_after, limit)
         return terminal
@@ -955,6 +1035,7 @@ class RunMixin:
                     orm.AgentRun.org_id == org_id,
                     orm.AgentRun.user_id == user_id,
                     orm.AgentRun.owner_run_id.is_(None),
+                    orm.AgentRun.run_type != RunType.OPEN,
                     orm.AgentRun.status.in_((
                         RunStatus.QUEUED, RunStatus.RUNNING, RunStatus.WAITING_FOR_TASKS,
                     )),
@@ -1020,7 +1101,7 @@ class RunMixin:
                 .values(capacity_wait_since=utcnow())
             )
 
-    def park_for_capacity(self, run_id: str) -> bool:
+    def park_for_capacity(self, run_id: str, *, lease_owner: str) -> bool:
         """Give a claimed run back to Postgres. The Celery message is done.
 
         The seat was taken by someone else between dispatch and claim. The outbox
@@ -1028,11 +1109,8 @@ class RunMixin:
         """
         now = utcnow()
         with self.tx() as s:
-            run = s.scalars(
-                select(orm.AgentRun)
-                .where(orm.AgentRun.id == run_id, orm.AgentRun.status == RunStatus.RUNNING)
-                .with_for_update()
-            ).first()
+            run = self._active_claim(s, run_id, lease_owner)
+            now = utcnow()
             if run is None:
                 return False
             if run.capacity_wait_since is None:
@@ -1114,7 +1192,6 @@ class RunMixin:
                     ).with_for_update()
                 ):
                     box.status = OutboxStatus.FAILED
-                    box.last_error_json = error
             s.flush()
             return terminal
 
@@ -1184,35 +1261,37 @@ class RunMixin:
                 )
             s.flush()
 
-    def _fail_over_duration(self, now: datetime, limit: int) -> list[str]:
-        """Close runs past `max_duration_seconds`. Returns those run ids.
+    def _stop_finished_owners(self, now: datetime, limit: int) -> None:
+        """补收旧版本遗留的活跃后代，父任务结束后不再留下无主工作。"""
+        active_child = select(orm.AgentRun.owner_run_id).where(
+            orm.AgentRun.owner_run_id.is_not(None),
+            orm.AgentRun.status.not_in((RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED)),
+            orm.AgentRun.cancel_requested_at.is_(None),
+        )
+        with self.tx() as s:
+            parents = list(s.scalars(select(orm.AgentRun).where(
+                orm.AgentRun.id.in_(active_child),
+                orm.AgentRun.status.in_((RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED)),
+            ).order_by(orm.AgentRun.created_at, orm.AgentRun.id).limit(limit).with_for_update()))
+            for parent in parents:
+                self._stop_owned_runs(s, parent.id, now)
 
-        `waiting_for_tasks` is included: a parent parked on a wave is not `running`,
-        and its own duration would otherwise never fire. `queued` is not included.
-        A requeue keeps `started_at`, and this pass must not close a run that is
-        waiting for a worker.
-        """
+    def _fail_over_duration(self, now: datetime, limit: int) -> list[str]:
+        """所有非终态共用绝对截止时间，排队和基础设施退避也受约束。"""
         terminal: list[str] = []
         with self.tx() as s:
-            runs = list(s.scalars(
-                select(orm.AgentRun)
-                .where(
-                    orm.AgentRun.status.in_((RunStatus.RUNNING, RunStatus.WAITING_FOR_TASKS)),
-                    orm.AgentRun.max_duration_seconds.is_not(None),
-                    orm.AgentRun.started_at.is_not(None),
-                )
-                .limit(limit)
-                .with_for_update()
-            ))
+            runs = list(s.scalars(select(orm.AgentRun).where(
+                orm.AgentRun.status.not_in((RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED)),
+                orm.AgentRun.deadline_at <= now,
+            ).order_by(orm.AgentRun.created_at, orm.AgentRun.id).limit(limit).with_for_update()))
             for run in runs:
-                cap = int(run.max_duration_seconds or 0)
-                started = run.started_at
-                if started is None or now < started + timedelta(seconds=cap):
+                if run.status in (RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED):
                     continue
-                # From RUNNING. Cancel and failure share one outcome with the worker.
-                outcome = over_duration_outcome(run.cancel_requested_at is not None)
+                if run.status == RunStatus.QUEUED and run.cancel_requested_at is None:
+                    self._transition(s, run, RunStatus.RUNNING, {"reason": "deadline"}, now)
                 self._write_terminal(
-                    s, run, outcome, now, actor_type="sweeper", actor_id="duration",
+                    s, run, over_duration_outcome(run.cancel_requested_at is not None), now,
+                    actor_type="sweeper", actor_id="duration",
                 )
                 terminal.append(run.id)
             s.flush()
@@ -1321,6 +1400,7 @@ class RunMixin:
                         StepEvent.MODEL_ROUTE_SELECTED,
                         StepEvent.MODEL_ROUTE_FALLBACK,
                     )),
+                    orm.RunEvent.payload_json["projected_from"].astext.is_(None),
                 )
                 .group_by(orm.RunEvent.event_type)
             ).all()
@@ -1391,13 +1471,16 @@ class RunMixin:
             s.flush()
             return _row_dict(run)
 
-    def _add_execute_outbox(self, s: Session, run: orm.AgentRun, now: datetime) -> None:
+    def _add_execute_outbox(
+        self, s: Session, run: orm.AgentRun, now: datetime, *, available_at: datetime | None = None,
+    ) -> None:
+        """为本次投递单独创建发布预算，执行错误仍保留在 run。"""
         s.add(orm.OutboxJob(
             id=f"obx_{uuid.uuid4().hex}",
             job_type="execute_run",
             payload_json=self._execute_payload(run),
             status=OutboxStatus.PENDING,
-            next_attempt_at=now,
+            next_attempt_at=available_at if available_at is not None else now,
             created_at=now,
             dispatch_at=now,
         ))
@@ -1413,10 +1496,9 @@ class RunMixin:
         actor_id: str | None = None,
         attempts: int | None = None,
     ) -> None:
-        """The only terminal-status writer. The caller already holds the row lock.
+        """唯一的终态写入点，调用方已持有行锁。
 
-        A missing `reason` stays off the event. Success and cancel record none today.
-        `attempts` overrides the run counter for a dead letter whose budget lives on the outbox.
+        没有 reason 则不写入事件；attempts 指定触发死信的对应预算计数。
         """
         to = RunStatus(outcome.kind)
         payload: dict[str, Any] = {"status": to}
@@ -1447,14 +1529,22 @@ class RunMixin:
         allowed = _ENTRY[outcome.kind] if allowed_from is None else allowed_from
         with self.tx() as s:
             run = self._lock_run(s, run_id)
+            now = utcnow()
             if run is None or run.status not in allowed:
                 return None
-            if lease_owner is not None and run.lease_owner != lease_owner:
+            if lease_owner is not None and (
+                not lease_owner or run.lease_owner != lease_owner or run.lease_expires_at is None
+                or run.lease_expires_at <= now
+            ):
                 return None
             if outcome.kind == "succeeded" and run.cancel_requested_at is not None:
                 return None
             if outcome.kind == "cancelled" and run.cancel_requested_at is None:
                 return None
+            from ...run_policy import expired
+
+            if expired(_row_dict(run), now):
+                outcome = over_duration_outcome(run.cancel_requested_at is not None)
             self._write_terminal(s, run, outcome, now)
             s.flush()
             return _row_dict(run)
@@ -1488,37 +1578,42 @@ class RunMixin:
             s.flush()
             return _row_dict(run)
 
-    def mark_waiting_for_user(self, run_id: str, payload: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    def _active_claim(self, s: Session, run_id: str, lease_owner: str) -> orm.AgentRun | None:
+        """拿到行锁后检查本次认领、租约、取消和截止时间。"""
+        from ...run_policy import expired
+
+        run = self._lock_running_run(s, run_id, lease_owner)
+        now = utcnow()
+        if (run is None or run.lease_expires_at is None or run.lease_expires_at <= now
+                or run.cancel_requested_at is not None or expired(_row_dict(run), now)):
+            return None
+        return run
+
+    def mark_waiting_for_user(self, run_id: str, payload: dict[str, Any] | None = None, *, lease_owner: str) -> dict[str, Any] | None:
         """Park a running run and append `run.waiting_for_user`. The actor is the worker.
         
         None when the run is not running, or `cancel_requested_at` is already set. 
         """
         now = utcnow()
         with self.tx() as s:
-            run = s.scalars(
-                select(orm.AgentRun)
-                .where(orm.AgentRun.id == run_id, orm.AgentRun.status == RunStatus.RUNNING)
-                .with_for_update()
-            ).first()
-            if run is None or run.cancel_requested_at is not None:
+            run = self._active_claim(s, run_id, lease_owner)
+            now = utcnow()
+            if run is None:
                 return None
             self._transition(s, run, RunStatus.WAITING_FOR_USER, payload or {}, now)
             s.flush()
             return _row_dict(run)
 
-    def mark_waiting_for_tasks(self, run_id: str, payload: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    def mark_waiting_for_tasks(self, run_id: str, payload: dict[str, Any] | None = None, *, lease_owner: str) -> dict[str, Any] | None:
         """Park a running run while child tasks execute. The actor is the worker.
 
         None when the run is not running, or `cancel_requested_at` is already set.
         """
         now = utcnow()
         with self.tx() as s:
-            run = s.scalars(
-                select(orm.AgentRun)
-                .where(orm.AgentRun.id == run_id, orm.AgentRun.status == RunStatus.RUNNING)
-                .with_for_update()
-            ).first()
-            if run is None or run.cancel_requested_at is not None:
+            run = self._active_claim(s, run_id, lease_owner)
+            now = utcnow()
+            if run is None:
                 return None
             self._transition(s, run, RunStatus.WAITING_FOR_TASKS, payload or {}, now)
             s.flush()
@@ -1563,6 +1658,7 @@ class RunMixin:
         children: list[dict[str, Any]],
         checkpoint: dict[str, Any],
         wait_payload: dict[str, Any] | None = None,
+        *, lease_owner: str,
     ) -> dict[str, Any] | None:
         """Park one wave in a single commit.
 
@@ -1577,12 +1673,9 @@ class RunMixin:
         now = utcnow()
         specs = [_wave_child(child) for child in children]
         with self.tx() as s:
-            run = s.scalars(
-                select(orm.AgentRun)
-                .where(orm.AgentRun.id == owner_run_id, orm.AgentRun.status == RunStatus.RUNNING)
-                .with_for_update()
-            ).first()
-            if run is None or run.cancel_requested_at is not None or not specs:
+            run = self._active_claim(s, owner_run_id, lease_owner)
+            now = utcnow()
+            if run is None or not specs:
                 return None
             self._require_checkpoint_state(checkpoint)
             self._carry_stale_wakes(s, run.id, checkpoint)
@@ -1628,6 +1721,14 @@ class RunMixin:
             self._transition(s, run, RunStatus.QUEUED, payload or {"reason": "wave_ready"}, now)
             s.flush()
             return _row_dict(run)
+
+    def find_runs_by_parent(self, parent_run_id: str) -> list[dict[str, Any]]:
+        """查询重跑及独立后置任务的来源关系，不用于取消传播。"""
+        with self.tx() as s:
+            rows = s.scalars(select(orm.AgentRun).where(
+                orm.AgentRun.parent_run_id == parent_run_id,
+            ).order_by(orm.AgentRun.created_at, orm.AgentRun.id))
+            return [_row_dict(row) for row in rows]
 
     def find_runs_by_owner(self, owner_run_id: str) -> list[dict[str, Any]]:
         with self.tx() as s:
@@ -1701,6 +1802,80 @@ class RunMixin:
                 .order_by(orm.ToolCall.created_at, orm.ToolCall.id)
             ).mappings().all()
             return [dict(row) for row in rows]
+
+    def failed_steps_under_runs(self, org_id: str, run_ids: list[str]) -> list[dict[str, Any]]:
+        """失败的 step，含这些 run 名下的子 run。列表告警用，不改 run 状态。"""
+        if not run_ids:
+            return []
+        with self.tx() as s:
+            rows = s.execute(
+                select(
+                    orm.AgentStep.id,
+                    orm.AgentStep.run_id,
+                    orm.AgentStep.name,
+                    orm.AgentStep.status,
+                    orm.AgentStep.error_json,
+                    orm.AgentStep.input_json,
+                    orm.AgentRun.owner_run_id,
+                )
+                .join(orm.AgentRun, orm.AgentRun.id == orm.AgentStep.run_id)
+                .where(
+                    orm.AgentRun.org_id == org_id,
+                    orm.AgentStep.status == StepStatus.FAILED,
+                    or_(
+                        orm.AgentRun.id.in_(run_ids),
+                        orm.AgentRun.owner_run_id.in_(run_ids),
+                    ),
+                )
+                .order_by(orm.AgentStep.started_at, orm.AgentStep.id)
+            ).mappings().all()
+            return [dict(row) for row in rows]
+
+    def failed_model_calls_under_runs(self, org_id: str, run_ids: list[str]) -> list[dict[str, Any]]:
+        """失败的模型调用，含这些 run 名下的子 run。step 后来成功也算，列表告警用。"""
+        if not run_ids:
+            return []
+        with self.tx() as s:
+            rows = s.execute(
+                select(
+                    orm.ModelCall.id,
+                    orm.ModelCall.run_id,
+                    orm.ModelCall.step_id,
+                    orm.ModelCall.status,
+                    orm.ModelCall.model,
+                    orm.ModelCall.error_json,
+                    orm.ModelCall.request_json["schema"]["name"].astext.label("schema_name"),
+                    orm.AgentStep.name.label("step_name"),
+                    orm.AgentRun.owner_run_id,
+                )
+                .join(orm.AgentRun, orm.AgentRun.id == orm.ModelCall.run_id)
+                .outerjoin(orm.AgentStep, orm.AgentStep.id == orm.ModelCall.step_id)
+                .where(
+                    orm.AgentRun.org_id == org_id,
+                    orm.ModelCall.status == StepStatus.FAILED,
+                    or_(
+                        orm.AgentRun.id.in_(run_ids),
+                        orm.AgentRun.owner_run_id.in_(run_ids),
+                    ),
+                )
+                .order_by(orm.ModelCall.created_at, orm.ModelCall.id)
+            ).mappings().all()
+            return [dict(row) for row in rows]
+
+    def step_errors(self, org_id: str, step_ids: list[str]) -> dict[str, Any]:
+        """这些 step 上已经写下的 error_json。只返回本经销商的行。"""
+        if not step_ids:
+            return {}
+        with self.tx() as s:
+            rows = s.execute(
+                select(orm.AgentStep.id, orm.AgentStep.error_json)
+                .join(orm.AgentRun, orm.AgentRun.id == orm.AgentStep.run_id)
+                .where(
+                    orm.AgentRun.org_id == org_id,
+                    orm.AgentStep.id.in_(step_ids),
+                )
+            ).all()
+        return {row.id: row.error_json for row in rows if row.error_json}
 
     def monitor_facts(self, org_id: str) -> dict[str, Any]:
         """Counts and latency distributions already stored for this distributor.
@@ -1808,12 +1983,12 @@ class RunMixin:
                 ),
                 "model_internal": self._count(
                     s, orm.ModelCall, org,
-                    orm.ModelCall.error_json["code"].astext == "PROVIDER_INTERNAL",
+                    orm.ModelCall.error_json["code"].astext == "UNKNOWN",
                     joined=orm.ModelCall,
                 ),
                 "model_internal_recent": self._count(
                     s, orm.ModelCall, org,
-                    orm.ModelCall.error_json["code"].astext == "PROVIDER_INTERNAL",
+                    orm.ModelCall.error_json["code"].astext == "UNKNOWN",
                     orm.ModelCall.created_at >= recent,
                     joined=orm.ModelCall,
                 ),
@@ -2003,6 +2178,7 @@ class RunMixin:
             query = query.join(orm.AgentRun, orm.ModelCall.run_id == orm.AgentRun.id)
         elif joined is orm.RunEvent:
             query = query.join(orm.AgentRun, orm.RunEvent.run_id == orm.AgentRun.id)
+            query = query.where(orm.RunEvent.payload_json["projected_from"].astext.is_(None))
         elif joined is orm.AgentStep:
             query = query.join(orm.AgentRun, orm.AgentStep.run_id == orm.AgentRun.id)
         return int(s.scalar(query.where(*filters)) or 0)

@@ -93,6 +93,7 @@ async def _resume_decision(
             name=str(item.get("name") or "data"),
             input=item.get("input") if isinstance(item.get("input"), dict) else {},
             depends_on=[str(dep) for dep in (item.get("depends_on") or []) if dep],
+            title=str(item.get("title") or ""),
         ))
     if tasks:
         parked = await asyncio.to_thread(

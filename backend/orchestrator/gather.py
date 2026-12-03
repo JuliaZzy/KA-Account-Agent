@@ -23,6 +23,7 @@ from ..repositories.run_repository import (
     latest_checkpoint,
     requeue_waiting_tasks,
 )
+from ..services.activity import copy_targets, tool_error_kind
 from ..services.dispatcher import dispatch_pending
 from ..services.run_names import (
     COMPLETED_TOOL_CALLS_KEY,
@@ -114,7 +115,7 @@ def dispatch_wave(
             ]
             parked = commit_task_wave(db, owner["id"], children, checkpoint_state(
                 tasks, finished, results, wave_id=wave_id, wave_ids=task_ids, extra=extra,
-            ), {"wave_id": wave_id, "task_ids": task_ids})
+            ), {"wave_id": wave_id, "task_ids": task_ids}, lease_owner=str(owner.get("lease_owner") or ""))
         except Exception:
             drop_turn(session_id, wave_id)
             raise
@@ -266,6 +267,7 @@ def recovered_plan(
                 kind=str(payload.get("kind") or "tool"),
                 name=str(payload.get("name") or payload.get("tool_name") or ""),
                 input=dict(raw_input),
+                title=str(payload.get("title") or ""),
             ))
     finished: list[str] = []
     results: dict[str, dict[str, Any]] = {}
@@ -376,6 +378,7 @@ def child_terminal_result(child: dict[str, Any]) -> dict[str, Any]:
         "error": message,
         "payload": {},
         "status": "failed",
+        **({"quota_exhausted": error.get("scope", "run")} if error.get("kind") == "budget" else {}),
     }
 
 
@@ -392,14 +395,21 @@ def _finish_child(db: Database, run: dict[str, Any], result: dict[str, Any]) -> 
     if result.get("status") not in RESULT_STATUSES:
         result["status"] = "succeeded" if result.get("ok") is True else "failed"
     event_type = StepEvent.TOOL_COMPLETED if result.get("ok") else StepEvent.TOOL_FAILED
+    raw_input = payload.get("input") if isinstance(payload.get("input"), dict) else {}
     event_payload = {
         "tool_name": result.get("name"),
         "task_id": task_id,
         "ok": bool(result.get("ok")),
+        **copy_targets(str(result.get("name") or ""), raw_input),
     }
-    if result.get("ok") is not True and result.get("error"):
-        event_payload["error"] = str(result["error"])
-        event_payload["display"] = str(result["error"])
+    title = str(payload.get("title") or "").strip()
+    if title:
+        event_payload["title"] = title
+    if result.get("ok") is not True:
+        inner = result.get("payload") if isinstance(result.get("payload"), dict) else {}
+        event_payload["error_kind"] = tool_error_kind(inner.get("error_json") or result.get("error"))
+        if result.get("error"):
+            event_payload["error"] = str(result["error"])
     wrote = db.record_child_wave_result(
         str(run.get("org_id") or ""),
         owner_id,
@@ -486,6 +496,12 @@ def _child_spec(
             "images": payload.get("images") or [],
             "documents": payload.get("documents") or [],
             "attachments": payload.get("attachments") or [],
+            **({"title": task.title} if task.title else {}),
         },
-        "started": {"tool_name": tool_name, "task_id": task.id, "display": tool_name},
+        "started": {
+            "tool_name": tool_name,
+            "task_id": task.id,
+            **({"title": task.title} if task.title else {}),
+            **copy_targets(tool_name, task.input if isinstance(task.input, dict) else {}),
+        },
     }

@@ -13,8 +13,11 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from ..resilience.attempts import MAX_RETRIES
+from ..resilience.decision import content_repair
+
 # 先出一稿，再最多改这么多次；每一次都能看到上一次的输出。
-JSON_REPAIRS = 2
+JSON_REPAIRS = MAX_RETRIES
 # 次数用完后桌面显示的那句，和计划生成失败用的是同一句。
 JSON_FAILURE_MESSAGE = "系统出错，请稍后再试。"
 _ISSUE_CAP = 20
@@ -129,6 +132,15 @@ def _exhausted(previous: str, *, finish_reason: str | None = None) -> None:
     )
 
 
+def invalid_json_message(err: BaseException) -> str:
+    """解析失败时带回解码器原话。位置在完整消息里，不在短的 msg 里。"""
+    cause = err.__cause__
+    detail = str(cause).strip() if isinstance(cause, json.JSONDecodeError) else ""
+    if detail:
+        return f"输出不是合法 JSON 对象：{detail}"
+    return "输出不是合法 JSON 对象"
+
+
 def repair_note(issues: list[JsonIssue], previous: str, *, truncated: bool) -> str:
     """下一轮发给模型的话。被截断时要求写短一点。"""
     if truncated:
@@ -158,6 +170,8 @@ def repair_json(
         return fetch(pending)
     last_error: ModelOutputError | None = None
     for attempt in range(JSON_REPAIRS + 1):
+        if attempt:
+            content_repair("JSON 输出修复", remaining=JSON_REPAIRS - attempt + 1)
         truncated = False
         try:
             raw = fetch(pending)
@@ -168,7 +182,7 @@ def repair_json(
             if attempt == JSON_REPAIRS:
                 _exhausted(err.raw or str(err), finish_reason=err.finish_reason)
             previous = err.raw or str(err)
-            issue = JsonIssue("输出被长度截断" if truncated else "输出不是合法 JSON 对象")
+            issue = JsonIssue("输出被长度截断" if truncated else invalid_json_message(err))
             pending = [
                 *pending,
                 {"role": "assistant", "content": previous[:6000] or "（空）"},
@@ -218,6 +232,8 @@ async def repair_json_async(
         return await fetch(pending)
     last_error: ModelOutputError | None = None
     for attempt in range(JSON_REPAIRS + 1):
+        if attempt:
+            content_repair("JSON 输出修复", remaining=JSON_REPAIRS - attempt + 1)
         truncated = False
         try:
             raw = await fetch(pending)
@@ -228,7 +244,7 @@ async def repair_json_async(
             if attempt == JSON_REPAIRS:
                 _exhausted(err.raw or str(err), finish_reason=err.finish_reason)
             previous = err.raw or str(err)
-            issue = JsonIssue("输出被长度截断" if truncated else "输出不是合法 JSON 对象")
+            issue = JsonIssue("输出被长度截断" if truncated else invalid_json_message(err))
             pending = [
                 *pending,
                 {"role": "assistant", "content": previous[:6000] or "（空）"},

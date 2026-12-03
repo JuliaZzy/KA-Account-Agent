@@ -1,0 +1,84 @@
+{
+  "date": "2026-12-02",
+  "code_revision": "b776b02 + 本轮开始时已有的未提交修改",
+  "scope": "完整离线自动化检查；通过 ./dev 使用 Compose，真实 PostgreSQL 临时库和 Redis；模型使用替身。未执行真实模型金标、在线冒烟或并发压测。",
+  "backend": {
+    "tests": 835,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": 835,
+    "seconds": 129.77,
+    "warnings": 1,
+    "warning": "ranx reciprocal_rank.py:29 NumbaTypeSafetyWarning，与历史完整日志一致"
+  },
+  "frontend": {
+    "files": 8,
+    "passed": 53,
+    "failed": 0,
+    "seconds": 0.37
+  },
+  "build": {
+    "status": "passed",
+    "checks": [
+      "TypeScript tsc -b",
+      "Vite production build"
+    ],
+    "warning": "JS 主包 1520.99 kB，gzip 502.41 kB，超过 Vite 500 kB 分块警告阈值"
+  },
+  "invariants": {
+    "status": "passed",
+    "note": "脚本检查全部通过；未修改 backend，不涉及不变量变更"
+  },
+  "lint": {
+    "status": "failed",
+    "count": 1,
+    "rule": "SIM108",
+    "file": "scripts/export_interview_pdf.py",
+    "line": 166,
+    "detail": "将 if/else 路径赋值合并为条件表达式；仅报告，未自动修改"
+  },
+  "baseline": {
+    "complete_log": "docs/experiments/exports/pytest-full.log",
+    "passed": 429,
+    "warnings": 1,
+    "added_test_count": 406,
+    "historical_lint": "docs/experiments/exports/lint.log: All checks passed!",
+    "later_documented_full_run": "记录 21、22 记载过 506 项通过，但缺少对应完整原始日志用于逐项核对",
+    "limits": "测试集合已变化，数量增长不能证明每个历史用例保留；前端和构建无可核实的同口径历史结果。"
+  },
+  "previous_failure_cache": {
+    "note": "运行前复制的本地缓存可能跨多次运行累积，不代表上次完整测试结果。",
+    "items": [
+      {
+        "nodeid": "tests/test_chat_run.py::test_a_turn_records_the_loop_and_leaves_no_outbox",
+        "status": "本轮无同名用例，已删除或改名，不能直接认定修复"
+      },
+      {
+        "nodeid": "tests/test_chat_run.py::test_closing_the_stream_cancels_the_run",
+        "status": "本轮无同名用例，已删除或改名，不能直接认定修复"
+      },
+      {
+        "nodeid": "tests/test_session_concurrency.py::test_naming_a_new_chat_does_not_block_enqueue",
+        "status": "本轮无同名用例，已删除或改名，不能直接认定修复"
+      },
+      {
+        "nodeid": "tests/test_side_debug.py::test_debug",
+        "status": "本轮无同名用例，已删除或改名，不能直接认定修复"
+      },
+      {
+        "nodeid": "tests/test_text2sql.py::test_validator_rejects_writes_and_escapes[SELECT confirm_token FROM sessions-does not exist]",
+        "status": "本轮无同名用例，已删除或改名，不能直接认定修复"
+      },
+      {
+        "nodeid": "tests/test_orchestrator_contract.py::test_a_cycle_fails_the_run_without_children",
+        "status": "本轮无同名用例，已删除或改名，不能直接认定修复"
+      },
+      {
+        "nodeid": "tests/test_documents.py::test_ocr_transport_failure_is_unknown_and_repeated_filenames_are_distinct",
+        "status": "本轮无同名用例，已删除或改名，不能直接认定修复"
+      }
+    ]
+  },
+  "source_changes": "未修改业务代码、测试代码或历史日志；只新增本轮检查记录。"
+}

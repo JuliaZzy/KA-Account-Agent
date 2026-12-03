@@ -35,8 +35,11 @@ Redis 在这里有三件事，不要混：
   → 事务：agent_runs(queued) + run.created + outbox(pending)
   → dispatch：broker 发消息 → 另一事务：outbox(dispatched) + run.enqueued（内部）
   → worker 事务：claim → running + run.started + audit_logs
-  → 父 chat run：PLAN（多笔 PG：step / model / checkpoint）→
-       有任务：事务 commit_task_wave → Redis begin_turn → dispatch 子 runs
+  → 父 chat run：PLAN（多笔 PG：step / model / checkpoint phase=planned）→
+       鉴权：再写一条 checkpoint（auth_allowed 或 auth_blocked）
+       拒绝：固定话术 → save_reply → succeeded，不派子 run，不调 ANSWER
+       放行且无任务：ANSWER
+       放行且有任务：事务 commit_task_wave → Redis begin_turn → dispatch 子 runs
        → 子 run：多笔 PG → finish_child 合并父 checkpoint → Redis dec
        → left==0：父 waiting_for_tasks → queued + 新 outbox → 再 claim → 下一波或 ANSWER
   → save_reply：PG(chat_sessions.history)（持 Redis 会话锁）→ 父 succeeded
@@ -101,7 +104,7 @@ Celery worker 拿到 `run_id`，在 `work_once` 里（`claim_chat_turn` **一个
 父 run **不会**为 PLAN 再建一条 run。第一件业务事是 **PLAN**（`orchestrator/parent.py` + `plan.py`）：
 
 - 输入：用户本条（来自 run input）、`chat_sessions.history` / 记忆（standing、summary）、`plan_system()`。
-- 输出 JSON：`tasks[]`（`id`、`kind`、`name`、`input`、`depends_on`）；**不需要工具**时为 **`[]`**，不是 `{}`。
+- 输出 JSON：`tasks[]`（`id`、`name`、`title`、`input`、`depends_on`），外加 `company_mentions` 和 `refers_to_current`。**不需要工具**时 `tasks` 为 **`[]`**，不是 `{}`。`kind` 由代码按名字判断，不让模型写。
 
 落库是 **多笔事务**（不是一整块），典型顺序：
 
@@ -112,24 +115,40 @@ Celery worker 拿到 `run_id`，在 `work_once` 里（`claim_chat_turn` **一个
 | 模型返回 | `model_calls`、`usage_records`、`model.completed` 等 | 是 |
 | `finish_step` | 关 step + **`checkpoints`**（`phase: planned`，任务图）+ `step.completed` | 是 |
 
-PLAN 失败可走重试；细节见 [retry.md](retry.md)。
+PLAN 失败可走重试；细节见 [retry.md](retry.md)。计划不可用（非法 JSON、成环、截断）记 `plan_note`，跳过下一节的鉴权，直接 ANSWER。
+
+---
+
+## 第四步半：鉴权（仍不建子 run）
+
+PLAN 的 JSON 能执行之后，`execute_parent` 调用 `orchestrator/auth_gate.py`。模型只负责抽出公司名；放行和话术由代码决定。细节和状态表见 [orchestrator.md](orchestrator.md) 的「鉴权闸门」。
+
+名字 = `company_mentions` ∪ 原文里词典命中的品牌名、经销商名。当前页面的品牌，或没点名别人，写一条 checkpoint：`phase: auth_allowed`，然后进入第五步或第六步。
+
+拒绝时再写一条 checkpoint：`phase: auth_blocked`，`auth_outcome` 为 `denied` 或 `wrong_context`，`auth_message` 是固定话术。`note_running_reply` 把这句话放进 `output_json`，随后 `save_reply`，父 run `succeeded`。不建子 run，不调 ANSWER。
+
+库里有这家公司但当前经销商没有合作，和库里没有，对外都是 `denied` 和「未查询到该公司相关信息。」checkpoint 不记录这两种内部差别。有合作但当前不在该品牌页面时，话术要求切换到那个品牌页面。一句话里两种都有，整句按 `denied` 返回。
+
+续跑读到 `auth_blocked` 就交回同一句。已经 `auth_allowed`、已经有 `wave_id`，或子 run 已经存在，都不再判一次。
+
+查数 `data.query` 和品牌检索 `brand.search` 的 `brand_id` 只取当前会话，不读模型参数。
 
 ---
 
 ## 第五步：空计划 —— 直接 ANSWER
 
-`tasks` 为空时，**同一次父 run claim** 内走 ANSWER（`compose_answer`），不建子 run、不进 `waiting_for_tasks`。
+鉴权放行且 `tasks` 为空时，**同一次父 run claim** 内走 ANSWER（`compose_answer`），不建子 run、不进 `waiting_for_tasks`。
 
 - 流式：`note_running_reply` 多次更新 `output_json` + `run.reply_updated`。
 - 结束：`finish_step`（可带 answer checkpoint）→ `save_reply` 写 **`chat_sessions.history`** → `complete_run` → `succeeded`。
 
-用户可见回复**只出自父 run 的 ANSWER**。
+用户可见回复出自父 run 的 **ANSWER**，或出自鉴权的固定话术。两种都会 `save_reply`。
 
 ---
 
 ## 第六步：有任务 —— 按波派子 run
 
-`ready_wave` 算出依赖已满足、尚未执行的一波任务（可并行）。
+鉴权已是 `auth_allowed` 时，`ready_wave` 算出依赖已满足、尚未执行的一波任务（可并行）。
 
 **派波之前**：Redis `begin_turn(session_id, wave_id, task_ids)` 设计数 **N**（在 `commit_task_wave` **提交之前**调用，避免极快子 run 写入时计数不存在；若 commit 失败会 `drop_turn`）。
 
@@ -191,7 +210,7 @@ Redis 计数丢失时，sweeper 仍可根据父 `waiting_for_tasks` 与子 run �
 
 ### `history` 何时写
 
-编排聊天路径下，**用户可见的一轮对话**在父 run **ANSWER 完成之后**、`complete_run` 前后，由 **`save_reply`** 调用 **`record_history`**：
+编排聊天路径下，**用户可见的一轮对话**在父 run 写出回复之后、`complete_run` 前后，由 **`save_reply`** 调用 **`record_history`**。回复来自 ANSWER，或来自鉴权拒绝时的固定话术。
 
 - 更新 **`chat_sessions.history`**：在原有 transcript 上追加 **本轮 user + assistant**（assistant 带 `run_id` 及 desk 字段）。
 - 持 **`hold_session`**（Redis 会话锁），与确认下单等路径互斥。
@@ -231,10 +250,11 @@ Redis 计数丢失时，sweeper 仍可根据父 `waiting_for_tasks` 与子 run �
 | 时机 | 内容 | 说明 |
 |---|---|---|
 | PLAN `finish_step` 成功 | `phase: planned` + 任务图 | 续跑可跳过重复 PLAN |
-| `commit_task_wave` | 波次 `wave_id`、图、`results` 快照 | **子 run 还没跑** |
+| 鉴权 `append_checkpoint` | `phase: auth_allowed` 或 `auth_blocked`，以及 `auth_outcome` | 拒绝时还有 `auth_message`。不新加步骤类型 |
+| `commit_task_wave` | 波次 `wave_id`、图、`results` 快照 | **子 run 还没跑**。只在鉴权放行之后 |
 | 子 tool 成功 `insert_tool_call` | 子 run `phase: tool_done` | 失败通常不写 |
 | `record_child_wave_result` | 父 orchestrator 合并子结果 | 与父 `tool.completed` 同事务 |
-| ANSWER `finish_step` | `phase: answer_done` | 含最终回复文本 |
+| ANSWER `finish_step` | `phase: answer_done` | 含最终回复文本。鉴权拒绝不走这里 |
 
 不是「只有某次 LLM/tool 成功才写 checkpoint」；**派波停车**也会写父 checkpoint。
 
@@ -271,7 +291,7 @@ Redis 波次计数只决定**哪个 worker 去调** `requeue_waiting_tasks`；�
 |---|---|
 | 建 run + dispatch | `chat_run.enqueue_chat_run`，`db.create_agent_run`，`dispatcher.dispatch_pending`，`queue.mark_outbox_dispatched` |
 | worker 入口 | `celery/tasks.execute_run`，`run_worker.work_once`，`claim_chat_turn` |
-| 父 run PLAN / ANSWER | `orchestrator/parent.py`，`orchestrator/plan.py` |
+| 父 run PLAN / 鉴权 / ANSWER | `orchestrator/parent.py`，`orchestrator/plan.py`，`orchestrator/auth_gate.py` |
 | 按波入队 / 唤醒 | `orchestrator/gather.py`（`commit_task_wave`、`finish_child`） |
 | 子 run 工具 | `services/task_run.py` |
 | 波次 Redis | `redis_store`（`begin_turn` / `store_result` / `drop_turn`） |

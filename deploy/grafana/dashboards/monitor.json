@@ -3,16 +3,22 @@
   "title": "监控",
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "30s",
-  "time": { "from": "now-24h", "to": "now" },
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
   "templating": {
     "list": [
       {
         "name": "org_id",
         "label": "经销商",
         "type": "query",
-        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
         "query": "label_values(agent_run_created_total, org_id)",
         "refresh": 2,
         "sort": 1,
@@ -26,9 +32,26 @@
       "id": 1,
       "type": "timeseries",
       "title": "每小时新建与失败",
-      "gridPos": { "h": 8, "w": 16, "x": 0, "y": 0 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "short", "custom": { "drawStyle": "line", "fillOpacity": 15 } }, "overrides": [] },
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 15
+          }
+        },
+        "overrides": []
+      },
       "targets": [
         {
           "refId": "A",
@@ -46,97 +69,321 @@
       "id": 2,
       "type": "stat",
       "title": "卡住",
-      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 10 }] } }, "overrides": [] },
-      "options": { "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
-      "targets": [{ "refId": "A", "expr": "agent_stuck_runs{org_id=\"$org_id\"}" }]
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "area",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "agent_stuck_runs{org_id=\"$org_id\"}"
+        }
+      ]
     },
     {
       "id": 3,
       "type": "stat",
       "title": "正在跑",
-      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "options": { "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
-      "targets": [{ "refId": "A", "expr": "agent_worker_active_runs{org_id=\"$org_id\"}" }]
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "options": {
+        "graphMode": "area",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "agent_worker_active_runs{org_id=\"$org_id\"}"
+        }
+      ]
     },
     {
       "id": 4,
       "type": "stat",
       "title": "待领",
-      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 4 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "options": { "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
-      "targets": [{ "refId": "A", "expr": "agent_queue_pending_jobs" }]
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "options": {
+        "graphMode": "area",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "agent_queue_pending_jobs"
+        }
+      ]
     },
     {
       "id": 5,
       "type": "stat",
       "title": "SSE 连接",
-      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 4 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "options": { "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
-      "targets": [{ "refId": "A", "expr": "agent_sse_connection_count" }]
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "options": {
+        "graphMode": "area",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "agent_sse_connection_count"
+        }
+      ]
     },
     {
       "id": 6,
       "type": "timeseries",
       "title": "完成时间",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "s", "custom": { "drawStyle": "line", "fillOpacity": 10 } }, "overrides": [] },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
       "targets": [
-        { "refId": "A", "expr": "histogram_quantile(0.50, sum by (le) (rate(agent_run_duration_seconds_bucket{org_id=\"$org_id\"}[5m])))", "legendFormat": "P50" },
-        { "refId": "B", "expr": "histogram_quantile(0.95, sum by (le) (rate(agent_run_duration_seconds_bucket{org_id=\"$org_id\"}[5m])))", "legendFormat": "P95" },
-        { "refId": "C", "expr": "histogram_quantile(0.99, sum by (le) (rate(agent_run_duration_seconds_bucket{org_id=\"$org_id\"}[5m])))", "legendFormat": "P99" }
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(agent_run_duration_seconds_bucket{org_id=\"$org_id\"}[5m])))",
+          "legendFormat": "P50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(agent_run_duration_seconds_bucket{org_id=\"$org_id\"}[5m])))",
+          "legendFormat": "P95"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(agent_run_duration_seconds_bucket{org_id=\"$org_id\"}[5m])))",
+          "legendFormat": "P99"
+        }
       ]
     },
     {
       "id": 7,
       "type": "timeseries",
       "title": "排队时长",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "s", "custom": { "drawStyle": "line", "fillOpacity": 10 } }, "overrides": [] },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
       "targets": [
-        { "refId": "A", "expr": "histogram_quantile(0.50, sum by (le) (rate(agent_queue_lag_seconds_bucket{org_id=\"$org_id\"}[5m])))", "legendFormat": "P50" },
-        { "refId": "B", "expr": "histogram_quantile(0.95, sum by (le) (rate(agent_queue_lag_seconds_bucket{org_id=\"$org_id\"}[5m])))", "legendFormat": "P95" },
-        { "refId": "C", "expr": "histogram_quantile(0.99, sum by (le) (rate(agent_queue_lag_seconds_bucket{org_id=\"$org_id\"}[5m])))", "legendFormat": "P99" }
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(agent_queue_lag_seconds_bucket{org_id=\"$org_id\"}[5m])))",
+          "legendFormat": "P50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(agent_queue_lag_seconds_bucket{org_id=\"$org_id\"}[5m])))",
+          "legendFormat": "P95"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(agent_queue_lag_seconds_bucket{org_id=\"$org_id\"}[5m])))",
+          "legendFormat": "P99"
+        }
       ]
     },
     {
       "id": 8,
       "type": "timeseries",
       "title": "模型耗时",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "s", "custom": { "drawStyle": "line", "fillOpacity": 10 } }, "overrides": [] },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
       "targets": [
-        { "refId": "A", "expr": "histogram_quantile(0.50, sum by (le) (rate(agent_model_call_latency_seconds_bucket{org_id=\"$org_id\"}[5m])))", "legendFormat": "P50" },
-        { "refId": "B", "expr": "histogram_quantile(0.95, sum by (le) (rate(agent_model_call_latency_seconds_bucket{org_id=\"$org_id\"}[5m])))", "legendFormat": "P95" }
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(agent_model_call_latency_seconds_bucket{org_id=\"$org_id\"}[5m])))",
+          "legendFormat": "P50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(agent_model_call_latency_seconds_bucket{org_id=\"$org_id\"}[5m])))",
+          "legendFormat": "P95"
+        }
       ]
     },
     {
       "id": 9,
       "type": "timeseries",
       "title": "费用与工具错误",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "fillOpacity": 10 } }, "overrides": [] },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
       "targets": [
-        { "refId": "A", "expr": "increase(agent_estimated_cost_cents_total{org_id=\"$org_id\"}[1h])", "legendFormat": "费用（分 / 小时）" },
-        { "refId": "B", "expr": "increase(agent_tool_error_total{org_id=\"$org_id\"}[1h])", "legendFormat": "工具错误 / 小时" },
-        { "refId": "C", "expr": "increase(agent_model_error_total{org_id=\"$org_id\"}[1h])", "legendFormat": "模型错误 / 小时" }
+        {
+          "refId": "A",
+          "expr": "increase(agent_estimated_cost_cents_total{org_id=\"$org_id\"}[1h])",
+          "legendFormat": "费用（分 / 小时）"
+        },
+        {
+          "refId": "B",
+          "expr": "increase(agent_tool_error_total{org_id=\"$org_id\"}[1h])",
+          "legendFormat": "工具错误 / 小时"
+        },
+        {
+          "refId": "C",
+          "expr": "increase(agent_model_error_total{org_id=\"$org_id\"}[1h])",
+          "legendFormat": "模型错误 / 小时"
+        }
       ]
     },
     {
       "id": 10,
       "type": "timeseries",
       "title": "降级占比与内部错误",
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 24 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "fillOpacity": 10 } }, "overrides": [] },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 24
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
       "targets": [
         {
           "refId": "A",
@@ -147,6 +394,88 @@
           "refId": "B",
           "expr": "increase(agent_model_internal_error_total{org_id=\"$org_id\"}[5m])",
           "legendFormat": "内部错误 / 5 分钟"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "恢复动作与预算",
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 32
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "increase(agent_infrastructure_attempts_total{org_id=\"$org_id\"}[5m])",
+          "legendFormat": "基础设施失败"
+        },
+        {
+          "refId": "B",
+          "expr": "increase(agent_business_failures_total{org_id=\"$org_id\"}[5m])",
+          "legendFormat": "业务失败"
+        },
+        {
+          "refId": "C",
+          "expr": "increase(agent_content_repairs_total{org_id=\"$org_id\"}[5m])",
+          "legendFormat": "内容修复"
+        },
+        {
+          "refId": "D",
+          "expr": "increase(agent_embedding_attempts_total{org_id=\"$org_id\"}[5m])",
+          "legendFormat": "embedding 调用"
+        },
+        {
+          "refId": "E",
+          "expr": "increase(agent_worker_loss_redeliveries_total{org_id=\"$org_id\"}[5m])",
+          "legendFormat": "进程丢失恢复"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "待处置死信",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 32
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "agent_dead_letters_pending{org_id=\"$org_id\"}",
+          "instant": true
         }
       ]
     }

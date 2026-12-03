@@ -44,6 +44,29 @@ def test_a_missing_field_is_sent_back_once():
     assert "上一次输出" in seen[1][-1]["content"]
 
 
+def test_a_decode_error_is_sent_back_with_its_message():
+    import json
+
+    seen: list[list[dict]] = []
+
+    def fetch(messages):
+        seen.append(messages)
+        if len(seen) == 1:
+            try:
+                json.loads('{"content": "产品。\n对照"}')
+            except json.JSONDecodeError as err:
+                raise ModelOutputError("model did not return valid JSON", raw='{"content": "产品。\n对照"}') from err
+        return {"line_items": [], "reply_language": "zh"}
+
+    repair_json(
+        fetch, messages=[{"role": "user", "content": "两箱"}],
+        schema=EXTRACT_SCHEMA, purpose="po.extract",
+    )
+    note = seen[1][-1]["content"]
+    assert "Invalid control character at: line 1 column 17 (char 16)" in note
+    assert "不是合法 JSON" in note
+
+
 def test_unparseable_json_is_sent_back_with_the_raw_text():
     seen: list[list[dict]] = []
 

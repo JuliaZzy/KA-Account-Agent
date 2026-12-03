@@ -1,8 +1,4 @@
-"""SQL store for the exercise Run API.
-
-The session and the queries live on `Database`. Each function is one read or one write.
-Routes call the service, and the service decides which of these to call together.
-"""
+"""Run API 的持久化薄门面。查询与事务由 Database 实现，服务层组织调用顺序。"""
 
 from __future__ import annotations
 
@@ -57,6 +53,18 @@ def list_agent_runs(
 def tool_calls_under_runs(db: Database, org_id: str, run_ids: list[str]) -> list[dict[str, Any]]:
     return db.tool_calls_under_runs(org_id, run_ids)
 
+
+def failed_model_calls_under_runs(db: Database, org_id: str, run_ids: list[str]) -> list[dict[str, Any]]:
+    return db.failed_model_calls_under_runs(org_id, run_ids)
+
+
+def failed_steps_under_runs(db: Database, org_id: str, run_ids: list[str]) -> list[dict[str, Any]]:
+    return db.failed_steps_under_runs(org_id, run_ids)
+
+
+def step_errors(db: Database, org_id: str, step_ids: list[str]) -> dict[str, Any]:
+    return db.step_errors(org_id, step_ids)
+
 def create_agent_run(
     db: Database,
     org_id: str,
@@ -86,7 +94,7 @@ def find_pending_outbox_jobs(db: Database, limit: int = 100) -> list[dict[str, A
 def mark_outbox_dispatched(db: Database, outbox_id: str) -> dict[str, Any] | None:
     return db.mark_outbox_dispatched(outbox_id)
 
-def mark_outbox_retry(db: Database, outbox_id: str, error: str) -> tuple[dict[str, Any] | None, list[str]]:
+def mark_outbox_retry(db: Database, outbox_id: str, error: str | BaseException) -> tuple[dict[str, Any] | None, list[str]]:
     return db.mark_outbox_retry(outbox_id, error)
 
 
@@ -127,13 +135,14 @@ def schedule_retry(
     error: dict[str, Any],
     delays: tuple[timedelta, ...],
     *,
+    lease_owner: str,
     spend_attempt: bool = True,
     delay: timedelta | None = None,
     attempt_limit: int | None = None,
 ) -> str | None:
     return db.schedule_retry(
         run_id, error, delays,
-        spend_attempt=spend_attempt, delay=delay, attempt_limit=attempt_limit,
+        lease_owner=lease_owner, spend_attempt=spend_attempt, delay=delay, attempt_limit=attempt_limit,
     )
 
 def latest_checkpoint(db: Database, run_id: str) -> dict[str, Any] | None:
@@ -210,15 +219,15 @@ def count_tool_calls(db: Database, run_id: str) -> int:
     return db.count_tool_calls(run_id)
 
 def mark_waiting_for_user(
-    db: Database, run_id: str, payload: dict[str, Any] | None = None,
+    db: Database, run_id: str, payload: dict[str, Any] | None = None, *, lease_owner: str,
 ) -> dict[str, Any] | None:
-    return db.mark_waiting_for_user(run_id, payload)
+    return db.mark_waiting_for_user(run_id, payload, lease_owner=lease_owner)
 
 
 def mark_waiting_for_tasks(
-    db: Database, run_id: str, payload: dict[str, Any] | None = None,
+    db: Database, run_id: str, payload: dict[str, Any] | None = None, *, lease_owner: str,
 ) -> dict[str, Any] | None:
-    return db.mark_waiting_for_tasks(run_id, payload)
+    return db.mark_waiting_for_tasks(run_id, payload, lease_owner=lease_owner)
 
 
 def commit_task_wave(
@@ -227,8 +236,9 @@ def commit_task_wave(
     children: list[dict[str, Any]],
     checkpoint: dict[str, Any],
     wait_payload: dict[str, Any] | None = None,
+    *, lease_owner: str,
 ) -> dict[str, Any] | None:
-    return db.commit_task_wave(owner_run_id, children, checkpoint, wait_payload)
+    return db.commit_task_wave(owner_run_id, children, checkpoint, wait_payload, lease_owner=lease_owner)
 
 
 def requeue_waiting_tasks(

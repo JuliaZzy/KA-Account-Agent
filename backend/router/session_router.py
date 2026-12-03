@@ -10,7 +10,16 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from .. import service
 from ..db import Database
 from ..deps import get_db
-from ..schemas import Confirm, ConfirmContract, ConfirmReport, DataFeedback, Inbound, InboundFile, NewSession
+from ..schemas import (
+    Confirm,
+    ConfirmContract,
+    ConfirmReport,
+    DataFeedback,
+    DropChart,
+    Inbound,
+    InboundFile,
+    NewSession,
+)
 from ..services.chat_run import enqueue_chat_run
 from ..turn_lock import hold_session
 from ._common import partnership_for_user, session_for_user
@@ -138,6 +147,21 @@ def confirm_report(sid: str, body: ConfirmReport, user_id: str, db: Database = D
         raise HTTPException(404, str(err)) from err
     except ValueError as err:
         raise HTTPException(400, str(err)) from err
+
+
+@router.post("/api/sessions/{sid}/charts/drop")
+def drop_chart(sid: str, body: DropChart, user_id: str, db: Database = Depends(get_db)) -> dict[str, bool]:
+    """Remove one standalone chart from a saved reply. Asking again draws a new one."""
+    session_for_user(db, sid, user_id)
+    with hold_session(sid):
+        session_for_user(db, sid, user_id)
+        try:
+            db.drop_session_chart(sid, body.history_index, body.chart_id)
+        except KeyError as err:
+            raise HTTPException(404, "chart not found") from err
+        except ValueError as err:
+            raise HTTPException(400, str(err)) from err
+    return {"ok": True}
 
 
 @router.post("/api/sessions/{sid}/data-feedback")

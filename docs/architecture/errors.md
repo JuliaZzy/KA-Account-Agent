@@ -1,502 +1,116 @@
-# 报错与重试：兜底机制总览
-
-## 目录
-
-0. 三条原则与全景图
-1. 兜底速查表（按执行进度）
-2. 先分类：三种“限流”与 ProviderError
-3. 按阶段展开
-   - 3.1 入口：HTTP 限流
-   - 3.2 投递：outbox → Celery
-   - 3.3 领取前后：SoftBusy 三兄弟
-   - 3.4 执行中：模型调用失败的分流
-   - 3.5 流式输出与 generation_id
-   - 3.6 `running`：租约清扫、Redis 闸门与 `LeaseLost`
-   - 3.7 重复执行：checkpoint 与工具幂等（概要）
-4. 等多久：Retry-After 与退避
-5. 重试预算：什么扣次数，什么不扣
-6. 熔断器
-7. Sweeper：queued Run 的最后一道网
-8. 重试顺序是 FIFO 吗
-9. 配置、调参、代码位置
-10. 与 [run.md](run.md) 的分工
-
----
-
-## 0. 四条原则与全景图
-
-1. **先分类，再处理**：入口限流、本地槽满、厂商故障名字不同、`code` 不同、处理者不同。
-2. **只让一层负责等**：client 和 `call_model` 只抛错，不 sleep、不重试，统一由 worker 决定等多久。
-3. **基础设施重试不扣次数，用时长封顶**：业务重试才扣次数、进死信。
-4. **错误性质在抛出处声明**：外部边界（厂商适配、JSON 解析、预算、永久失败）抛出时写好 kind。`classify` 只读这个声明，再查策略表，不根据异常类型猜测。没声明的就是 `unknown`。
-
-```mermaid
-flowchart TD
-    A["HTTP 入口"] -->|"创建/读取过频"| A1["429 RATE_LIMITED<br/>进不了 worker"]
-    A --> B["Run 入库 + outbox pending"]
-    B --> P["dispatch_pending<br/>API 建 run 后 + sweeper 每轮"]
-    P -->|"publish 成功且 dispatched"| C["Celery execute_run"]
-    P -->|"仍 pending<br/>（未投成 / 两事务中间崩溃）"| SW0["等 next_attempt_at"]
-    SW0 --> P
-    P -->|"publish 抛错"| SW0R["mark_outbox_retry<br/>attempts+1，推迟投递"]
-    SW0R -->|"attempts ≤ 10"| SW0
-    SW0R -->|"attempts > 10"| SW0F["outbox failed<br/>Run failed + dead_letter"]
-    SW0F --> T
-    C -->|"消息已投但没人领"| S{"Sweeper republish_unclaimed"}
-    S -->|"这条 Run 的投递和心跳都过了 60 秒"| P
-    S -->|"等座位超过预算"| S2["failed<br/>CAPACITY_TIMEOUT<br/>+ dead_letter_jobs"]
-    S2 --> T["终态：不再补投 / 不重放"]
-    C --> D["work_once"]
-    D -->|"座位满"| E2["放回 Postgres，ack<br/>有座位再投"]
-    E2 --> P
-    D -->|"SessionBusy / QueueDisabled<br/>标题高峰 title_busy"| E["SoftBusy：self.retry + 心跳<br/>不 ack、不扣次数"]
-    D --> F["claim_chat_turn：queued → running"]
-    F -->|"已被别人领走"| F1["ack，no-op"]
-    F --> G["执行循环：模型 + 工具"]
-    G -->|"call_model"| G1["熔断 → 占座 → 调厂商"]
-    G -->|"失败"| I["分流（见 3.4）"]
-    I -->|"基础设施 / 业务"| Q["schedule_retry → queued<br/>武装 outbox next_attempt_at"]
-    Q -->|"当前 Celery 任务"| Q1["ack 结束"]
-    Q1 --> P
-    I --> J["failed / dead_letter"]
-    G -->|"running 租约过期"| L["sweeper sweep_expired_leases<br/>回 queued + 新 outbox（多数不扣次数）"]
-    L --> P
-```
-
----
-
-## 1. 兜底速查表（按执行进度）
-
-| 阶段 | 故障 | 谁处理 | 怎么兜 | 扣 attempt？ | 最终去向 |
-|---|---|---|---|---|---|
-| ① 入口 | 创建/读取 Run 太频繁 | HTTP 入口 | 返回 429 `RATE_LIMITED` | — | 前端提示 |
-| ② 投递 | 推 Celery 失败，outbox 仍 `pending` | `mark_outbox_retry` | 推迟 `next_attempt_at`，同一 pending 行最多 **10 次** | 否 | 超限则 outbox `failed` + 死信 |
-| ② 投递 | `_publish` 成功但 `dispatched` 没写上 | sweeper `dispatch_pending` | 重推 pending | 否 | 可能重复 `run_id`（见 3.7） |
-| ② 投递 | 消息已 dispatched，Run 仍 queued，投递和心跳都过了宽限期 | sweeper | 再投一次。不看队列长度，不因次数失败 | 否 | 重复消息在领取时 ack 丢掉 |
-| ② 投递 | 等座位超过本类预算 | sweeper | 关闭，不再投 | 否 | `CAPACITY_TIMEOUT` + 死信。聊天 120 秒，月报 900 秒 |
-| ③ 领取后 | 并发座位已被占走 | worker | Run 回 `queued`，outbox 回 `pending`，本条消息 ack | 否 | dispatcher 有座位再投 |
-| ③ 领取中 | 同会话有 Run 在跑 `SessionBusy` | Celery retry | 约 10 秒后重试 + 心跳 | 否 | 等到会话空闲 |
-| ③ 领取前 | 队列开关关闭 `QueueDisabled` / `QUEUE_ENABLED` 关 | Celery retry | 约 30 秒后重试 + 心跳 | 否 | 等到开关打开 |
-| ③ 领取前 | 标题 OPEN 队列高峰 `title_capacity_busy` | Celery retry | 带 jitter 重试 + 心跳；超限则跳过精修标题并 ack | 否 | 侧边栏保留临时标题 |
-| ③ 领取 | 重复投递，另一个已在跑 | worker | claim 失败 → ack，no-op | — | 无 |
-| ④ 执行 | Postgres 拒绝连接 `OperationalError` | `execute_run` | 同一 Celery 任务内再试：约 2–6s、4–12s… 最多 **5 次** | 否 | 仍失败交给 sweeper |
-| ④ 执行 | 本地模型槽满 `ModelCapacityExceeded` | worker | Run 回队列，随机等 **0–5s** 起，逐次加长，**单次最多等 60s** | 否 | 超 Run 时长则失败 |
-| ④ 执行 | 厂商 429/5xx/超时/断网 | worker + 熔断器 | 有 **Retry-After** 按厂商说的等（最多 5 分钟）；否则 **0–1s** 起逐次加长，单次最多 60s | 否 | 超 Run 时长则失败 |
-| ④ 执行 | Run 级 token/调用顶 `ModelBudgetExceeded` | `call_model` | 本步 `model.failed`，**不**走基础设施排队 | — | 循环继续或 Run 失败（见 `run.md`） |
-| ④ 执行 | Redis 运行座位丢失 `LeaseLost` | worker | ack 结束，Run 仍 `running` 交给租约清扫 | 否 | sweeper 回 `queued` |
-| ④ 执行 | `running` 租约过期（worker 挂/卡住） | sweeper | 回 `queued` + 新 outbox（见 3.6） | 否 | `attempts≥3` 则 `failed` |
-| ④ 执行 | 401/403、`quota`、400/422、`content_filter`、`bad_response`、`circuit_open`、`config`、`tool_error`、`permanent` | worker | 不重试 | — | Run `failed`。401/403、`quota`、`config` 同时出现在运行列表的告警里 |
-| ④ 执行 | 模型输出 JSON 解析失败（`invalid_json`） | worker | 业务重试，默认 3 次 | **是** | 超次数进 `dead_letter_jobs`，Run `failed` |
-| ④ 执行 | 未声明的异常（`unknown`） | worker | 不重试 | — | Run `failed`。`error_json` 写 `exc_type` 和 `traceback` |
-| ⑥ 续跑 | 租约回收 / broker 重投后再次执行 | worker 循环 | checkpoint + 工具幂等键（见 3.7） | — | 已完成的工具不重复副作用 |
-| ⑤ 丢失 | worker 丢失导致 broker 重投 | `record_worker_loss_redelivery` | 在 outbox `last_error_json` 计数，最多 **3** | 单独计 | `WORKER_LOST_REDELIVERY` → 死信；`waiting_for_user` 直接 ack |
-
-> 工具上游 429（`TOOL_RATE_LIMITED`）不在本文范围，仍由 `run_loop` 按工具注册表处理。
-
----
-
-## 2. 先分类：三种“限流”与 ProviderError
-
-### 2.1 三种“限流”
-
-| 发生在哪 | Python 类型 | 内部 `code` | 谁处理 |
-|---|---|---|---|
-| 创建/读取 Run 太频繁 | `AppError(429, …)` | 对外仍是 `RATE_LIMITED` | HTTP 入口，进不了 worker |
-| 本地 `acquire_model()` 槽满 | `ModelCapacityExceeded` | `MODEL_CAPACITY_EXCEEDED` | worker，不扣业务次数 |
-| 厂商 429 / 5xx / 超时 / 断网 | `ProviderError` | `PROVIDER_RATE_LIMITED` 等 | worker + 熔断器 |
+# 报错、重试与故障恢复
 
-对外码不改，因为前端已经认入口的 `RATE_LIMITED`。内部拆开，是因为“本地槽满”和“厂商 429”的监控含义不同。
+本文是当前运行规则。异常识别的扩展方法见 [error-classification.md](error-classification.md)，生命周期见 [runtime.md](runtime.md)，副作用与 checkpoint 见 [runtime.md](runtime.md#5-工具调用和副作用)。
 
-### 2.2 策略表
+## 统一入口与职责
 
-kind 是细名字，不是以前的粗分组 `provider` / `internal`。换模型看 `fallback_group` 是否写在这条路由的 `fallback_on` 里。组名仍是 `provider`、`capacity`、`invalid_json`。`invalid_json` 只在 `data.react` 和未登记的 purpose 上换模型。
+1. 外部边界保留原始异常，用 observe_error 附加来源；不把断连转换为 ValueError，也不把未知实现错误兜底改成 network。
+2. registry.py 识别性质；errors.classify 返回 kind/code；policy.POLICIES 提供性质策略，decision.decide 根据调用层、必选/可选、副作用和剩余预算产生明确动作。
+3. 工具统一进入 services/tool_execution.py，应用超时，保留抛出的原异常或返回的完整 error_json。非副作用失败交给 worker；副作用结果不确定不能自动重放。
+4. 模型路由执行允许的候选切换。client、SDK 和单模型调用不另开传输重试循环。
+5. worker、路由和修复器执行自己的动作；数据库事务写预算、状态、事件和 outbox；dispatcher 只负责发布。业务模块不自行读取 retryable 判断恢复。
 
-`authentication`、`quota`、`bad_response` 的组是 `provider`，所以会换模型。`bad_request` 不换。
+ClassifiedError 用于本系统主动产生的预算、配置、质量门等领域错误。原生 SDK/HTTP 异常不需要重新包装。跨工具返回值传递的结构化错误只有一个载体，序列化时完整保留原记录。
 
-| kind | 重试方式 | 换模型 | 熔断 | 终局 |
-|---|---|---|---|---|
-| `rate_limited` / `server_error` / `timeout` / `network` | 基础设施：有 Retry-After 按它（≤300s，再乘 0.9–1.1）；否则等待上限从 1 秒起按 `min(60, base × 2^(n-1))` 加倍，在 0 到上限之间随机 | 是（组 `provider`） | 是 | 超 `max_duration_seconds` → `COST_BUDGET_EXCEEDED` |
-| `capacity` | 基础设施：同一公式，base 为 5 秒 | 是（组 `capacity`） | 否 | 同上 |
-| `circuit_open` | 不重试，立刻降级或失败 | 是（组 `provider`） | 否 | 失败 |
-| `authentication` / `quota` | 不重试 | 是（组 `provider`） | 否 | 失败。运行列表按 `error_json` 告警 |
-| `bad_response` | 不重试 | 是（组 `provider`） | 否 | 失败 |
-| `invalid_json` | 业务：扣次数，上限 3，间隔 1 / 5 / 15 分钟 | 仅路由列出 `invalid_json` 时 | 否 | 超次数 → 死信 |
-| `bad_request` / `content_filter` | 不重试 | 否 | 否 | 失败 |
-| `config` | 不重试 | 否 | 否 | 失败。运行列表告警 |
-| `tool_error` | 不重试 | 否 | 否 | 失败 |
-| `budget` | 不重试 | 否 | 否 | 本步 `model.failed` / `COST_BUDGET_EXCEEDED`（I-5）。Run 的 `error_json.code` 仍是 `QUOTA_EXCEEDED` |
-| `permanent` | 不重试 | 否 | 否 | 失败 |
-| `unknown` | 不重试 | 否 | 否 | 失败。`error_json` 写 `exc_type` 和 `traceback` |
+## 次数口径
 
-厂商适配层仍可能抛出 `ProviderError.kind` 为 `internal` 或 `event_loop`。这两个名字不在表里，`classify` 读成 `unknown`，码是 `UNKNOWN`，不是 `PROVIDER_INTERNAL`。
+唯一常量是 resilience/attempts.py：MAX_ATTEMPTS=3，包含首次；MAX_RETRIES=2。连续失败的路径都是“第一次失败 → 再试；第二次失败 → 再试；第三次失败 → 结束”，不会执行第四次。
 
-### 2.3 边界翻译
+不同层使用各自计数，不能混用：
 
-抛出点声明 kind，`classify` 只读。规则见 [INVARIANTS.md](../INVARIANTS.md) 的 I-4。
+- 执行失败：业务 execution_failures 与基础设施 infrastructure_attempts 分开记录，**两者之和最多 3**。第三次失败进入死信，run 为 failed；错误种类切换不能重置预算。
+- 发布失败：每条 outbox 的 attempts/max_attempts 独立，默认最多 3 次发布；第三次失败关闭 outbox，对仍等待该消息的 run 写失败与死信。不会增加执行失败计数或覆盖之前的执行错误事件。
+- 内容纠正：content_repairs 单独累计 PLAN 修复/简化、JSON、SQL/评价和代码修复动作，不消耗执行失败次数；各修复器保留局部上限。PLAN 明确保留首次→修复→简化→修复四轮。
+- embedding：embedding_attempts 在发送前原子预留，和普通模型调用共享 max_model_calls；崩溃和失败不退还，也不会因写入 model_calls 再重复计费。
+- 进程丢失：worker_loss_redeliveries 单独持久化。允许两次重投执行；第三次重投通知说明前三次均丢失，直接收尾，不执行第四次。
+- Celery 领取前数据库连接、队列关闭、同会话忙：同一消息链最多初次加两次 retry。数据库始终不可用时无法写终态，抛出原异常，由数据库恢复后的 sweeper 补投，并受任务绝对截止时间限制。
+- 标题高峰：初次加两次重试，仍繁忙则成功跳过精修，保留临时标题。
 
-| 边界 | 声明成 |
-|---|---|
-| 厂商 HTTP / SDK（`translate_provider_error`） | `ProviderError.kind`：`rate_limited`、`server_error`、`timeout`、`network`、`authentication`、`bad_request`、`bad_response`、`circuit_open` |
-| 适配层不认识的异常、事件循环重入 | `ProviderError` 上仍标 `internal` / `event_loop`，分类时变成 `unknown` |
-| 本地模型槽满 | `ModelCapacityExceeded` → `capacity` |
-| 模型输出不是可用 JSON（`_interpret`、合同抽取） | `ModelOutputError` / `JsonRepairExhausted` → `invalid_json` |
-| Run 级 token / 调用顶 | `ModelBudgetExceeded` → `budget` |
-| 输入或权限再试也不会过 | `PermanentRunError` → `permanent` |
-| `ClassifiedError(kind, …)` | 调用方写的 kind，必须在策略表里 |
-| 其余 `Exception` | `unknown` |
+agent_runs.attempts 只统计进入 running 的次数。波次结束、人工确认后正常续跑也会增加它，所以不能用它限制失败恢复。
 
----
+每次执行重排创建新 outbox；新消息有自己的发布预算。发布与执行预算隔离，故端到端可能存在多于三次底层发布操作，这不代表第四次业务执行。正常波次、模型候选切换和 PLAN 的内容修订是显式业务流程，不混入传输重试计数。
 
-## 3. 按阶段展开
+## 错误决策
 
-### 3.1 入口：HTTP 限流
+- rate_limited、server_error、timeout、network：基础设施重排，允许路由的 provider 降级，计入熔断。
+- capacity：基础设施重排，可走 capacity 降级，不计熔断。
+- database、worker_lost：基础设施重排，不换模型，不计熔断。
+- invalid_json：业务重排；仅路由明确允许 invalid_json 时换候选。
+- authentication、quota、bad_response、circuit_open：同一候选不重试，路由允许 provider 降级时换候选。
+- quality_gate：路由允许 quality_gate_failed 时换候选，不重试，不计熔断。
+- bad_request、content_filter、config、tool_error、budget、permanent、unknown：不自动重试，不计熔断；unknown 也不换模型。
 
-- 出发先流条件：1）本分钟创建 run 的次数，经销商 1000次/分钟，用户 200次/分钟；2）并发作为满，全局并发 100，org 10，user 5。
-- 触发限流，直接返回 `AppError(429)`，对外 `RATE_LIMITED`。
-- 请求到不了 worker，不产生 Run，也没有后续兜底。
+decision.py 是恢复动作的统一入口：requeue（调度重排）、fallback（路由换候选）、repair（内容修复）、degrade（可选步骤降级）、fail（失败）、manual_review（副作用结果核查）。决策版本为 recovery-v1，规则变化时应提升 POLICY_VERSION 并补样例回归。工具注册表已删除独立 retryable_errors 名单，避免出现两套规则。POLICIES 决定错误性质对应的基础规则，业务模块只执行所在层的决策。可选报告步骤在 I-5 登记后允许显式降级；不可选步骤失败后交给统一终态出口。
 
-### 3.2 投递：outbox → Celery
+所有异常记录保留原类型、模块、来源、HTTP 状态、请求 ID、响应摘要、异常链与 traceback；敏感内容先脱敏再截断。unknown 也有完整记录，人工确认后在注册表增加限定边界的完整类型规则。
 
-```mermaid
-flowchart LR
-    A["Run: queued<br/>outbox: pending"] -->|"next_attempt_at 到期"| B["dispatcher 推给 Celery<br/>outbox: dispatched"]
-    B --> C{"worker 领走了吗？"}
-    C -->|"是"| D["Run: running"]
-    C -->|"否，超过宽限期"| E["Sweeper 补投（见 §7）"]
-```
+## 重排与等待
 
-**推 Redis 与写 `dispatched` 是两笔事务**（`dispatcher._publish` 然后 `mark_outbox_dispatched`）。中间崩溃会留下 pending 或已投未标；sweeper 每轮 `dispatch_pending` 处理仍 pending 的行。已进 broker 但未标 dispatched 时，可能再推一条相同 `run_id`——靠 §3.7 的 claim 与 checkpoint 去重。
+执行中失败由 schedule_retry 处理。它必须接收本次认领的 lease_owner；事务内锁定 running + owner 后读取当前时间，校验有效租约、取消标记和 deadline_at。失效认领返回 None，不修改预算、流式输出、事件或 outbox。有效认领遇到取消或到期则收尾。
 
-#### 3.2.1 三条「等一等再跑」通道
+基础设施默认等待：min(60, base_seconds × 2^(n−1)) 内随机抖动，至少 0.05 秒。网络 base=1 秒，容量/数据库 base=5 秒；业务等待 5、15 秒。有效 Retry-After 是最早允许时间，不再截到 300 秒；只增加 0～min(原等待×10%, 30秒) 的抖动。例如要求 100 秒则等待 100～110 秒，要求 1000 秒也不会在 300 秒提前请求。无效、负数、NaN 和无穷值不作为厂商等待。任何重排若无法在 deadline_at 前执行，立即按 over_duration_outcome 收尾，不创建一条提前执行的 outbox。
 
-同一 Run 有三种互斥的等待方式。**不要混成「都是 Celery 在重试」。**
+重排事务清空当前流式文本并切换 generation_id；前端替换整段文本，不能把重试内容接到上一段后面。
 
-| 通道 | Run 状态 | 当前 Celery 消息 | 谁安排下一次 | 典型触发 |
-|---|---|---|---|---|
-| **SoftBusy** | `queued` | **不 ack**，`self.retry`（先回到 Redis，预取后才在 worker 内存倒计时） | 同一条任务稍后自旋 | 同会话冲突、队列关、标题高峰 |
-| **`schedule_retry`** | 先 `running` 再回 `queued` | **ack 结束** | outbox `pending` + `next_attempt_at` → `dispatch_pending` → 新 `execute_run` | 厂商可重试错误、槽满、业务异常、`OperationalError`（在 worker 内） |
-| **Sweeper 补投** | `queued` | 再 `_publish` 一条 | `republish_unclaimed` | 已 dispatched，这条 Run 的投递和心跳都过了宽限期。不看队列长度 |
+Celery 的 SoftBusy 与领取前异常走 self.retry：发布一条带 countdown 的重试消息，Celery 结束当前尝试；ETA 消息可能被 worker 预取后在内存中等待，Redis ready 队列为空不表示消息丢失。run 仍 queued；每次安排重试前写 queue_heartbeat_at。领取前的数据库失败等待为第一次 2–6 秒、第二次 4–12 秒；同会话忙约 10 秒，队列关闭约 30 秒。等待用尽时只允许关闭仍 queued 的 run，不能覆盖其他 worker 已认领的执行。
 
-基础设施/厂商失败后，用户侧看到的是 Run 回到 `queued`，但 **broker 里那条任务已经 ack**；等待时间写在 outbox 的 `next_attempt_at` 上，到期才再进 Celery。
+## 发布与进程恢复
 
-#### 3.2.2 两套 outbox 次数
+API 同一事务创建 run 和 outbox。dispatcher 从到期 pending 行发布 Celery 消息，成功后标记 dispatched；发布失败调用 mark_outbox_retry。
 
-| 预算 | 字段 / 常量 | 默认 | 扣什么 |
-|---|---|---|---|
-| **推 Celery** | `OutboxJob.attempts`，`max_attempts` 默认 **10** | 10 | `mark_outbox_retry`：publish 抛错时推迟，超限 outbox `failed` + 死信 |
-| **执行业务** | `EXECUTION_MAX_ATTEMPTS`，执行 outbox `max_attempts == 3` | 3 | `schedule_retry(spend_attempt=True)`：循环内不可恢复错误；与 `agent_runs.attempts`（进 `running` 的次数）相关 |
+发布成功但标记前崩溃仍可能重复发布。执行互斥依赖 PostgreSQL：claim 只允许 queued → running，事务行锁使并发消息只有一条成功；lease_owner 每次认领带随机值。重复消息若发现已有执行或终态就 ack。不能把“消息恰好一次”作为保证。
 
-租约清扫、基础设施 `schedule_retry(spend_attempt=False)`、SoftBusy **都不**增加执行 outbox 的 attempts。`infrastructure_attempts` 只记在 `last_error_json` 里，用来算指数退避（封顶 60 秒），见 §5。
+执行消息使用 late ack，worker 丢失可由 broker 重投；重投计数保存在 PostgreSQL，不依赖 Celery request.retries。被重投的 run 若仍有有效租约，不能强抢；租约到期由 sweeper 恢复。副作用需另有幂等记录，认领 run 本身不能撤销已经发生的外部操作。
 
-**Celery 与 outbox 的分工：**
+发布失败传递原始异常，last_error_json 保留完整类型、原因、状态与堆栈；代码等永久错误直接失败，已识别的传输错误才按发布预算重试。发布失败只改本条消息的 attempts/last_error_json。执行错误留在 run 和 run.retry_scheduled 事件里；死信记录触发终止的错误与相应预算。进入死信同事务关闭遗留 pending outbox，每个 run 最多一封死信。
 
-| 层 | 负责 | 不负责 |
-|---|---|---|
-| Celery `execute_run`（`max_retries=None`） | 队列关闭和 SoftBusy（`SessionBusy`、`QueueDisabled`，以及 title 高峰软降级）；PG 连接拒绝时任务内重试 ≤5 次 | 座位满和模型槽满（放回 Postgres）；厂商错误的长等待（由 outbox 到期再投）；worker 丢失的计数在 PG |
-| outbox（PostgreSQL） | 基础设施/业务 `schedule_retry` 后的再投递；worker 丢失 `record_worker_loss_redelivery` | SoftBusy（Run 一直是 queued，靠同一条 Celery 自旋） |
+## 租约与清扫
 
-`acks_late=True` + `reject_on_worker_lost=True`：进程丢时 broker 可再投；与 sweeper 补投、§3.7 claim 叠用。
+租约证明当前 worker 的执行所有权，不是任务总时长。续租、终态、重排、暂停等用户、暂停等子任务、容量归队和波次提交都必须使用本次 claim 的 owner。暂停共用 _active_claim，在行锁内核对 owner、有效租约、取消和截止时间。终态拿锁后重新读时间，失效租约不得写入；有效租约但任务期限已到走截止策略，提交后按真实终态通知父任务。旧 worker 不得读取新 owner 冒充自己。
 
-### 3.3 领取前后：SoftBusy 三兄弟
+sweep_expired_leases 锁住过期 running 行：已取消则 cancelled；内联合同导入没有 worker 可重放，失败结束；其他任务把租约丢失计为 infrastructure_attempts。执行失败总数达到 3 则 failed + dead_letter，否则 queued + 新 outbox。正常波次恢复不消耗失败预算。
 
-SoftBusy 指 Run 本身没问题，只是“现在不该跑”。处理方式一致：**self.retry + 打心跳，不 ack，不扣次数。**
+绝对 deadline_at 从创建时计算，覆盖排队、运行、重排、等待用户与子任务。子任务期限不得晚于祖先；重排不延长。执行守卫和 sweeper 都检查同一截止时间。父任务结束或取消会收回未执行后代，并给运行中后代发取消标记。
 
-| 类型 | 触发点 | 触发条件 | 重试间隔 |
-|---|---|---|---|
-| 座位已满 | `claim_chat_turn` **之后** | `acquire_run` 拿不到全局 / org / user 座位 | 不在 Celery 里重试。放回 Postgres，由 dispatcher 再投 |
-| `SessionBusy` | `claim_chat_turn` **之中** | 同会话已有 chat run 处于 `running` 或 `waiting_for_tasks`；`ChatTurnBusy` 被包装成 `SessionBusy` | 默认 10 秒 |
-| `QueueDisabled` | `execute_run` 领取前 | `QUEUE_ENABLED` 关或队列开关关闭 | 约 30 秒 |
-| 标题高峰 | `execute_run`（OPEN / `ka_account.title`） | `title_capacity_busy` | jitter；超 `TITLE_BUSY_MAX_RETRIES` 则 ack 并保留临时标题 |
+排队补投：sweeper 以 queued run 为查询主表，检查 queued_at 与 queue_heartbeat_at，以及旧 dispatched outbox，使用 SKIP LOCKED 批量认领；有近期心跳则不补投。补投受 deadline_at 与卡队列上限约束；长时间无进展按 STUCK_QUEUE_EXPIRED 收尾。
 
-**对比重复投递：同样是“第二个人没拿到”，处理不同。**
+父任务等待子任务：先对账已终态但 checkpoint 缺失的结果。仍有活子任务则不计空转；连续三轮没有进展后把缺失任务写成 WAVE_STALE，唤醒父任务执行 ANSWER。同一 task_id 的结果只接受第一次。
 
-| 场景 | Run 状态 | 第二个 worker / 第二次投递怎么办 |
-|---|---|---|
-| 双投递，第一个已在跑 | `running` | 领取前看到不是 `queued` → **ack，不执行** |
-| 同会话第二条消息在等 | `queued` | `SessionBusy` → **retry + 心跳，不 ack** |
-| 并发座位满 | `queued` | 放回 Postgres，**ack**。不占 worker 倒计时 |
+终态写入统一经过 _write_terminal；提交后 after_terminal_row/after_terminal 通知父任务、保存失败对话与安排标题。通知失败只记 warning，由后续对账补齐。终态旧 dispatched outbox 按保留期清理，活跃任务的投递证据不能被删。
 
-判断标准：Run 已经有人在跑，就 ack 掉重复消息；Run 还在等，就保留消息继续重试。
+## 熔断状态与所有权
 
-**为什么要打心跳：** 同会话忙和队列关闭仍走 Celery `self.retry`。这条消息被预取之后才在 worker 内存里倒计时，还没预取的仍在 Redis 里。不留心跳的话，sweeper 会按这条 Run 自己的投递时间再投一次。心跳新，就不补投。
+熔断按 provider brand 隔离。默认连续 5 次可计入的故障后打开，冷却 30 秒；KA_ACCOUNT_CIRCUIT_FAILURES=0 可禁用。
 
-- 每次重试前，worker 把 `agent_runs.queue_heartbeat_at` 写成当前时间。
-- 补投和超龄都以 **`max(queued_at, queue_heartbeat_at)`** 判断。
-- 心跳单独存一列，不动 `queued_at`，监控里“排队多久了”仍是真实入队时间，过载时看得出来。
-- 写心跳失败不会阻止重试。
+- 关闭：普通调用携带当前 epoch。成功清零失败数，指定网络故障增加失败数；达到阈值时原子打开并换 epoch。
+- 打开：请求立即获得 circuit_open，由路由降级或失败，不调用厂商。
+- 半开：冷却键到期后，由下一次请求尝试获取探测票；没有后台定时请求。Redis SET NX 原子地只发一张票，值为唯一 UUID token，票有效期至少 60 秒。
+- 探测成功：Lua 同时校验 epoch 与 token，关闭熔断、清除计数并换 epoch。
+- 探测传输失败：校验后重新打开并换 epoch。不计入熔断的失败或租约丢失只释放自己的票，允许下一次探测。
+- 票过期换人：旧请求的释放、成功、失败都因 token 不匹配被拒绝。普通迟到请求也不能用旧 epoch 清除或修改后来打开的熔断。
 
-### 3.4 执行中：模型调用失败的分流
+获取票、比较票并更新状态都在 Redis Lua 中原子执行，不是先 GET 再 DEL。Redis 报错时放行，该请求拿不到可写 token/epoch，恢复后无权回写状态；实际调用失败仍走统一策略和三次执行上限。
 
-```mermaid
-flowchart TD
-    X["执行中抛出异常"] --> T{"策略表的重试方式？"}
-    T -->|"OperationalError<br/>PG 拒绝连接，不在表内"| D1["同一 Celery 任务里退避重试<br/>约 2–6s → 4–12s → …，最多 5 次"]
-    D1 -->|"用完"| D2["抛出，由 sweeper 补投兜底"]
-    T -->|"基础设施<br/>rate_limited / server_error / timeout / network / capacity"| I2["Run 回队列再排期<br/>见 §4"]
-    T -->|"不重试<br/>含 unknown"| F["Run failed"]
-    F -->|"子 run"| F2["finish_child 把 ok:false 写入父 checkpoint<br/>父 run 进 ANSWER，而不是停在 waiting_for_tasks"]
-    T -->|"业务<br/>invalid_json"| B1["业务重试：扣 attempt，默认 3 次"]
-    B1 -->|"超次数"| DL["dead_letter_jobs，Run failed"]
-    I2 --> Q["schedule_retry(spend_attempt=False)<br/>Run 回 queued，写 next_attempt_at"]
-    Q -->|"超过 max_duration_seconds"| CB["failed / COST_BUDGET_EXCEEDED"]
-```
+并发测试使用真实 Redis：12 路同时抢半开票、旧票过期后新票接管、旧普通请求跨代迟到，以及 Redis 故障后恢复。
 
-要点：
+## 顺序与配置
 
-- `OperationalError` 如果不在任务内重试，消息会被 ack，Run 却停在 `queued`，所以要先重试，再交给 sweeper。
-- 采购、合同、报表、查数、子任务里**对 `ModelCapacityExceeded` 的放行同样适用于 `ProviderError`**，避免厂商 503 被收成工具 `ok: false`。
-- 子 run 一旦进入终态（不可重试，或业务重试耗尽进死信），worker 在 `fail_run` 之后调用 `finish_child`。这条和 handler 自己收成 `{ok: false}` 的那条出口汇合：父 checkpoint 记下失败，ANSWER 能说出来。`finish_child` 对同一个 task 只保留第一次结果。
-- 顶层 chat run 自己失败时，问题和一句「这次没有完成」写入 `sessions.history`（带 `run_id`）。页面重开从这里读，失败的那一轮还在。可重试的失败先不写，等这轮真正结束。同一个 `run_id` 不写第二次。
-- 分流只查策略表的重试方式，不看「是不是 `ValueError` / 普通 `Exception`」。`unknown`（含事件循环重入、适配层不认识的异常）直接失败，`error_json` 带 `exc_type` 和 `traceback`。流式响应仍要在当前循环里 `await` 读完，不能落到 `_assemble_stream` 的 `asyncio.run`。
-- **`ModelBudgetExceeded`**：本条 Run 的 `max_model_calls` / `max_tokens` 已用尽，**不调厂商**，记 `model.failed` / `COST_BUDGET_EXCEEDED`。这是 Run 级预算，不是本地槽满，**不走** `schedule_retry` 基础设施排队；与 org 日预算（`org_budget`）是另一层闸门。
-- 基础设施路径在 `run_worker._finish_claimed` 里 `schedule_retry` 后 **`return True` → Celery ack**；下次执行靠 §3.2.1 的 outbox 通道，不是 broker 里挂着同一条任务。
+outbox 按 next_attempt_at 取到期消息；相同时间近似先进先出。Retry-After 较长的任务会让路给已到期任务，不保证全局严格 FIFO。dispatcher 扫描会带来少量额外延迟。
 
-### 3.5 流式输出与 generation_id
+关键配置：熔断阈值 KA_ACCOUNT_CIRCUIT_FAILURES（5），冷却 KA_ACCOUNT_CIRCUIT_COOLDOWN_SECONDS（30 秒），outbox 保留 KA_ACCOUNT_OUTBOX_RETENTION_DAYS（7 天）、KA_ACCOUNT_OUTBOX_CLEANUP_BATCH（1000）。次数常量只在 resilience/attempts.py 定义；预算默认值只在 run_policy.py 定义。
 
-| 项 | 做法 |
-|---|---|
-| 标识 | 每次 `call_model` 带 `on_text` 时发一个 `generation_id`，写进 running 的 `output_json`：`{ "text": "Hel", "generation_id": "…" }` |
-| 前端 | `followRun` 看到新的 `generation_id` 就丢掉上一轮 live token，从新文本开始画 |
-| 半截 503 | worker 先写一轮空文本 + 新 id，再把 Run 放回 queued，避免失败那段一直挂在屏幕上 |
-| 增量推送 | 正文增量通过 `run.reply_updated` 事件推送 |
-| 成功提交 | `complete_run` 仍只写最终 `{ "text": "…" }` |
+## 统一恢复记录与 embedding
 
-> 不要在客户端把第二次请求的 token 接到第一次后面。重试是整段 Run 再领一次，是新的 generation。
+恢复决定使用 recovery-v1，并记录 action、reason、remaining、wait_seconds 和 budgets。候选切换、内容修复、可选步骤降级及工具不确定结果写 recovery.decided 或结构化 handling；重排的实际时间、预算和 handling 与状态/outbox 同事务写在 run.retry_scheduled。原始 error_json 不被动作摘要覆盖；用户文案由独立映射生成。
 
-### 3.6 `running`：租约清扫、Redis 闸门与 `LeaseLost`
+embedding SDK max_retries=0，每批发送前加锁预留 embedding_attempts，并复查总调用次数、已用 token、取消和绝对截止时间。普通模型预算同时读取这些预留，不能把失败或崩溃的请求当作未发生。每批成功/失败写 model_calls，成功时记录实际 prompt_tokens。SDK 传输超时不得超过剩余期限；同步 I/O 在隔离线程执行，取消等待线程真正退出。命令行建索引没有 agent run 上下文时每批也只发送一次，不开启独立重试。
 
-**Postgres 行租约**（`lease_owner`、`lease_expires_at`，领取时默认 **+5 分钟**）与 **`queue_heartbeat_at`**（仅 `queued` + SoftBusy）无关。执行中 worker 每 **1 分钟**把期限改成 `now + 5 分钟`。更新条件是仍为 `running`、`lease_owner` 还是自己、旧期限还没到；续不上就停手，不再 `complete` / `fail` / `schedule_retry`。父 run 进 `waiting_for_tasks` 会清掉租约，心跳看到状态已经离开 `running` 就停，不当作丢失。长活多在子 run 上。
+## 死信处置与重放
 
-| 机制 | 何时 | 做什么 |
-|---|---|---|
-| `sweep_expired_leases` | `running` 且 `lease_expires_at < now` | 已请求取消 → `cancelled`；`attempts ≥ 3` → `failed`；否则回 `queued` + 新 `execute_run` outbox，事件 `run.requeued_by_sweeper`（**不**花执行 outbox attempts） |
-| Redis `acquire_run` 座位 | `execute` 期间后台 renew | 座位丢 → `LeaseLost` → worker ack，不 `fail_run`；靠租约清扫回收 |
-| `sweep_waiting_for_tasks` | 子女都终态、父仍 `waiting_for_tasks` 超 15 分钟 | 先把「已终态但 checkpoint 没有结果」的子 run 用 `finish_child` 补上，再把父回 `queued` + outbox。同一批未完成任务连续 3 次没有新结果，就写一条失败材料，让父 run 进 ANSWER，避免空转再派发 |
+GET /api/dead-letters 按当前用户的经销商列出死信，可按 disposition 筛选；POST /api/dead-letters/{id}/dispose 必须提供 action 与 note。四个动作：handled 已处理、discarded 放弃、review 核查、replayed 创建新 run 重放。状态、操作者、原因、时间和 replay_run_id 使用明确列；同事务写审计和事件。待处理或核查中可以继续处置，已结束处置不能被覆盖；重复提交相同动作返回同一记录。
 
-### 3.7 重复执行：checkpoint 与工具幂等（概要）
+重放锁住死信，一次事务创建新 run、新 outbox 并关联处置结果。两个请求并发重放只得到同一条新 run。原 run 保持失败，原错误和历史不改；新 run 清零执行计数、重新计算有限期限并保留原配置预算。replay_source_run_id 沿新的子任务继承，常规 rerun 也保留来源。
 
-broker / sweeper 可能让**同一条 `run_id` 再次被领取**，或 worker 在中途挂掉后续跑。除 §3.3 的 claim 外，**已进入循环**后靠：
+副作用认领在原任务树里按工具与参数寻找唯一业务记录，找到就复用原幂等键和状态，不再次发送；参数改变或存在多条候选不能自动猜测，写 response_lost 与人工核查事件。采购仍先烧确认 token，再按确定性业务键建单。死信“已处理”不等于外部副作用已成功，外部结果仍需按 tool_calls 的人工核查流程处理。
 
-1. checkpoint 的 `last`：已是 `tool_result:` 则不再调该工具。
-2. `assistant:tool_use:` 步按幂等键查 `tool_calls`：成功则复用；副作用撞键则 `skipped_duplicate` / 不发第二次。
-3. 发信、MCP 业务键；卡在 `running` 超 90 秒的副作用 → `response_lost` + `tool.manual_review`。
-
-逐步与工具表见 [run.md](run.md)（「投递重复」「worker 中途消失」）。本文不重抄表，只标明：**重试文档管「怎么再进队列」；run 文档管「进来之后别重复副作用」。**
-
----
-
-## 4. 等多久：Retry-After 与退避
-
-`Retry-After` 是响应头，不是异常类型，值可能是秒数（`Retry-After: 12`），也可能是 HTTP 日期。解析后存为 `ProviderError.retry_after_seconds`。
-
-**等多久**（精确公式在 `tasks.db_retry_countdown`、`queue.schedule_retry`）：
-
-| kind | 人话 |
-|---|---|
-| **PG `OperationalError`**（不在策略表里） | 还在**同一条 Celery 任务**里重试，不进 outbox。第 1 次大约等 **2–6 秒**，第 2 次大约 **4–12 秒**……（每次都是「2–6 秒」× 第几次）。**最多 5 次**，仍连不上就抛错，靠 sweeper 补投。 |
-| **`capacity`** | Run 先变 `queued`，到期再发新 Celery。等待上限从 **5 秒**起，按 `min(60, 5 × 2^(n-1))` 加倍（5、10、20、40、60），再在 0 到这个上限之间随机。不扣业务 attempt。 |
-| **`rate_limited` / `server_error` / `timeout` / `network`** | 同上。响应头有 **Retry-After** 就按厂商建议等（乘 0.9–1.1，**最长 5 分钟**）。没有的话上限从 **1 秒**起按 `min(60, 1 × 2^(n-1))` 加倍。 |
-
-`schedule_retry(..., spend_attempt=False)` 把等待写在 outbox 的 `next_attempt_at`；传入 `delay` 可覆盖计算出的等待。
-
-**以前和现在：**
-
-| | 以前 | 现在 |
-|---|---|---|
-| 重试层数 | SDK 重试 × 客户端循环 × worker 再试，层层叠加 | 只有 worker 一层 |
-| client | 自己重试 | OpenAI SDK `max_retries=0`，一次失败就抛，不 sleep |
-| `call_model` | 可能 sleep | 查熔断 → 占座 → 调用 → 记账，不 sleep、不重试 |
-
----
-
-## 5. 重试预算：什么扣次数，什么不扣
-
-| | 业务重试 | 基础设施重试 |
-|---|---|---|
-| 包括 | `invalid_json`（`ModelOutputError`、`JsonRepairExhausted`） | 本地槽满、厂商可重试错误（`rate_limited` / `server_error` / `timeout` / `network`）。DB `OperationalError` 在 Celery 任务内另计，不进这张表 |
-| 扣 execution outbox `attempts` | ✅ | ❌ |
-| 次数上限 | 默认 **3** 次（`EXECUTION_MAX_ATTEMPTS`） | 暂无（靠 `max_duration_seconds`） |
-| 推 Celery 失败 | 另一套：`mark_outbox_retry`，最多 **10** 次（§3.2.2） | — |
-| 间隔 | 现为 1 / 5 / 15 分钟 | 见 §4；`infrastructure_attempts` 指数封顶 60s |
-| 进死信 | 超次数进 `dead_letter_jobs`，Run failed | **不会因次数进死信** |
-| 收场条件 | 次数用尽 | Run 的 `max_duration_seconds`：领到时已超时，或 sweeper 扫到超时 → `failed` / `COST_BUDGET_EXCEEDED` |
-
-基础设施重试在 `schedule_retry(..., spend_attempt=False)` 里把 `infrastructure_attempts` 写入 outbox `last_error_json`，**不加** execution `attempts`。
-
-**为什么基础设施重试不设次数上限：** 高峰时一条 Run 可能要连续等好几轮 429，按次数死信会在厂商恢复前就把对话判死。次数上限以后再说，现在靠时长封顶。
-
-**待改：** 业务重试间隔对话场景偏长。用户还在等 SSE，5 分钟这一档过长，应改成 5 秒、30 秒；长退避只留给没人盯着的后台任务。
-
----
-
-## 6. 熔断器
-
-| 项 | 说明 |
-|---|---|
-| 粒度 | 按 **brand**（`qwen` / `deepseek` / `glm`）一把 Redis 钥匙，不按模型名 |
-| 计入 | 策略表里熔断列为「是」的 kind：`rate_limited`、`server_error`、`timeout`、`network` |
-| 不计入 | 表中熔断列为「否」的 kind，包括本地槽满、401、400、解析失败、`unknown`、`circuit_open` 本身 |
-| 打开条件 | **连续 5 次**上述错误 |
-| 打开后 | 冷却 **30 秒**内一个请求都不打这家供应商。`call_model` 抛 `ProviderError(kind=circuit_open)`，有备用模型就立刻降级，没有就这次 Run 失败。冷却时间不变成用户等待 |
-| 冷却结束 | 允许**一次** half-open 探测。探测成功则关闭，这次请求用探测拿回的结果。探测以计入熔断的错误结束，清掉探测钥匙并再打开 30 秒。探测以不计入熔断的错误结束（`unknown`、`bad_request`、`authentication` 等），或调用期间本地租约丢失，只释放自己这张探测票，下一个请求可以立刻再探测。没拿到探测票的请求失败，不会删掉别人持有的钥匙。探测进行中的其他请求仍然立刻降级或失败 |
-| 熔断器自己坏了（Redis 报错） | **放行**，避免闸门把所有模型调用挡住 |
-
-```mermaid
-stateDiagram-v2
-    [*] --> Closed
-    Closed --> Open: 连续 5 次厂商错误
-    Open --> HalfOpen: 冷却 30 秒后
-    HalfOpen --> Closed: 探测成功
-    HalfOpen --> Open: 探测以计入熔断的错误结束
-    HalfOpen --> HalfOpen: 不计入熔断的错误或租约丢失，释放自己的探测票
-```
-
-环境变量：
-
-```text
-KA_ACCOUNT_CIRCUIT_FAILURES=5          # 0 表示关掉熔断
-KA_ACCOUNT_CIRCUIT_COOLDOWN_SECONDS=30
-```
-
-**怎么调：**
-
-| 现象 | 调整 |
-|---|---|
-| 几乎都是 429 且带 Retry-After（日常配额不够，不是厂商宕机） | 阈值调到 10–20，冷却缩短，让 Retry-After 当主节奏 |
-| `Retry-After` 经常是 6–12 秒 | 冷却 30 秒偏保守，可改 15 |
-| 连续 502 / 超时 | 阈值低一点，冷却长一点 |
-| 打开后探测仍然 503 | 保持 30 或加到 60 |
-| 阈值过小（如 2） | 一次抖动就全员离开这家供应商 |
-| 阈值过大（如 50） | 厂商明确挂了还在继续打 |
-
-判断依据：`model_calls.error_json` 的 `kind` 和 `retry_after_seconds`，以及 outbox 的 `infrastructure_attempts`。先看监控里 `PROVIDER_RATE_LIMITED` 是否成片出现、有没有伴随 5xx。
-
----
-
-## 7. Sweeper：queued Run 的最后一道网
-
-**它兜什么：** Celery 消息已标成 `dispatched`，但 worker 没有把 Run 从 `queued` 领走（消息丢了、worker 挂了、重试用尽等）。
-
-### 7.1 判断流程
-
-每轮 `sweep` 大致顺序：`sweep_expired_leases` → `sweep_waiting_for_tasks` → `sweep_attention` → **`fail_capacity_waits`** → **`republish_unclaimed`** → `dispatch_pending`（没座位的留在 Postgres）→ 清理旧 dispatched outbox。
-
-```mermaid
-flowchart TD
-    S["sweeper 每 15 秒"] --> C{"capacity_wait_since 超过预算？"}
-    C -->|聊天 120 秒 / 月报 900 秒| X["CAPACITY_TIMEOUT + 死信"]
-    C -->|未超过| A{"dispatch_at 与心跳都早于 60 秒？"}
-    A -->|是| R["再投一次。重复消息在领取时丢掉"]
-    A -->|心跳仍新| N["有人持有这条消息，不补投"]
-    R --> D{"全局 / org / user 还有座位？"}
-    N --> D
-    D -->|有| P["dispatch_pending"]
-    D -->|没有| W["继续 queued，时钟不重置"]
-```
-
-### 7.2 关键规则
-
-| 规则 | 内容 |
-|---|---|
-| 不看队列长度 | 高峰期队列不空，丢了的消息也要补。重复投递靠领取时的 `queued` → `running` 丢掉 |
-| 宽限期 | 默认 60 秒（`KA_ACCOUNT_REDISPATCH_AFTER_SECONDS`），看这条 Run 自己的 `dispatch_at` 和心跳 |
-| 补投次数 | 不设上限，也不再因此进死信 |
-| 等座位 | 时钟是 `capacity_wait_since`，从第一次等开始，不随重试清零。聊天 120 秒，月报、复核、改稿 900 秒 |
-
-### 7.3 补投的并发与一致性
-
-| 点 | 做法 |
-|---|---|
-| 查询 | 从 `agent_runs` 出发，筛 `status='queued'`、**`queued_at` 与 `max(queued_at, queue_heartbeat_at)` 都**早于宽限期 cutoff、存在老的 `dispatched execute_run`，按 `queued_at` 限 100 条；有心跳则不算 unclaimed |
-| 仍 pending | 每轮 `dispatch_pending`：`next_attempt_at` 到期的行再推 Celery（含 `schedule_retry` 武装的行） |
-| 防重复领取 | `FOR UPDATE SKIP LOCKED` 锁 Run，同一事务内 `redispatch_count+1` 并刷新 `queued_at`，多个 sweeper 不会拿到同一条 |
-| 领取节奏 | 每次只领一条并立即发布 |
-| 发布抛错 | 仅在 Run 仍处于同一次 queued 领取状态下回退次数，后续 Run 不消耗预算 |
-| 发布结果不确定 | 可能重复投递，由 worker 的 queued→running 领取保证只有一个执行者 |
-
-### 7.4 outbox 清理
-
-| 项 | 规则 |
-|---|---|
-| 清理对象 | 超过保留期（默认 7 天）、且对应 Run 已终态的 `dispatched` outbox |
-| 批量 | 每轮最多 1000 条；先在数据库里排除仍活跃的 Run 再限批量，避免旧的活跃行挡住后续可清理行 |
-| 不清理 | 仍 `queued` 的 outbox，保留补投依据 |
-
----
-
-## 8. 重试顺序是 FIFO 吗
-
-**不是严格 FIFO。** 到期后按 `next_attempt_at` 从早到晚取。
-
-| 层 | 行为 |
-|---|---|
-| Outbox | `find_pending_outbox_jobs` 只拿 `status=pending` 且 `next_attempt_at <= now` 的行，`ORDER BY next_attempt_at`。首次入队时 `next_attempt_at` 约等于创建时间，所以看起来像 FIFO；被 429 打回、要等 12 秒的那条，会排到已到期的其它 Run 后面 |
-| Celery | dispatcher 把到期 outbox 推进 broker，broker 内大致按投递顺序；并发 worker 领到就跑，不保证与 outbox 扫描顺序逐条对应 |
-
-结论：没有 Retry-After、同时到期的 Run 接近 FIFO；带着更长等待回来的 Run 会让路给已到期的。这是有意的，厂商说 12 秒后再来，就不要插队去抢那 10 次/分钟的配额。
-
----
-
-## 9. 配置、调参、代码位置
-
-### 9.1 配置项与默认值
-
-| 配置 | 默认 | 含义 |
-|---|---|---|
-| `KA_ACCOUNT_CIRCUIT_FAILURES` | 5 | 熔断阈值，0 关闭 |
-| `KA_ACCOUNT_CIRCUIT_COOLDOWN_SECONDS` | 30 | 熔断冷却 |
-| `KA_ACCOUNT_REDISPATCH_AFTER_SECONDS` | 60 | 补投宽限期。`dispatcher.redispatch_grace_seconds` 的默认值，与 §7.2 一致 |
-| `KA_ACCOUNT_QUEUED_MAX_AGE_SECONDS` | 7200（2 小时） | 排队超龄关闭 |
-| Retry-After 上限 | 300 秒 | 写死在 worker |
-| 补投上限 | 不设上限 | 与 §7.2 一致。`redispatch_count` 只计数，不因此进死信 |
-| 业务执行重试 | 3 次 | `EXECUTION_MAX_ATTEMPTS` |
-| 推 Celery 失败重试 | 10 次 | `OutboxJob.max_attempts` 默认 |
-| Celery PG 连接重试 | 5 次 / 任务 | `DB_CONNECT_MAX_RETRIES` |
-| worker 丢失 broker 重投 | 3 次 | `WORKER_LOST_MAX_REDELIVERIES` |
-| outbox 保留期 | 7 天 | 清理任务 |
-
-### 9.2 失败码速查
-
-| 错误码 | 触发 | 是否进死信 |
-|---|---|---|
-| `RATE_LIMITED` | 入口限流 | — |
-| `MODEL_CAPACITY_EXCEEDED` | 本地模型槽满（内部，会重试） | ❌ |
-| `PROVIDER_RATE_LIMITED` / `PROVIDER_SERVER_ERROR` / `PROVIDER_TIMEOUT` / `PROVIDER_NETWORK` | 厂商可重试错误（基础设施，会重试） | ❌ |
-| `PROVIDER_AUTHENTICATION` | 401 / 403 | ✅ |
-| `PROVIDER_QUOTA` | 额度或套餐不够（`quota`） | ✅ |
-| `PROVIDER_BAD_REQUEST` | 400 / 422 | ✅ |
-| `PROVIDER_BAD_RESPONSE` | 200 但响应不是对象 | ✅ |
-| `PROVIDER_CIRCUIT_OPEN` | 熔断打开且没有备用模型 | ✅ |
-| `INVALID_JSON` / `JSON_REPAIR_EXHAUSTED` | 模型输出 JSON 不能用，业务重试用尽 | ✅ |
-| `UNKNOWN` | 未声明的异常。`error_json` 另有 `exc_type`、`traceback` | ✅ |
-| `QUOTA_EXCEEDED` | Run 级模型预算用尽（本步事件里的码是 `COST_BUDGET_EXCEEDED`） | ✅ |
-| `COST_BUDGET_EXCEEDED` | Run 超过 `max_duration_seconds` | — |
-| `CAPACITY_TIMEOUT` | 等座位超过聊天 120 秒或月报 900 秒 | ✅ |
-| `WORKER_LOST_REDELIVERY` | broker 因 worker 丢失反复重投同一任务 | ✅（Run 已 `waiting_for_user` 时直接 ack，不进此计数） |
-
-### 9.3 代码位置
-
-| 文件 | 职责 |
-|---|---|
-| `backend/celery/tasks.py` | `execute_run`：SoftBusy / 心跳、`OperationalError` 任务内重试、worker 丢失计数 |
-| `backend/services/dispatcher.py` | `_publish` / `mark_outbox_dispatched`、`republish_unclaimed`、有座位才投 |
-| `backend/services/sweeper.py` | 清扫编排：租约、补投、`dispatch_pending` |
-| `backend/services/run_worker.py` | `work_once`、`schedule_retry` 分流、`LeaseLost` |
-| `backend/services/entry_guard.py` | Redis 运行闸门 `acquire_run`、座位 renew |
-| `backend/db/database/queue.py` | `schedule_retry`、`mark_outbox_retry`、`record_worker_loss_redelivery` |
-| `backend/db/database/run.py` | `touch_queue_heartbeat`、`claim_unclaimed_dispatches`、`sweep_expired_leases` |
-| `backend/resilience/` | 兜底规则：`errors.py` 分类，`policy.py` 策略表，`breaker.py` 熔断 |
-| `backend/llm/client.py` | 适配层，`max_retries=0` |
-| `backend/llm/calls.py` | `call_model`：按策略熔断 → 占座 → 调用，并按 `fallback_group` 换模型 |
-| `frontend/src/chat-live.ts` | `liveFromRun`：generation_id 变了就清空 live |
-
----
-
-## 10. 与 [run.md](run.md) 的分工
-
-| 文档 | 写什么 | 不写什么 |
-|---|---|---|
-| **run.md** | Run 生命周期、状态机、一次消息的 HTTP→worker 路径、sweeper 清扫表、工具与 checkpoint 逐步细节 | 厂商 Retry-After、熔断调参、三种限流拆开讲 |
-| **retry.md（本文）** | 所有「慢一点再试 / 别重复副作用 / 别把 Run 误杀」的兜底分类与预算 | 页面 SSE、编排 PLAN/ANSWER、子 run 波次细节 |
-
-阅读顺序建议：先 **run.md** 的「一次消息」与三段 **投递重复**，再读本文 §0 全景与 §3.2.1 三条通道；查具体工具幂等键时回 **run.md**「工具」与「worker 中途消失」五层表。
+桌面 Run data 的死信区域可填写原因并选择上述动作，提供新任务链接。监控展示独立的基础设施、业务、内容修复、embedding、进程恢复计数和待处置死信；Grafana 有“恢复动作与预算”“待处置死信”面板，不使用 run_id 等高基数指标标签。

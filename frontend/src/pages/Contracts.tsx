@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { api, postForm, withUser } from "../api";
+import { api, withUser } from "../api";
 import { NeedPartnership, useDesk } from "../desk";
 import { shortDate, trimNum } from "../format";
 import { Badge, DataTable, Metrics, PageHead, Tabs } from "../ui";
@@ -48,11 +48,7 @@ function ContractsDesk() {
   const [pick, setPick] = useState("");
   const [detail, setDetail] = useState<Detail | null>(null);
   const [tab, setTab] = useState("Terms");
-  const [file, setFile] = useState<File | null>(null);
-  const [title, setTitle] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
   async function loadList(selectId?: string) {
     if (!userId) return;
@@ -73,28 +69,6 @@ function ContractsDesk() {
     api<Detail>(withUser(`/api/contracts/${pick}`, userId)).then(setDetail).catch((err: Error) => setError(err.message));
   }, [pick, userId]);
 
-  async function importFile() {
-    if (!file) return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const saved = await postForm<{ id: string; title: string; discount_rules: number; po_rules: number; skipped: string[] }>(
-        `/api/partnerships/${p.id}/contracts`,
-        file,
-        { title, user_id: userId },
-      );
-      setNotice(`Imported ${saved.title}: ${saved.discount_rules} discount rule(s), ${saved.po_rules} PO rule(s).${saved.skipped.length ? ` Skipped: ${saved.skipped.join("; ")}` : ""}`);
-      setFile(null);
-      setTitle("");
-      await loadList(saved.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "import failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const c = detail?.contract;
   const minOrder = detail?.terms.moqs.find((m) => m.quantity && (m.applies_per || "").toLowerCase().includes("order") && (m.currency || ["USD", "EUR", "CNY", "GBP", "SEK"].includes((m.unit || "").toUpperCase())));
   const excluded = detail?.terms.territories.filter((t) => t.kind === "excluded").length ?? 0;
@@ -104,20 +78,6 @@ function ContractsDesk() {
     <>
       <PageHead title="Contracts" caption={`${p.brand_name} · ${p.distributor_name} — terms the code enforces on every order, and where each one came from.`} />
       {error && <div className="error">{error}</div>}
-      {notice && <div className="card ok-note">{notice}</div>}
-      <details className="card" open={rows.length === 0}>
-        <summary>File an agreement</summary>
-        <p className="muted">A PDF, Word file, or text — the model copies the terms, the code derives the PO rules. Or a JSON extraction. Stored in full; the previous active contract is superseded.</p>
-        <div className="filters">
-          <label className="field grow">Agreement
-            <input type="file" accept=".pdf,.docx,.txt,.md,.json" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
-          </label>
-          <label className="field grow">Title
-            <input value={title} placeholder="Distribution Agreement 2027" onChange={(event) => setTitle(event.target.value)} />
-          </label>
-          <button className="btn-primary" type="button" disabled={!file || busy} onClick={() => void importFile()}>{busy ? "Reading…" : "Import"}</button>
-        </div>
-      </details>
       {rows.length === 0 && <div className="empty">No contract on file for this partnership yet.</div>}
       {rows.length > 0 && (
         <label className="field">Contract

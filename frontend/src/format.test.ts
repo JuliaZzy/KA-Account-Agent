@@ -5,22 +5,32 @@ import {
   citationSources,
   dataQueryMark,
   contractFiling,
+  contractSaveAction,
+  galleryCharts,
   reportCharts,
+  reportPaneText,
+  reportSaveAction,
+  reportTextPatch,
   resultLink,
   resultPanes,
   webNotes,
   discountText,
+  failureReason,
   greeting,
+  isFailedRow,
   lastMonth,
   lineFlag,
   liveSummary,
   money,
   orderedVsSold,
   revenueLabel,
+  rowMatchesFilters,
+  failedChoiceValues,
   sumBy,
   unitsLabel,
-  activitiesFromEvents,
   runNoticeCounts,
+  visibleRunTree,
+  holdingLine,
   queueLine,
   stepsFromTrace,
 } from "./format";
@@ -75,6 +85,84 @@ describe("desk formatters", () => {
     expect(resultLink("报告 2")).toBe("查看生成的报告 2");
     expect(resultLink("合同")).toBe("查看生成的合同");
     expect(resultLink("采购单")).toBe("查看采购单");
+    expect(resultLink("图表")).toBe("查看图表");
+    const picture = { id: "chart_001", title: "销量", subtitle: "", option: { series: [] } };
+    expect(resultPanes({
+      hasOrder: false,
+      reports: [{ id: "report-2", text: "九月" }],
+      contracts: [],
+      charts: [picture],
+      live: null,
+    }).map((pane) => pane.label)).toEqual(["报告", "图表"]);
+    expect(galleryCharts([
+      { reportDraft: true, charts: [picture], historyIndex: 1 },
+      { reportDraft: true, charts: [picture], queryCharts: [{ ...picture, id: "chart_002", title: "渠道" }], historyIndex: 3 },
+      { reportDraft: true, charts: [picture], queryCharts: [], historyIndex: 5 },
+      { charts: [{ ...picture, title: "占比" }], historyIndex: 7 },
+    ]).map((chart) => ({ title: chart.title, historyIndex: chart.historyIndex }))).toEqual([
+      { title: "渠道", historyIndex: 3 },
+      { title: "占比", historyIndex: 7 },
+    ]);
+  });
+
+  it("edits the report body the pane is showing, not the chat reply", () => {
+    const turn = { text: "月报已生成，请在右侧查看。", reportBody: "十月动销" };
+    expect(reportPaneText(turn)).toBe("十月动销");
+    expect(reportTextPatch(turn, "十月动销。")).toEqual({ reportBody: "十月动销。" });
+    expect(reportPaneText({ text: "只有一段", reportBody: "" })).toBe("");
+    expect(reportTextPatch({ reportBody: "" }, "补上")).toEqual({ reportBody: "补上" });
+    expect(reportPaneText({ text: "旧草稿" })).toBe("旧草稿");
+    expect(reportTextPatch({}, "改过")).toEqual({ text: "改过" });
+  });
+
+  it("confirms a new report once, then updates only after an edit", () => {
+    expect(reportSaveAction({ saved: false, title: "十月", text: "正文" })).toEqual({
+      label: "Confirm", enabled: true,
+    });
+    expect(reportSaveAction({ saved: false, title: "十月", text: "  " })).toEqual({
+      label: "Confirm", enabled: false,
+    });
+    expect(reportSaveAction({
+      saved: true, title: "十月", text: "正文", baselineTitle: "十月", baselineText: "正文",
+    })).toEqual({ label: "Update", enabled: false });
+    expect(reportSaveAction({
+      saved: true, title: "十月修订", text: "正文", baselineTitle: "十月", baselineText: "正文",
+    })).toEqual({ label: "Update", enabled: true });
+    expect(reportSaveAction({
+      saved: true, title: "十月", text: "改过", baselineTitle: "十月", baselineText: "正文",
+    })).toEqual({ label: "Update", enabled: true });
+  });
+
+  it("confirms a new contract once, then updates only after a term changes", () => {
+    const filed = {
+      title: "经销协议", contract_type: "distribution_agreement", confirmed: true,
+      discount_rules: [{ title: "阶梯", tiers: [{ from_container: 1, to_container: 1, discount_percent: 3 }] }],
+      derived_rules: [{ name: "moq" }],
+    };
+    expect(contractSaveAction({ saved: false, filing: { title: "经销协议" } })).toEqual({
+      label: "Confirm", enabled: true,
+    });
+    expect(contractSaveAction({ saved: true, filing: filed, baseline: filed })).toEqual({
+      label: "Update", enabled: false,
+    });
+    expect(contractSaveAction({ saved: true, filing: filed })).toEqual({
+      label: "Update", enabled: false,
+    });
+    expect(contractSaveAction({
+      saved: true,
+      filing: { ...filed, title: "经销协议修订", derived_rules: [{ name: "other" }] },
+      baseline: filed,
+    })).toEqual({ label: "Update", enabled: true });
+    expect(contractSaveAction({
+      saved: true,
+      filing: { ...filed, discount_rules: [{ title: "阶梯", tiers: [{ from_container: 1, to_container: 2, discount_percent: 3 }] }] },
+      baseline: filed,
+    })).toEqual({ label: "Update", enabled: true });
+    expect(contractSaveAction({
+      saved: true,
+      filing: { ...filed, derived_rules: [{ name: "recomputed" }] },
+      baseline: filed,
+    })).toEqual({ label: "Update", enabled: false });
   });
 
   it("keeps a data-query rating only when the log id is a positive integer", () => {
@@ -148,6 +236,46 @@ describe("desk formatters", () => {
     expect(rows).toEqual([{ sku: "FO-100", product: "Fish Oil", ordered: 120, sold: 60, sellThrough: 0.5 }]);
   });
 
+  it("reads a failed step out of a table row", () => {
+    const event = {
+      event_type: "step.failed",
+      payload_json: { status: "failed", error: { message: "COST_BUDGET_EXCEEDED" } },
+    };
+    expect(isFailedRow(event)).toBe(true);
+    expect(failureReason(event)).toBe('{"message":"COST_BUDGET_EXCEEDED"}');
+    expect(isFailedRow({ event_type: "model.quality_gate_failed", payload_json: {} })).toBe(false);
+    expect(isFailedRow({
+      event_type: "recovery.decided",
+      payload_json: { mode: "none", error: { code: "INVALID_JSON", message: "model did not return valid JSON" } },
+    })).toBe(false);
+    expect(isFailedRow({ status: "failed", event_type: "model.completed" })).toBe(true);
+    expect(isFailedRow({ status: "succeeded", error_json: null })).toBe(false);
+    const failed = { status: "failed", event_type: "step.failed", run_id: "same" };
+    const done = { status: "succeeded", event_type: "step.completed", run_id: "same" };
+    expect(rowMatchesFilters(failed, { status: ["failed"] })).toBe(true);
+    expect(rowMatchesFilters(done, { status: ["failed"] })).toBe(false);
+    expect(rowMatchesFilters(failed, { status: ["failed", "succeeded"] })).toBe(true);
+    expect(failedChoiceValues([failed, done], "status")).toEqual(["failed"]);
+    expect(failedChoiceValues([failed, done], "event_type")).toEqual(["step.failed"]);
+    expect(failedChoiceValues([failed, done], "run_id")).toEqual([]);
+  });
+
+  it("nests child runs under the parent until the triangle is opened", () => {
+    const parent = { id: "parent", ownerRunId: "" };
+    const child = { id: "child", ownerRunId: "parent" };
+    const other = { id: "other", ownerRunId: "" };
+    const rows = [parent, child, other];
+    const always = () => true;
+    expect(visibleRunTree(rows, new Set(), "", always).map((item) => item.row.id)).toEqual(["parent", "other"]);
+    expect(visibleRunTree(rows, new Set(["parent"]), "", always).map((item) => [item.row.id, item.depth, item.childCount])).toEqual([
+      ["parent", 0, 1],
+      ["child", 1, 0],
+      ["other", 0, 0],
+    ]);
+    const byId = (row: { id: string }, query: string) => row.id.includes(query);
+    expect(visibleRunTree(rows, new Set(), "child", byId).map((item) => item.row.id)).toEqual(["parent", "child"]);
+  });
+
   it("counts warnings and errors on parent runs", () => {
     expect(runNoticeCounts([
       { status: "succeeded", alerts: [{ level: "warning" }] },
@@ -158,32 +286,15 @@ describe("desk formatters", () => {
     ])).toEqual({ warnings: 2, errors: 1 });
   });
 
-  it("paints a run timeline from event display text", () => {
-    expect(activitiesFromEvents([
-      { sequence: 2, event_type: "model.started", payload_json: { display: "正在思考", purpose: "hidden" } },
-      { sequence: 1, event_type: "run.started", payload_json: { display: "正在运行" } },
-      { sequence: 3, event_type: "step.started", payload_json: {} },
-    ], "running")).toEqual([
-      { id: "1", title: "正在运行", detail: "", state: "done" },
-      { id: "2", title: "正在思考", detail: "", state: "running" },
-    ]);
-    expect(activitiesFromEvents([], "queued")).toEqual([]);
-    expect(queueLine("queued", 3)).toEqual({
-      id: "queue", title: "排队中，前面还有 3 个", detail: "", state: "running",
-    });
-    expect(queueLine("queued", 0)?.title).toBe("排队中");
+  it("keeps the queue sentence out of the timeline", () => {
+    expect(queueLine("queued", 3)).toBe("排队中，前面还有 3 个");
+    expect(queueLine("queued", 0)).toBe("排队中");
     expect(queueLine("running", 2)).toBeNull();
-    expect(activitiesFromEvents([
-      { sequence: 4, event_type: "tool.completed", payload_json: { tool_name: "report.draft" } },
-    ], "running")).toEqual([
-      { id: "4", title: "已完成 report.draft", detail: "", state: "done" },
-    ]);
-    expect(activitiesFromEvents([
-      { sequence: 5, event_type: "tool.failed", payload_json: { display: "authentication HTTP 403 from bocha web-search", tool_name: "web_search" } },
-    ])).toEqual([
-      { id: "5", title: "authentication HTTP 403 from bocha web-search", detail: "", state: "failed" },
-    ]);
-    expect(activitiesFromEvents(null)).toEqual([]);
+    expect(holdingLine("queued", 0, false, false)).toBe("排队中");
+    expect(holdingLine("running", null, false, false)).toBe("正在处理");
+    expect(holdingLine("running", null, false, true)).toBe("正在撰写回复");
+    expect(holdingLine("waiting_for_tasks", null, false, false)).toBe("正在执行任务");
+    expect(holdingLine("running", null, true, false)).toBeNull();
   });
 
   it("reads a run trace as the step list", () => {

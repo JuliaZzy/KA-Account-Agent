@@ -14,7 +14,8 @@ import time
 
 from .config import env
 from .db import Database
-from .services.run_names import StepStatus, StepType, ToolCallStatus, ToolErrorCode, step_name, tool_error
+from .resilience import to_error_json
+from .services.run_names import StepStatus, StepType, ToolCallStatus, step_name
 
 PSEUDO_PAGE_CHARS = 3500
 # GLM-OCR本身有 PDF 大约 50MB、最多 100 页的限制
@@ -94,7 +95,7 @@ def _close_ocr(
     tool_status = ToolCallStatus.FAILED if error is not None else ToolCallStatus.SUCCEEDED
     step_status = StepStatus.FAILED if error is not None else StepStatus.SUCCEEDED
     result = {"file_name": file_name, "pages": pages}
-    failure = None if error is None else tool_error(ToolErrorCode.UPSTREAM, str(error))
+    failure = None if error is None else to_error_json(error)
     db.insert_tool_call(
         run_id, step_id,
         tool_name="document.ocr",
@@ -123,7 +124,7 @@ def _ocr_usage(payload: dict) -> tuple[int, int, str]:
 async def ocr_pdf(
     data: bytes, *, db: Database | None = None, run_id: str | None = None, file_name: str = "",
 ) -> list[tuple[int, str]]:
-    """Pages of one PDF from GLM-OCR. Raises ValueError when the key is missing or the call fails."""
+    """通过 GLM-OCR 读取 PDF 页面；传输失败保留原生异常，配置与内容校验单独失败。"""
     from .llm.calls import ModelBudgetExceeded, ModelResult, _budget
     from .llm.client import GLMOCRClient
 
@@ -151,7 +152,7 @@ async def ocr_pdf(
                 run_id, step_id, provider="glm", model="glm-ocr", request={"file_name": file_name},
                 response={}, prompt_tokens=0, completion_tokens=0, usage_source="unknown",
                 latency_ms=int((time.perf_counter() - started) * 1000), status=StepStatus.FAILED,
-                error={"message": str(e)},
+                error=to_error_json(e),
             )
         _close_ocr(
             db, run_id, step_id, file_name=file_name, pages=0, 

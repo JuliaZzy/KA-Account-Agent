@@ -15,6 +15,7 @@ from backend.resilience import (
     classify,
     hands_off_to_worker,
 )
+from backend.resilience.policy import POLICIES
 from backend.services.run_worker import PermanentRunError
 
 
@@ -53,6 +54,19 @@ def test_classify_maps_each_exception(exc, name, retryable, code, hands_off):
     assert kind.code == code
     assert kind.code != "PROVIDER_INTERNAL"
     assert hands_off_to_worker(kind) is hands_off
+
+
+@pytest.mark.parametrize("name", sorted(POLICIES))
+def test_policy_table_covers_each_declared_kind(name):
+    kind = classify(ClassifiedError(name, "x"))
+    assert kind.name == name
+    assert kind.name in POLICIES
+
+
+def test_a_kind_missing_from_the_policy_table_is_unknown():
+    kind = classify(ClassifiedError("not_a_kind", "x", code="FOO"))
+    assert kind.name == "unknown"
+    assert kind.code == UNKNOWN_CODE
 
 
 def test_event_loop_reentry_does_not_fall_back_or_open_the_breaker(monkeypatch):

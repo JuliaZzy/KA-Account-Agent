@@ -42,7 +42,7 @@ def _park(db, key: str, *, session_id: str, task_id: str = "1") -> dict:
         "dist-1", "u-a", "chat", key, {"session_id": session_id, "message": "月报"},
     )
     assert db.claim_chat_turn(parent["id"], "w", utcnow() + timedelta(minutes=5)) is not None
-    assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "wave-1"}) is not None
+    assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "wave-1"}, lease_owner=db.find_agent_run_by_id(parent["id"])["lease_owner"]) is not None
     db.append_checkpoint(parent["id"], _checkpoint(task_id))
     return parent
 
@@ -136,7 +136,7 @@ def test_finalize_all_paths_answers_after_three_empty_wakes(db):
         row = db.find_agent_run_by_id(parent["id"])
         if row["status"] != "waiting_for_tasks":
             assert db.claim_chat_turn(parent["id"], "w", utcnow() + timedelta(minutes=5)) is not None
-            assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "wave-1"}) is not None
+            assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "wave-1"}, lease_owner=db.find_agent_run_by_id(parent["id"])["lease_owner"]) is not None
         sweep_waiting_for_tasks(db, stale_after=timedelta(0))
     state = _orch(db, parent["id"])
     assert state["results"]["1"]["error"].startswith("WAVE_STALE:")
@@ -158,7 +158,7 @@ def test_finalize_all_paths_keeps_stale_wakes_across_three_redispatches(db):
             "idempotency_key": "fin-carry-child",
             "input": {"task_id": "1", "wave_id": f"wave-{expected}"},
             "started": {"tool_name": "report.draft", "task_id": "1", "display": "report.draft"},
-        }], checkpoint_state([], [], {}, wave_id=f"wave-{expected}", wave_ids=["1"]))
+        }], checkpoint_state([], [], {}, wave_id=f"wave-{expected}", wave_ids=["1"]), lease_owner=db.find_agent_run_by_id(parent["id"])["lease_owner"])
         assert parked is not None
         assert db.latest_checkpoint(parent["id"])["state_json"]["orchestrator"]["stale_wakes"] == expected
 
@@ -204,10 +204,13 @@ def test_finalize_all_paths_fails_a_waiting_parent_past_its_duration(db):
     parent, _created = db.create_agent_run(
         "dist-1", "u-a", "chat", "fin-duration",
         {"session_id": sid, "message": "月报"},
-        max_duration_seconds=0,
+        max_duration_seconds=60,
     )
     assert db.claim_chat_turn(parent["id"], "w", utcnow() + timedelta(minutes=5)) is not None
-    assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "wave-1"}) is not None
+    assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "wave-1"}, lease_owner=db.find_agent_run_by_id(parent["id"])["lease_owner"]) is not None
+    with db.tx() as s:
+        row = s.get(AgentRun, parent["id"])
+        row.deadline_at = utcnow() - timedelta(seconds=1)
     assert parent["id"] in close_attention(db)
     saved = db.find_agent_run_by_id(parent["id"])
     assert saved["status"] == "failed"
@@ -220,13 +223,16 @@ def test_finalize_all_paths_fails_a_waiting_parent_past_its_duration(db):
 def test_finalize_all_paths_cancels_a_waiting_parent_that_asked_to_stop(db):
     _user(db)
     parent, _created = db.create_agent_run(
-        "dist-1", "u-a", "chat", "fin-duration-cancel", {"message": "月报"}, max_duration_seconds=0,
+        "dist-1", "u-a", "chat", "fin-duration-cancel", {"message": "月报"}, max_duration_seconds=60,
     )
     assert db.claim_chat_turn(parent["id"], "w", utcnow() + timedelta(minutes=5)) is not None
-    assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "wave-1"}) is not None
+    assert db.mark_waiting_for_tasks(parent["id"], {"wave_id": "wave-1"}, lease_owner=db.find_agent_run_by_id(parent["id"])["lease_owner"]) is not None
     with db.tx() as s:
         row = s.get(AgentRun, parent["id"])
         row.cancel_requested_at = utcnow()
+    with db.tx() as s:
+        row = s.get(AgentRun, parent["id"])
+        row.deadline_at = utcnow() - timedelta(seconds=1)
     assert parent["id"] in close_attention(db)
     assert db.find_agent_run_by_id(parent["id"])["status"] == "cancelled"
     assert db.list_dead_letter_jobs(parent["id"]) == []
@@ -245,7 +251,7 @@ def test_finalize_all_paths_retry_and_outbox_retry_do_not_deadlock(db):
 
     def retry() -> None:
         try:
-            db.schedule_retry(parent["id"], {"kind": "transient", "message": "later"}, (timedelta(seconds=1),))
+            db.schedule_retry(parent["id"], {"kind": "transient", "message": "later"}, (timedelta(seconds=1),), lease_owner="w")
             done.append("retry")
         except BaseException as exc:
             errors.append(exc)

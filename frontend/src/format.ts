@@ -1,6 +1,116 @@
 /** Pure desk formatting. The page renders these; it does not recompute prices or rules. */
 
-/** Parent runs only. A tool or MCP failure on a finished run is a warning; a failed run is an error. */
+const FAILED_EVENTS = new Set(["step.failed", "model.failed", "tool.failed", "run.failed"]);
+
+export function cellText(value: unknown): string {
+  if (value == null) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return JSON.stringify(value);
+}
+
+function filledObject(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  return Object.keys(record).length ? record : null;
+}
+
+/** 这一行是不是一次失败写入。质量门槛失败不算，修复决定里带上的 error 也不算。 */
+export function isFailedRow(row: Record<string, unknown>): boolean {
+  if (String(row.status || "").toLowerCase() === "failed") return true;
+  if (FAILED_EVENTS.has(String(row.event_type || ""))) return true;
+  if (filledObject(row.error_json) || (typeof row.error_json === "string" && row.error_json.trim())) return true;
+  if (filledObject(row.last_error_json)) return true;
+  const payload = filledObject(row.payload_json);
+  if (payload && String(payload.status || "") === "failed") return true;
+  const result = filledObject(row.result_json);
+  return result?.ok === false;
+}
+
+/** 失败行上已经写下的内容。不另编一句原因。 */
+export function failureReason(row: Record<string, unknown>): string {
+  for (const key of ["error_json", "last_error_json"]) {
+    const error = row[key];
+    if (typeof error === "string" && error.trim()) return error.trim();
+    if (filledObject(error)) return JSON.stringify(error);
+  }
+  const payload = filledObject(row.payload_json);
+  if (payload) {
+    if (typeof payload.error === "string" && payload.error.trim()) return payload.error.trim();
+    if (payload.error != null && payload.error !== "") return JSON.stringify(payload.error);
+    if (payload.message != null && String(payload.message).trim()) return String(payload.message);
+  }
+  const result = filledObject(row.result_json);
+  if (result) {
+    if (typeof result.error === "string" && result.error.trim()) return result.error.trim();
+    if (result.error != null && result.error !== "") return JSON.stringify(result.error);
+  }
+  return String(row.event_type || row.status || "");
+}
+
+export function columnChoices(rows: Record<string, unknown>[], key: string): string[] {
+  const seen = new Set<string>();
+  for (const row of rows) seen.add(cellText(row[key]));
+  return [...seen].sort((left, right) => left.localeCompare(right));
+}
+
+/** 只出现在失败行上的取值。成功行也有的值（比如同一条 run_id）不标红。 */
+export function failedChoiceValues(rows: Record<string, unknown>[], key: string): string[] {
+  const failed = new Set<string>();
+  const ok = new Set<string>();
+  for (const row of rows) {
+    const text = cellText(row[key]);
+    if (isFailedRow(row)) failed.add(text);
+    else ok.add(text);
+  }
+  return [...failed].filter((text) => !ok.has(text)).sort((left, right) => left.localeCompare(right));
+}
+
+export function rowMatchesFilters(row: Record<string, unknown>, filters: Record<string, string[]>): boolean {
+  for (const [key, selected] of Object.entries(filters)) {
+    if (!selected.length) continue;
+    if (!selected.includes(cellText(row[key]))) return false;
+  }
+  return true;
+}
+
+export type RunTreeItem<T> = { row: T; depth: number; childCount: number };
+
+/** 父 run 在前。展开后把子 run 插在它下面；搜索命中子 run 时，父 run 也留下并带出命中的子 run。 */
+export function visibleRunTree<T extends { id: string; ownerRunId: string }>(
+  rows: T[],
+  expanded: ReadonlySet<string>,
+  query: string,
+  matches: (row: T, query: string) => boolean,
+): RunTreeItem<T>[] {
+  const filtering = query.trim().length > 0;
+  const children = new Map<string, T[]>();
+  const parents: T[] = [];
+  const parentIds = new Set<string>();
+  for (const row of rows) {
+    if (row.ownerRunId) continue;
+    parents.push(row);
+    parentIds.add(row.id);
+  }
+  for (const row of rows) {
+    if (!row.ownerRunId || !parentIds.has(row.ownerRunId)) continue;
+    const list = children.get(row.ownerRunId);
+    if (list) list.push(row);
+    else children.set(row.ownerRunId, [row]);
+  }
+  const out: RunTreeItem<T>[] = [];
+  for (const parent of parents) {
+    const kids = children.get(parent.id) ?? [];
+    const kidHits = filtering ? kids.filter((kid) => matches(kid, query)) : [];
+    if (filtering && !matches(parent, query) && kidHits.length === 0) continue;
+    out.push({ row: parent, depth: 0, childCount: kids.length });
+    const shown = expanded.has(parent.id) ? kids : kidHits;
+    for (const kid of shown) out.push({ row: kid, depth: 1, childCount: 0 });
+  }
+  return out;
+}
+
+/** 只数父 run。工具、MCP、step 或模型调用失败记成 warning；run 自己失败记成 error。 */
 export function runNoticeCounts(runs: { owner_run_id?: string | null; status?: string; alerts?: { level?: string }[] }[]): { warnings: number; errors: number } {
   let warnings = 0;
   let errors = 0;
@@ -26,44 +136,25 @@ function textField(raw: unknown, key: string): string {
   return typeof value === "string" ? value : "";
 }
 
-/** The line shown while this run is still queued. `ahead` is how many were accepted first. */
-export function queueLine(status: string | undefined, ahead: number | null | undefined): Activity | null {
+/** 排队名次只出现在时间线顶部，不进树。`ahead` 是排在前面的个数。 */
+export function queueLine(status: string | undefined, ahead: number | null | undefined): string | null {
   if (status !== "queued" || ahead == null || ahead < 0) return null;
-  const title = ahead === 0 ? "排队中" : `排队中，前面还有 ${ahead} 个`;
-  return { id: "queue", title, detail: "", state: "running" };
+  return ahead === 0 ? "排队中" : `排队中，前面还有 ${ahead} 个`;
 }
 
-/** One line per public run event that carries `display`. The page does not rename tools. */
-export function activitiesFromEvents(raw: unknown, status?: string): Activity[] {
-  if (!Array.isArray(raw)) return [];
-  const rows = raw.flatMap((item) => {
-    if (!item || typeof item !== "object") return [];
-    const row = item as { sequence?: unknown; event_type?: unknown; payload_json?: unknown };
-    const sequence = Number(row.sequence);
-    const eventType = String(row.event_type ?? "");
-    const toolName = textField(row.payload_json, "tool_name");
-    const title = textField(row.payload_json, "display") || (
-      toolName && (eventType === "tool.completed" || eventType === "tool.failed")
-        ? `${eventType === "tool.failed" ? "未完成" : "已完成"} ${toolName}`
-        : ""
-    );
-    if (!Number.isInteger(sequence) || sequence <= 0 || !title) return [];
-    return [{
-      id: String(sequence), title, detail: "", sequence,
-      failed: eventType === "tool.failed",
-      terminal: eventType === "tool.completed" || eventType === "tool.failed",
-    }];
-  });
-  rows.sort((a, b) => a.sequence - b.sequence);
-  const moving = status === "running";
-  return rows.map((row, index) => ({
-    id: row.id,
-    title: row.title,
-    detail: row.detail,
-    state: row.failed
-      ? "failed" as const
-      : moving && index === rows.length - 1 && !row.terminal ? "running" as const : "done" as const,
-  }));
+/** 还没有可画的 span 时留一句，避免排队行消失后卡片被卸掉。有活动后改由时间线自己写摘要。 */
+export function holdingLine(
+  status: string | undefined,
+  ahead: number | null | undefined,
+  hasActivity: boolean,
+  live: boolean,
+): string | null {
+  if (hasActivity) return null;
+  const queued = queueLine(status, ahead);
+  if (queued) return queued;
+  if (status === "waiting_for_tasks") return "正在执行任务";
+  if (status === "running" || status === "queued") return live ? "正在撰写回复" : "正在处理";
+  return null;
 }
 
 /** Steps from `GET /runs/{id}/trace`. A row without an id or a name is dropped.
@@ -106,6 +197,7 @@ export function stepsFromTrace(raw: unknown): Activity[] {
 export type Partnership = {
   id: string;
   brand_id: string;
+  distributor_id: string;
   brand_name: string;
   distributor_name: string;
   ship_to_country: string | null;
@@ -207,7 +299,23 @@ export function contractFiling(raw: unknown): ContractFiling | undefined {
 export type ResultPane =
   | { id: string; kind: "order"; label: string; pending?: boolean }
   | { id: string; kind: "report"; label: string; text: string; charts?: ReportChart[]; pending?: boolean }
-  | { id: string; kind: "contract"; label: string; filing: ContractFiling | null; pending?: boolean };
+  | { id: string; kind: "contract"; label: string; filing: ContractFiling | null; pending?: boolean }
+  | { id: string; kind: "charts"; label: string; charts: GalleryChart[] };
+
+export type GalleryChart = ReportChart & { historyIndex?: number };
+
+/** Charts the user asked to see on their own. A monthly report keeps its pictures with the report. */
+export function galleryCharts(turns: {
+  historyIndex?: number;
+  reportDraft?: boolean;
+  charts?: ReportChart[];
+  queryCharts?: ReportChart[];
+}[]): GalleryChart[] {
+  return turns.flatMap((turn) => {
+    const pictures = turn.queryCharts ?? (turn.reportDraft ? [] : (turn.charts ?? []));
+    return pictures.map((chart) => ({ ...chart, historyIndex: turn.historyIndex }));
+  });
+}
 
 function numbered(name: string, index: number, count: number): string {
   return count > 1 ? `${name} ${index + 1}` : name;
@@ -218,6 +326,7 @@ export function resultPanes(input: {
   hasOrder: boolean;
   reports: { id: string; text: string; charts?: ReportChart[] }[];
   contracts: { id: string; filing: ContractFiling }[];
+  charts?: GalleryChart[];
   live: { kind: "report" | "contract" | "po"; text: string } | null;
   pending?: ("po" | "report" | "contract")[];
 }): ResultPane[] {
@@ -259,14 +368,83 @@ export function resultPanes(input: {
       pending: true,
     });
   }
+  if (input.charts?.length) {
+    panes.push({ id: "charts", kind: "charts", label: "图表", charts: input.charts });
+  }
   return panes;
+}
+
+/**
+ * 右侧月报正文。它和左侧那句短回复是两段文字；正文被清空后仍是正文，
+ * 不能退回短回复，否则编辑框会跳回原文。
+ */
+export function reportPaneText(turn: { reportBody?: string; text: string }): string {
+  return turn.reportBody ?? turn.text;
+}
+
+/**
+ * 编辑写回正文所在的字段。写到另一边时，输入框的值不变，光标会被弹到文末，这一下也存不住。
+ */
+export function reportTextPatch(
+  turn: { reportBody?: string },
+  text: string,
+): { reportBody: string } | { text: string } {
+  return turn.reportBody != null ? { reportBody: text } : { text };
+}
+
+/**
+ * 第一次入库是 Confirm。已经入库之后只有标题或正文和上次保存的不同，才是可点的 Update。
+ * 没有差别时不能再点，避免同一份内容存很多次。
+ */
+export function reportSaveAction(input: {
+  saved: boolean;
+  title: string;
+  text: string;
+  baselineTitle?: string;
+  baselineText?: string;
+}): { label: "Confirm" | "Update"; enabled: boolean } {
+  const label = input.saved ? "Update" : "Confirm";
+  if (!input.text.trim()) return { label, enabled: false };
+  if (!input.saved) return { label, enabled: true };
+  const changed = input.title !== (input.baselineTitle ?? "") || input.text !== (input.baselineText ?? "");
+  return { label, enabled: changed };
+}
+
+const CONTRACT_SERVER_KEYS = new Set([
+  "contract_id", "file_name", "derived_rules", "skipped", "pending_id", "confirmed", "unread_files",
+]);
+
+/** 面板能改的条款。服务端回写的字段不参与比较，否则存完会被当成又改过。 */
+function contractTerms(filing: ContractFiling): string {
+  const terms: Record<string, unknown> = {};
+  for (const key of Object.keys(filing).sort()) {
+    if (CONTRACT_SERVER_KEYS.has(key)) continue;
+    const value = filing[key as keyof ContractFiling];
+    if (value !== undefined) terms[key] = value;
+  }
+  return JSON.stringify(terms);
+}
+
+/**
+ * 第一次归档是 Confirm。已经归档之后只有条款和上次保存的不同，才是可点的 Update。
+ * 没有差别时不能再点，避免同一份协议存很多次。
+ */
+export function contractSaveAction(input: {
+  saved: boolean;
+  filing: ContractFiling;
+  baseline?: ContractFiling;
+}): { label: "Confirm" | "Update"; enabled: boolean } {
+  const label = input.saved ? "Update" : "Confirm";
+  if (!input.saved) return { label, enabled: true };
+  if (!input.baseline) return { label, enabled: false };
+  return { label, enabled: contractTerms(input.filing) !== contractTerms(input.baseline) };
 }
 
 /** The one line a chat bubble shows instead of the artifact itself. */
 export function resultLink(label: string): string {
-  const match = /^(采购单|报告|合同)(?:\s+(\d+))?$/.exec(label);
+  const match = /^(采购单|报告|合同|图表)(?:\s+(\d+))?$/.exec(label);
   if (!match) return `查看${label}`;
-  const name = match[1] === "采购单" ? "查看采购单" : `查看生成的${match[1]}`;
+  const name = match[1] === "采购单" ? "查看采购单" : match[1] === "图表" ? "查看图表" : `查看生成的${match[1]}`;
   return match[2] ? `${name} ${match[2]}` : name;
 }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Render Markdown to PDF via Chrome headless (no extra Python deps).
+"""通过无头 Chrome 将 Markdown 渲染为 PDF，无需额外 Python 依赖。
 
-Examples:
+示例：
   python3 scripts/export_interview_pdf.py
   python3 scripts/export_interview_pdf.py -i docs/cv/interview.md -o docs/cv/my.pdf
   python3 scripts/export_interview_pdf.py --input ./notes.md --output ~/Desktop/notes.pdf
@@ -163,10 +163,7 @@ def wrap(body: str, *, title: str) -> str:
 
 def _resolve_path(raw: str, *, base: Path | None = None) -> Path:
     path = Path(raw).expanduser()
-    if not path.is_absolute() and base is not None:
-        path = (base / path).resolve()
-    else:
-        path = path.resolve()
+    path = (base / path).resolve() if not path.is_absolute() and base is not None else path.resolve()
     return path
 
 

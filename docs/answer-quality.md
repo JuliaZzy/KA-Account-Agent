@@ -8,7 +8,7 @@
 
 ## 现在有的
 
-`checkpoints` 是一张表。每条 Run 的 `state_json` 都必须有 `context`、`completed_tool_calls`、`last`。工具循环还可以带 `open_step_id`、`last_report`；聊天父 Run 再带 `orchestrator`（`tasks`、`finished`、`results`、`wave_id`）。没有一份所有 Run 共用的 20 字段全局状态。
+`checkpoints` 是一张表。每条 Run 的 `state_json` 都必须有 `context`、`completed_tool_calls`、`last`。工具循环还可以带 `open_step_id`、`last_report`；聊天父 Run 再带 `orchestrator`（`tasks`、`finished`、`results`、`wave_id`，以及 `phase`）。计划通过后会再追加一条：`auth_allowed`，或 `auth_blocked` 加上 `auth_outcome` 和 `auth_message`。`denied` 同时表示库里没有和库里有但没有合作，轨迹里不区分。没有一份所有 Run 共用的 20 字段全局状态。
 
 知识库检索的分数是相关度，不是来源可信度。`backend/brand_knowledge/rag.py` 用 BM25、向量召回、RRF，再用 `bge-reranker-v2-m3` 重排。
 

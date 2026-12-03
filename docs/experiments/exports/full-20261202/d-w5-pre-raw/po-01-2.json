@@ -1,0 +1,367 @@
+{
+ "history": [
+  {
+   "role": "user",
+   "content": "我想订 Kéfir Saveur myrtille，2 箱。"
+  },
+  {
+   "role": "assistant",
+   "failed": true,
+   "run_id": "run_36612802d4d34934ba21b5b5664714ef",
+   "content": "这次没有完成。waited too long for a free seat"
+  }
+ ],
+ "trace": {
+  "run": {
+   "id": "run_36612802d4d34934ba21b5b5664714ef",
+   "org_id": "dist-liancai",
+   "user_id": "user-liancai-chen",
+   "run_type": "chat",
+   "idempotency_key": "chat:eba218b5053c40699b41999b42eb03ae:60f64b68a7384d0eb922e8cc138fe037",
+   "status": "failed",
+   "input_json": {
+    "images": [],
+    "message": "我想订 Kéfir Saveur myrtille，2 箱。",
+    "documents": [],
+    "session_id": "eba218b5053c40699b41999b42eb03ae",
+    "attachments": []
+   },
+   "output_json": null,
+   "error_json": {
+    "code": "CAPACITY_TIMEOUT",
+    "kind": "permanent",
+    "message": "waited too long for a free seat"
+   },
+   "created_at": "2026-12-02T16:03:04.414643Z",
+   "queued_at": "2026-12-02T16:03:04.414643Z",
+   "started_at": "2026-12-02T16:05:18.679572Z",
+   "ended_at": "2026-12-02T16:05:18.679572Z",
+   "cancel_requested_at": null,
+   "updated_at": "2026-12-02T16:05:18.679572Z",
+   "lease_owner": null,
+   "lease_expires_at": null,
+   "attempts": 1,
+   "redispatch_count": 0,
+   "parent_run_id": null,
+   "owner_run_id": null,
+   "trace_id": "08a6d9a0e7fc41f3ac3da246480ab328",
+   "max_model_calls": 8,
+   "max_tokens": 32000,
+   "max_tool_calls": null,
+   "max_duration_seconds": 7200,
+   "content_repairs": 0,
+   "embedding_attempts": 0,
+   "replay_source_run_id": null,
+   "deadline_at": "2026-12-02T18:03:04.414643Z",
+   "queue_ahead": null,
+   "alerts": []
+  },
+  "steps": [],
+  "events": [
+   {
+    "id": "evt_67a46959c15c42c99df73f21e1fd4f6e",
+    "run_id": "run_36612802d4d34934ba21b5b5664714ef",
+    "sequence": 1,
+    "event_type": "run.created",
+    "payload_json": {
+     "status": "queued"
+    },
+    "created_at": "2026-12-02T16:03:04.414643Z"
+   },
+   {
+    "id": "evt_9d9a860c9c82440a8a8140a568aa9a27",
+    "run_id": "run_36612802d4d34934ba21b5b5664714ef",
+    "sequence": 2,
+    "event_type": "run.started",
+    "payload_json": {
+     "reason": "capacity_timeout",
+     "actor_id": "capacity",
+     "to_status": "running",
+     "actor_type": "sweeper",
+     "from_status": "queued"
+    },
+    "created_at": "2026-12-02T16:05:18.679572Z"
+   },
+   {
+    "id": "evt_d6b979fbb87a49d7984e7203417f6aa0",
+    "run_id": "run_36612802d4d34934ba21b5b5664714ef",
+    "sequence": 3,
+    "event_type": "run.failed",
+    "payload_json": {
+     "reason": "capacity_timeout",
+     "status": "failed",
+     "display": "这次没有完成",
+     "actor_id": "capacity",
+     "to_status": "failed",
+     "actor_type": "sweeper",
+     "from_status": "running"
+    },
+    "created_at": "2026-12-02T16:05:18.679572Z"
+   }
+  ],
+  "model_calls": [],
+  "tool_calls": [],
+  "checkpoints": [],
+  "usage_records": [],
+  "audit_logs": [
+   {
+    "id": "aud_7d9054decb5240b99e259821296a7f61",
+    "user_id": "capacity",
+    "org_id": "dist-liancai",
+    "run_id": "run_36612802d4d34934ba21b5b5664714ef",
+    "action": "run.transition",
+    "target_type": "agent_run",
+    "target_id": "run_36612802d4d34934ba21b5b5664714ef",
+    "metadata_json": {
+     "reason": "capacity_timeout",
+     "actor_id": "capacity",
+     "to_status": "running",
+     "actor_type": "sweeper",
+     "from_status": "queued"
+    },
+    "created_at": "2026-12-02T16:05:18.679572Z"
+   },
+   {
+    "id": "aud_a4d7731b695645d39926dc82089083b9",
+    "user_id": "capacity",
+    "org_id": "dist-liancai",
+    "run_id": "run_36612802d4d34934ba21b5b5664714ef",
+    "action": "run.transition",
+    "target_type": "agent_run",
+    "target_id": "run_36612802d4d34934ba21b5b5664714ef",
+    "metadata_json": {
+     "reason": "capacity_timeout",
+     "status": "failed",
+     "actor_id": "capacity",
+     "to_status": "failed",
+     "actor_type": "sweeper",
+     "from_status": "running"
+    },
+    "created_at": "2026-12-02T16:05:18.679572Z"
+   }
+  ],
+  "outbox": [
+   {
+    "id": "obx_0fa8a9c4b9bc4070aa8e35437ab7f2f4",
+    "job_type": "execute_run",
+    "payload_json": {
+     "run_id": "run_36612802d4d34934ba21b5b5664714ef",
+     "run_type": "chat",
+     "trace_id": "08a6d9a0e7fc41f3ac3da246480ab328"
+    },
+    "status": "failed",
+    "attempts": 0,
+    "max_attempts": 3,
+    "next_attempt_at": "2026-12-02T16:05:08.608817Z",
+    "last_error_json": null,
+    "created_at": "2026-12-02T16:03:04.414643Z",
+    "dispatch_at": "2026-12-02T16:03:04.414643Z"
+   }
+  ],
+  "dead_letters": [
+   {
+    "id": "dlj_1e96a82847e741a096d44840e2186536",
+    "original_job_id": "run_36612802d4d34934ba21b5b5664714ef",
+    "job_type": "execute_run",
+    "payload_json": {
+     "run_id": "run_36612802d4d34934ba21b5b5664714ef",
+     "run_type": "chat",
+     "trace_id": "08a6d9a0e7fc41f3ac3da246480ab328"
+    },
+    "attempts": 1,
+    "error_json": {
+     "code": "CAPACITY_TIMEOUT",
+     "kind": "permanent",
+     "message": "waited too long for a free seat"
+    },
+    "created_at": "2026-12-02T16:05:18.679572Z",
+    "disposition": "pending",
+    "disposition_by": null,
+    "disposition_note": null,
+    "disposition_at": null,
+    "replay_run_id": null
+   }
+  ]
+ },
+ "children": {
+  "run_36612802d4d34934ba21b5b5664714ef": {
+   "run_type": "chat",
+   "status": "failed",
+   "trace": {
+    "run": {
+     "id": "run_36612802d4d34934ba21b5b5664714ef",
+     "org_id": "dist-liancai",
+     "user_id": "user-liancai-chen",
+     "run_type": "chat",
+     "idempotency_key": "chat:eba218b5053c40699b41999b42eb03ae:60f64b68a7384d0eb922e8cc138fe037",
+     "status": "failed",
+     "input_json": {
+      "images": [],
+      "message": "我想订 Kéfir Saveur myrtille，2 箱。",
+      "documents": [],
+      "session_id": "eba218b5053c40699b41999b42eb03ae",
+      "attachments": []
+     },
+     "output_json": null,
+     "error_json": {
+      "code": "CAPACITY_TIMEOUT",
+      "kind": "permanent",
+      "message": "waited too long for a free seat"
+     },
+     "created_at": "2026-12-02 16:03:04.414643+00:00",
+     "queued_at": "2026-12-02 16:03:04.414643+00:00",
+     "queue_heartbeat_at": null,
+     "capacity_wait_since": null,
+     "started_at": "2026-12-02 16:05:18.679572+00:00",
+     "ended_at": "2026-12-02 16:05:18.679572+00:00",
+     "cancel_requested_at": null,
+     "updated_at": "2026-12-02 16:05:18.679572+00:00",
+     "lease_owner": null,
+     "lease_expires_at": null,
+     "attempts": 1,
+     "execution_failures": 0,
+     "infrastructure_attempts": 0,
+     "worker_loss_redeliveries": 0,
+     "content_repairs": 0,
+     "embedding_attempts": 0,
+     "replay_source_run_id": null,
+     "redispatch_count": 0,
+     "parent_run_id": null,
+     "owner_run_id": null,
+     "trace_id": "08a6d9a0e7fc41f3ac3da246480ab328",
+     "max_model_calls": 8,
+     "max_tokens": 32000,
+     "max_tool_calls": null,
+     "max_duration_seconds": 7200,
+     "deadline_at": "2026-12-02 18:03:04.414643+00:00"
+    },
+    "steps": [],
+    "events": [
+     {
+      "id": "evt_67a46959c15c42c99df73f21e1fd4f6e",
+      "run_id": "run_36612802d4d34934ba21b5b5664714ef",
+      "sequence": 1,
+      "event_type": "run.created",
+      "payload_json": {
+       "status": "queued"
+      },
+      "created_at": "2026-12-02 16:03:04.414643+00:00"
+     },
+     {
+      "id": "evt_9d9a860c9c82440a8a8140a568aa9a27",
+      "run_id": "run_36612802d4d34934ba21b5b5664714ef",
+      "sequence": 2,
+      "event_type": "run.started",
+      "payload_json": {
+       "reason": "capacity_timeout",
+       "actor_id": "capacity",
+       "to_status": "running",
+       "actor_type": "sweeper",
+       "from_status": "queued"
+      },
+      "created_at": "2026-12-02 16:05:18.679572+00:00"
+     },
+     {
+      "id": "evt_d6b979fbb87a49d7984e7203417f6aa0",
+      "run_id": "run_36612802d4d34934ba21b5b5664714ef",
+      "sequence": 3,
+      "event_type": "run.failed",
+      "payload_json": {
+       "reason": "capacity_timeout",
+       "status": "failed",
+       "display": "这次没有完成",
+       "actor_id": "capacity",
+       "to_status": "failed",
+       "actor_type": "sweeper",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-02 16:05:18.679572+00:00"
+     }
+    ],
+    "model_calls": [],
+    "tool_calls": [],
+    "checkpoints": [],
+    "usage_records": [],
+    "audit_logs": [
+     {
+      "id": "aud_7d9054decb5240b99e259821296a7f61",
+      "user_id": "capacity",
+      "org_id": "dist-liancai",
+      "run_id": "run_36612802d4d34934ba21b5b5664714ef",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_36612802d4d34934ba21b5b5664714ef",
+      "metadata_json": {
+       "reason": "capacity_timeout",
+       "actor_id": "capacity",
+       "to_status": "running",
+       "actor_type": "sweeper",
+       "from_status": "queued"
+      },
+      "created_at": "2026-12-02 16:05:18.679572+00:00"
+     },
+     {
+      "id": "aud_a4d7731b695645d39926dc82089083b9",
+      "user_id": "capacity",
+      "org_id": "dist-liancai",
+      "run_id": "run_36612802d4d34934ba21b5b5664714ef",
+      "action": "run.transition",
+      "target_type": "agent_run",
+      "target_id": "run_36612802d4d34934ba21b5b5664714ef",
+      "metadata_json": {
+       "reason": "capacity_timeout",
+       "status": "failed",
+       "actor_id": "capacity",
+       "to_status": "failed",
+       "actor_type": "sweeper",
+       "from_status": "running"
+      },
+      "created_at": "2026-12-02 16:05:18.679572+00:00"
+     }
+    ],
+    "outbox": [
+     {
+      "id": "obx_0fa8a9c4b9bc4070aa8e35437ab7f2f4",
+      "job_type": "execute_run",
+      "payload_json": {
+       "run_id": "run_36612802d4d34934ba21b5b5664714ef",
+       "run_type": "chat",
+       "trace_id": "08a6d9a0e7fc41f3ac3da246480ab328"
+      },
+      "status": "failed",
+      "attempts": 0,
+      "max_attempts": 3,
+      "next_attempt_at": "2026-12-02 16:05:08.608817+00:00",
+      "last_error_json": null,
+      "created_at": "2026-12-02 16:03:04.414643+00:00",
+      "dispatch_at": "2026-12-02 16:03:04.414643+00:00"
+     }
+    ],
+    "dead_letters": [
+     {
+      "id": "dlj_1e96a82847e741a096d44840e2186536",
+      "original_job_id": "run_36612802d4d34934ba21b5b5664714ef",
+      "job_type": "execute_run",
+      "payload_json": {
+       "run_id": "run_36612802d4d34934ba21b5b5664714ef",
+       "run_type": "chat",
+       "trace_id": "08a6d9a0e7fc41f3ac3da246480ab328"
+      },
+      "attempts": 1,
+      "error_json": {
+       "code": "CAPACITY_TIMEOUT",
+       "kind": "permanent",
+       "message": "waited too long for a free seat"
+      },
+      "created_at": "2026-12-02 16:05:18.679572+00:00",
+      "disposition": "pending",
+      "disposition_by": null,
+      "disposition_note": null,
+      "disposition_at": null,
+      "replay_run_id": null
+     }
+    ]
+   }
+  }
+ }
+}

@@ -187,56 +187,56 @@
 
   <section class="runtime" aria-label="一次聊天 run 的运行时生命周期">
     <h2>一次聊天 run：函数、队列与数据库</h2>
-    <p class="intro"><code>execute_run()</code> 只处理一个 run 的一次投递；父 run 等子 run 时会释放租约，子任务完成后再重新入队。</p>
+    <p class="intro"><code>execute_run()</code> 只处理一个 run 的一次投递；父 run 等子 run 时会释放租约，子任务完成后再重新入队。绝对截止时间 <code>deadline_at</code> 从创建时算起，排队、重试和等人都不延长。</p>
     <div class="runtime-grid">
       <article class="runtime-step">
         <h3>1 · HTTP 收到消息</h3>
-        <div class="fn">session_router.message()<br>→ service.handle_message()</div>
-        <div class="db"><b>读取：</b>sessions<br><b>内存：</b>请求体、附件</div>
+        <div class="fn">session_router.message()<br>→ enqueue_chat_run()</div>
+        <div class="db"><b>读取：</b>sessions、partnership<br><b>空标题：</b>立刻写成首条消息截断，并在 Redis 记下临时标题<br><b>内存：</b>请求体、附件</div>
         <i class="runtime-arrow" aria-hidden="true"></i>
       </article>
       <article class="runtime-step">
         <h3>2 · 创建 queued run</h3>
-        <div class="fn">enqueue_chat_run()<br>→ create_agent_run()<br>→ dispatch_pending()</div>
-        <div class="db"><b>同一 PG 事务：</b>agent_runs、run_events(run.created)、outbox_jobs<br><b>随后：</b>dispatch_pending() 扫 pending outbox，<code>execute_run.delay(run_id)</code>，再标记 outbox 已派发（与 broker 分两段事务，可重扫）<br><b>注意：</b>此时还没有 agent_steps</div>
+        <div class="fn">admit_create() / admit_backlog()<br>→ create_agent_run()<br>→ dispatch_pending()</div>
+        <div class="db"><b>闸门：</b>创建 org 1000/分、用户 200/分；未完成聊天 12、报表类 5；日 token / 费用默认不封顶<br><b>同一 PG 事务：</b>agent_runs（模型次数、token、<code>deadline_at</code>）、run.created、outbox_jobs<br><b>随后：</b>dispatch_pending() 扫到期 pending，发 Celery，再另开事务标记已派发<br><b>注意：</b>此时还没有 agent_steps</div>
         <i class="runtime-arrow" aria-hidden="true"></i>
       </article>
       <article class="runtime-step">
         <h3>3 · Celery 领一次任务</h3>
-        <div class="fn">celery.tasks.execute_run()<br>→ run_worker.work_once()<br>→ claim_chat_turn()</div>
-        <div class="db"><b>更新：</b>agent_runs(lease/status)<br><b>写入：</b>run_events(run.started)</div>
+        <div class="fn">celery.tasks.execute_run()<br>→ work_once() → claim_chat_turn()<br>→ entry_guard.acquire_run()</div>
+        <div class="db"><b>更新：</b>agent_runs(lease/status)，租约 5 分钟，执行中续租<br><b>写入：</b>run.started<br><b>运行席位：</b>全局 100、每个 org 10、每个用户 5。满了 park_for_capacity()，run 留在 queued；聊天等超过 120 秒、报表类超过 900 秒则失败</div>
         <i class="runtime-arrow" aria-hidden="true"></i>
       </article>
       <article class="runtime-step">
         <h3>4 · 父 run 做 PLAN</h3>
         <div class="fn">execute_chat()<br>→ execute_parent()<br>→ make_plan()</div>
-        <div class="db"><b>写入：</b>agent_steps、model_calls、usage_records<br><b>产物：</b>tasks[] 计划</div>
+        <div class="db"><b>读取：</b>history、摘要、长期记忆、checkpoint<br><b>写入：</b>agent_steps、model_calls、usage_records；计划能执行后再 <code>append_checkpoint</code>（<code>auth_allowed</code> 或 <code>auth_blocked</code>）<br><b>产物：</b>tasks[] 和 company_mentions。拒绝则固定话术结束，不派子 run，不调 ANSWER。无法用的计划记 plan_note，跳过鉴权</div>
         <i class="runtime-arrow" aria-hidden="true"></i>
       </article>
       <article class="runtime-step">
         <h3>5 · 按波派子 run</h3>
         <div class="fn">dispatch_wave()<br>→ begin_turn()（Redis）<br>→ commit_task_wave()<br>→ dispatch_pending()</div>
-        <div class="db"><b>顺序：</b>先 Redis 计数与信箱，再<b>同一 PG 事务</b>写子 agent_runs、run.created、outbox_jobs、父 tool.started、父 checkpoint、父 waiting_for_tasks；commit 后对子 outbox 调 dispatch_pending() 发 Celery<br><b>不可同事务：</b>Redis、broker 消息</div>
+        <div class="db"><b>顺序：</b>先 Redis DB 0 <code>begin_turn</code>，再<b>同一 PG 事务</b>（须持有父租约）写子 agent_runs、run.created、outbox、父 tool.started、checkpoint、waiting_for_tasks；commit 后 dispatch_pending()。未停住则丢掉 Redis 计数<br><b>不可同事务：</b>Redis、broker。已终态的同幂等键子 run 直接收成结果，不再等待</div>
         <i class="runtime-arrow" aria-hidden="true"></i>
       </article>
       <article class="runtime-step">
         <h3>6 · 子 run 执行任务</h3>
-        <div class="fn">execute_run()<br>→ work_once() / claim_chat_turn()<br>→ execute_task() → tool.fn(...)</div>
-        <div class="db"><b>写入（PG）：</b>子 run_events(run.started)、agent_steps、tool_calls、model_calls、output_json<br><b>结尾 finish_child 前：</b>账本只在 PG；崩溃靠子 run 重试与子 output_json 幂等恢复</div>
+        <div class="fn">execute_run()<br>→ execute_task()<br>→ tool_execution.execute_tool()</div>
+        <div class="db"><b>写入（PG）：</b>run.started、agent_steps、tool_calls、model_calls、output_json<br><b>副作用：</b>调用前先 claim 幂等键。工具返回后才 <code>finish_child</code>；崩溃靠子 run 重领和已落库结果恢复</div>
         <i class="runtime-arrow" aria-hidden="true"></i>
       </article>
       <article class="runtime-step">
         <h3>7 · 波次完成，唤醒父 run</h3>
-        <div class="fn">finish_child()<br>→ record_child_wave_result()<br>→ store_result()（Redis）<br>→ requeue_waiting_tasks() → dispatch_pending()</div>
-        <div class="db"><b>同一 PG 事务：</b>父 checkpoint.results + 父 tool.completed/failed<br><b>随后：</b>Redis 递减 left；left=0 时另一 PG 事务父 → queued + outbox + run.resumed，再 dispatch_pending()<br><b>慢路径：</b>Redis 丢则 sweep_waiting_for_tasks（默认 15 分钟）补唤醒</div>
+        <div class="fn">finish_child()<br>→ record_child_wave_result()<br>→ store_result()（Redis DB 0）<br>→ requeue_waiting_tasks()</div>
+        <div class="db"><b>先 PG：</b>父 checkpoint.results + 父 tool.completed/failed。同一 task 只留第一次<br><b>再 Redis：</b>left=0 时另一事务父 → queued + outbox，再 dispatch_pending()，并丢掉这波计数<br><b>慢路径：</b>15 分钟后补缺失结果；连续 3 轮无进展写成 WAVE_STALE，再让父 run 去 ANSWER</div>
         <i class="runtime-arrow" aria-hidden="true"></i>
       </article>
       <article class="runtime-step">
         <h3>8 · ANSWER 并完成</h3>
-        <div class="fn">execute_parent()<br>→ compose_answer()<br>→ save_reply()<br>→ _finish_claimed() / complete_run()</div>
-        <div class="db"><b>写入：</b>model_calls、usage_records、sessions.history<br><b>终态：</b>agent_runs → succeeded</div>
+        <div class="fn">execute_parent()<br>→ compose_answer()<br>→ save_reply()<br>→ finalize_run()</div>
+        <div class="db"><b>写入：</b>model_calls、usage_records；持会话锁写 sessions.history<br><b>终态：</b>agent_runs → succeeded。失败的顶层聊天也会把这一轮留在 history<br><b>之后：</b>schedule_title_refine() 才创建 OPEN</div>
       </article>
-      <div class="runtime-loop">5–7 会按依赖重复；没有 tasks 时，4 直接进入 8。首次无标题会话还会并行创建一个 OPEN run，执行 execute_open() 写 sessions.title / tags。</div>
+      <div class="runtime-loop">5–7 会按依赖重复；鉴权拒绝时 4 直接结束。放行且没有 tasks 时，4 进入 8。OPEN 不跟聊天并行：终态之后才入队 <code>ka_account.title</code>，<code>parent_run_id</code> 指向这次聊天，<code>execute_open()</code> 改 title / tags。全局聊天负载 ≥ 80% 时标题 worker 忙则抖动重试两次，仍忙就保留临时标题。</div>
     </div>
   </section>
 
@@ -247,54 +247,54 @@
       <article class="control-card">
         <h3>1 · Run API 鉴权和入口闸门</h3>
         <div class="fn">backend/routes/runs.py · get_current_user()<br>backend/services/entry_guard.py · admit_create() / admit_read()</div>
-        <p><b>Run API：</b><code>X-User-Id → db.user() → distributor_id(org_id)</code>，请求里的 org 不参与授权。随后用 Redis 固定窗口限流和并发闸门；失败在 HTTP 层返回 <code>401 UNAUTHENTICATED</code> 或 <code>429 RATE_LIMITED</code>。聊天 message 路由另外检查 session，再由 enqueue 使用 session 的 user/partnership。</p>
+        <p><b>Run API：</b><code>X-User-Id → db.user() → distributor_id</code>，请求里的 org 不参与授权。Redis 固定窗口：创建 org 1000/分、用户 200/分，读取 org 10000/分、用户 2000/分。未完成聊天最多 12、报表类 5；日 token / 费用默认不封顶。失败是 <code>401 UNAUTHENTICATED</code>、<code>429 RATE_LIMITED</code> 或 <code>429 QUOTA_EXCEEDED</code>。聊天 message 先核对 session 属于该用户，enqueue 再用 session 的 user / partnership。运行席位全局 100、每个 org 10、每个用户 5，满了不拒绝创建，领取时再 park。聊天等席位超过 120 秒、报表类超过 900 秒则失败。以上都是 <code>entry_guard.limits()</code> 的默认值，环境变量可以改。</p>
       </article>
       <article class="control-card">
         <h3>2 · 幂等地创建 run</h3>
         <div class="fn">run_service.create_run() / chat_run.enqueue_chat_run()<br>find_run_by_idempotency_key() → create_agent_run()</div>
-        <p><b>同一事务写入：</b><code>agent_runs</code>、<code>run.created</code>、<code>outbox_jobs</code>。同一个幂等键直接返回已有 run。创建时还没有 <code>agent_steps</code>；模型或工具真正开始后才写 step。</p>
+        <p><b>同一事务写入：</b><code>agent_runs</code>（含次数、token、<code>deadline_at</code>）、<code>run.created</code>、<code>outbox_jobs</code>。同一个幂等键返回已有 run，不再加 outbox。子任务的截止时间不会晚于父任务。创建时没有 <code>agent_steps</code>。</p>
       </article>
       <article class="control-card worker">
         <h3>3 · outbox 投递和 worker 领取</h3>
         <div class="fn">dispatcher.dispatch_pending()<br>celery.tasks.execute_run() → run_worker.work_once()<br>entry_guard.acquire_run() → claim_chat_turn()</div>
-        <p><b>Redis：</b>DB 0 放锁和闸门，DB 1 是 Celery broker，DB 2 放 wave 结果。数据库标记 dispatched 和发送 broker 消息是两个事务，所以 sweeper 会补投。<code>SessionBusy</code> 约 2 秒后重试，队列关闭约 30 秒后重试。</p>
+        <p><b>Redis：</b>DB 0 是锁、闸门和波次信箱，DB 1 是 Celery broker，DB 2 是 Celery 结果。标记 dispatched 和发 broker 分两段事务，无心跳的旧 dispatched 默认 60 秒后补投。同会话忙约 10 秒、队列关闭约 30 秒、其它 SoftBusy 5–15 秒，这条 Celery 链最多再试两次。领取前数据库断连第一次等 2–6 秒、第二次 4–12 秒。worker 丢失另计，第三次重投直接收尾。</p>
       </article>
       <article class="control-card worker">
         <h3>4 · PLAN、子 run 和 waiting 状态</h3>
-        <div class="fn">chat_run.execute_chat() → parent.execute_parent()<br>plan.make_plan() → gather.dispatch_wave()<br>gather._enqueue_child() / mark_waiting_for_tasks()</div>
-        <p>父 run 派出一波子 run 后进入 <code>waiting_for_tasks</code>，释放租约；每个 child 通过自己的 <code>execute_run()</code> 执行。结果写入 Postgres checkpoint，再用 Redis DB 2 做快速计数和唤醒。</p>
+        <div class="fn">chat_run.execute_chat() → parent.execute_parent()<br>plan.make_plan() → gather.dispatch_wave()<br>commit_task_wave() / mark_waiting_for_tasks()</div>
+        <p>计划能执行后先做公司鉴权（<code>auth_gate.authorize</code>）：当前品牌或未点名别人则 <code>auth_allowed</code> 再派发；有合作但不在该品牌页面，或库里没有 / 没有合作，都直接用固定话术结束，不派子 run。后两种对外都是 <code>denied</code>。父 run 派出一波后进入 <code>waiting_for_tasks</code> 并释放租约。提交波次和暂停都要拿着本次 <code>lease_owner</code>，过期租约写不进去。每个 child 自己 <code>execute_run()</code>。账本是父 checkpoint；Redis DB 0 只做计数和提前唤醒。</p>
       </article>
       <article class="control-card retry">
         <h3>5 · 模型和上游错误怎么重试</h3>
-        <div class="fn">llm.calls.call_model()<br>ProviderError / ModelCapacityExceeded<br>run_worker._finish_claimed() → schedule_retry()</div>
-        <p>厂商 429、5xx、超时、断网：读取 <code>Retry-After</code> 或使用 jitter 退避，释放模型和 run 租约，并以 <code>spend_attempt=False</code> 重新排队。401/403、400/422、坏响应和预算超限不重试。熔断器按 provider 连续失败后暂时停止请求。</p>
+        <div class="fn">llm.calls.call_model()<br>resilience.policy / decision.decide()<br>run_worker._requeue_infrastructure() → schedule_retry()</div>
+        <p>429、5xx、超时、断网、数据库和容量不足走基础设施重排：<code>spend_attempt=False</code>，但仍增加 <code>infrastructure_attempts</code>。与业务失败合计最多 3 次（含首次）。<code>Retry-After</code> 是最早可再请求的时间，只加少量抖动，不截到 300 秒。401/403、400/422、坏响应、预算、熔断打开不重试同一候选。重排会清空半截正文并换 <code>generation_id</code>。跨过 <code>deadline_at</code> 立刻收尾。</p>
       </article>
       <article class="control-card retry">
-        <h3>6 · 工具先校验，再决定是否执行</h3>
-        <div class="fn">run_loop._prepare_tool() / _finish_tool()<br>claim_tool_call() / complete_tool_call()</div>
-        <p>依次检查工具是否存在、开关、参数 schema、用户权限、调用预算和业务幂等键。读工具错误最多重试 2 次；发信和 MCP 等副作用默认不自动重试。重复业务键记 <code>skipped_duplicate</code>；外部系统已收到但结果丢失记 <code>response_lost</code> 并要求人工复核。</p>
+        <h3>6 · 工具执行和副作用幂等</h3>
+        <div class="fn">task_run.execute_task()<br>tool_execution.execute_tool()<br>claim_tool_call() / complete_tool_call()</div>
+        <p>未知工具直接失败。副作用在调用前先认领幂等键：已有结果就复用，认领还停在 running 则记 <code>response_lost</code> 并要求人工复核。读工具失败把原异常抛回 worker，工具内部不再重试。发信和 MCP 超时或结果不确定不自动再调。同步工具只能等传输超时，取消不撤回已经发出的操作。</p>
       </article>
       <article class="control-card retry">
         <h3>7 · Run 级业务重试和死信</h3>
         <div class="fn">run_worker._settle()<br>db/database/queue.py · schedule_retry()</div>
-        <p>普通异常、模型解析失败等尚未形成可用业务结果的错误，按 1 分钟、5 分钟、15 分钟重试，最多 3 次。耗尽后 <code>agent_runs → failed</code>，并写入 <code>dead_letter_jobs</code>。基础设施重试不增加业务次数，主要由最大运行时长兜底。</p>
+        <p>业务失败（如模型 JSON 解析）间隔 5 秒、15 秒。<code>execution_failures</code> 与 <code>infrastructure_attempts</code> 分开记，合计达到 3 次就 <code>failed</code> 并写 <code>dead_letter_jobs</code>；换一种错误不会把次数清零。租约过期也算基础设施一次。<code>schedule_retry</code> 必须带上仍有效的 <code>lease_owner</code>。outbox 发布另计，最多 3 次，不占用执行次数。PLAN 等内容修复走 <code>content_repairs</code>，也不占这 3 次。</p>
       </article>
       <article class="control-card retry">
-        <h3>8 · 确认、跳过和取消</h3>
+        <h3>8 · 确认、恢复和取消</h3>
         <div class="fn">db.mark_waiting_for_user()<br>routes/runs.py · resume_run() / cancel_run()<br>run_service.resume_run() / cancel_run() → request_run_cancel()</div>
-        <p>需要人工决定的工具先停在 <code>waiting_for_user</code>。确认或跳过后重新变成 <code>queued</code> 并投递；skip 不调用工具。取消接口只先写 <code>cancel_requested_at</code>，worker 收到后才转为 <code>cancelled</code>。关页面或断开 SSE 不会取消 run。</p>
+        <p>需要人工决定的工具停在 <code>waiting_for_user</code>。resume 把它变回 <code>queued</code> 再投递。下单确认仍是 <code>service.confirm()</code>，建单前烧掉 confirm token。<code>queued</code> / <code>waiting_for_user</code> / <code>waiting_for_tasks</code> 取消直接进入 <code>cancelled</code>；只有 <code>running</code> 先写 <code>cancel_requested_at</code>，并给运行中的后代打取消标记，worker 或 sweeper 再收成 <code>cancelled</code>。关页面或断开 SSE 不会取消 run。</p>
       </article>
       <article class="control-card observe">
         <h3>9 · sweeper 每 15 秒补救一次</h3>
-        <div class="fn">services/sweeper.py · sweep()<br>sweep_expired_leases() / sweep_waiting_for_tasks()<br>sweep_attention() / republish_unclaimed() / dispatch_pending()</div>
-        <p>它不调模型、不执行工具。租约过期则取消、重新排队或失败；<code>waiting_for_tasks</code> 超过 15 分钟且子任务都终态时重新排队；排队过久只记 stale；<code>waiting_for_user</code> 超过一天只提醒，不替用户确认；悬挂副作用转成 <code>response_lost</code>。</p>
+        <div class="fn">services/sweeper.py · sweep()<br>sweep_expired_leases() / sweep_waiting_for_tasks()<br>close_attention() / republish_unclaimed() / dispatch_pending()</div>
+        <p>它不调模型、不执行工具。租约过期：已请求取消则 <code>cancelled</code>，否则记一次基础设施失败，满 3 次进死信，不然重新入队。<code>waiting_for_tasks</code> 超过 15 分钟且子任务都终态时先补结果，连续 3 轮无进展写 WAVE_STALE。任何非终态超过 <code>deadline_at</code> 直接收尾，包括排队和等人。排队 10 分钟只记 stale；等人超过一天只提醒。悬挂发信 / MCP 约 90 秒转 <code>response_lost</code>。终态后安排标题，并清掉超过 7 天的已派发 outbox。</p>
       </article>
       <article class="control-card observe">
         <h3>10 · 事件流、实时正文和追踪</h3>
         <div class="fn">routes/runs.py · events() / stream_run_events()<br>services/run_stream.py · iter_event_stream()<br>db.note_running_reply() → run.reply_updated</div>
-        <p><code>run_events</code> 是按 sequence 保存的事实，Postgres <code>NOTIFY</code> 只负责唤醒 SSE。生成中的正文在 <code>output_json.text</code>；<code>generation_id</code> 变化时前端丢掉失败尝试的半截文本。终态后页面再读取 <code>sessions.history</code>。</p>
+        <p><code>run_events</code> 按 sequence 落库，Postgres <code>NOTIFY</code> 只负责唤醒；漏通知靠约 15 秒回表。子 run 的 step / model 事件抄到父 run，工具事件不抄，OPEN 不进聊天 SSE。生成中的正文在 <code>output_json.text</code>；重试换 <code>generation_id</code> 时前端丢掉半截文本。终态后再读 <code>sessions.history</code>。</p>
       </article>
-      <div class="control-state"><b>状态速查：</b><code>queued → running → waiting_for_tasks → queued → succeeded</code>；需要人时 <code>running → waiting_for_user → queued</code>；取消可从 queued / waiting_for_user / waiting_for_tasks 进入 cancelled；业务重试耗尽进入 failed；重跑会新建 run，<code>parent_run_id</code> 指向旧 run，<code>owner_run_id</code> 表示本轮父子调度关系。</div>
+      <div class="control-state"><b>状态速查：</b><code>queued → running → waiting_for_tasks → queued → succeeded</code>；需要人时 <code>running → waiting_for_user → queued</code>。<code>queued</code> 和两种 waiting 取消直接 <code>cancelled</code>；<code>running</code> 先记取消请求。业务失败和基础设施失败合计 3 次后 <code>failed</code> 并进死信；任一非终态超过 <code>deadline_at</code> 由 sweeper 收尾。<code>owner_run_id</code> 是这一轮的父子调度；<code>parent_run_id</code> 是重跑，或终态之后的标题 OPEN。</div>
     </div>
   </section>
 </div>

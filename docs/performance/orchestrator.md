@@ -14,8 +14,9 @@
   ├─ 入队时：无标题则立刻用首条消息（或附件名）截断写入 title（不调模型）
   └─ 父 run（run_type=chat，带着 session_id）
         → PLAN（官方 qwen3.7-flash）
-        → tasks[]，每项 id / kind / name / input / depends_on
-        → 空 depends_on 的同一波：每项一条子 run，outbox 投递
+        → tasks[]，另带 company_mentions、refers_to_current（只抽取，不判断权限）
+        → 计划能执行：代码鉴权。拒绝则固定话术结束，不派子 run，也不调 ANSWER
+        → 放行后，空 depends_on 的同一波：每项一条子 run，outbox 投递
         → 任意空闲 chat worker 领子 run（带 session_id + owner_run_id）
         → 子 run 还要再调 agent/tool：再入队，owner 指这个子 run
         → 结果按 task id 写入 Redis 回合箱
@@ -87,36 +88,63 @@ Redis 只做这一波的计数和暂存，**账本在 Postgres**：子 run 的 `
 
 父 chat run 领到租约后的第一件业务事。用官方 `qwen3.7-flash`（`qwen_json`，带 schema，思考关闭）。只输出要执行的任务，不跟经销商说话。系统提示带上 standing 备忘和会话滚动摘要（`attach`），和 ANSWER 同一份，只作背景。
 
-目标 schema（和删掉之前、以及现有测试夹具一致）：
+目标 schema（`plan_schema()`。模型不写 `kind`，运行时按 `name` 区分代理和工具）：
 
 ```json
 {
   "tasks": [
     {
       "id": "string",
-      "kind": "agent | tool",
       "name": "string",
+      "title": "string",
       "input": {},
       "depends_on": ["string"]
     }
-  ]
+  ],
+  "company_mentions": ["string"],
+  "refers_to_current": false
 }
 ```
 
+`company_mentions` 是原文里的公司、品牌、经销商名。`refers_to_current` 表示用户在说当前页面上的品牌（我们、这个品牌）。这两个字段只抽取。放不放行由下一节的代码决定，模型不要因为权限少排任务。
+
 规则：
 
-- `kind=agent` 的 `name` 只能是 `po` / `contract` / `report` / `brand` / `data`。代理已经收成工具，运行时对到 `po.draft`、`contract.read`、`report.draft`、`brand.search`、`data.query`。
-- `kind=tool` 的 `name` 是原生或 MCP 函数名（`web_search`、`translate`、`exchange_rate`、`send_email`，以及启用的 MCP）。
+- 代理的 `name` 只能是 `po_agent` / `contract_agent` / `report_agent` / `brand_agent` / `data_agent`（运行时收成 `po` / `contract` / `report` / `brand` / `data`），对到 `po.draft`、`contract.read`、`report.draft`、`brand.search`、`data.query`。
+- 工具的 `name` 是原生或 MCP 函数名（`web_search`、`translate`、`exchange_rate`、`send_email`，以及启用的 MCP）。
 - 没有依赖：`depends_on` 为空，同一波并行入队。
 - 只有下一步要用上一步的结果时才填 `depends_on`。translate 的正文、send_email 的 body **运行时从上一波填**，PLAN 的 `input` 里不要编占位句。
 - 写报表只排 `report`，不要为同一份草稿再排 `data`。report 自己要查数时，由那个子 run 再入队。
 - 会话里已有未完成的采购单时，计划里最多保留一个 `po`。
-- 寒暄、澄清、或这一轮什么都不用跑：`tasks` 为空数组。空计划**不**进工具循环，直接 ANSWER。
+- 寒暄、澄清、或这一轮什么都不用跑：`tasks` 为空数组。空计划**不**进工具循环。鉴权放行后直接 ANSWER。
 - 不要编造 SKU、价格、日期、国家。`input` 只放用户说过的。
 
 编排 system 提示在 `backend/orchestrator/prompt.py` 的 `plan_system()`（内含 `all_schemas()` 的 tool JSON）；schema 在 `plan_schema()`。聊天路径走官方 `qwen_json`（`qwen3.7-flash`），不走官方 DeepSeek。
 
 聊天父 run **不再**用 `REACT` 选工具。`REACT` 从父 run 的 decide 上拿掉。子 agent 若还要再拆任务，走自己的 PLAN（或固定步骤），不要在父 run 里开 ReAct 循环。
+
+### 鉴权闸门
+
+计划 JSON 能执行之后、`dispatch_wave` 之前。实现在 `backend/orchestrator/auth_gate.py`，父 run 在 `execute_parent` 里调用。不新加表，也不新加步骤类型：PLAN 的 `finish_step` 仍写 `phase: planned`，鉴权再用 `append_checkpoint` 追加一条。
+
+名字从两处取并集：模型的 `company_mentions`，以及代码用品牌名、经销商名在原文里做的词典匹配。代词（我们、这个品牌）丢掉。`refers_to_current` 不参与放行。每个名字先解析成品牌或经销商：精确名、去掉空白后的精确名、`pg_trgm` 相似度。多个候选分不开，按查无此公司处理。
+
+| 内部状态 | 含义 | 对外 |
+|---|---|---|
+| `allowed` | 就是当前页面的品牌，或当前经销商自己，或这句话没点名别的公司 | `phase: auth_allowed`，继续派发或 ANSWER |
+| `wrong_context` | 这个经销商合作过该品牌，但当前不在那个品牌页面 | 「该问题涉及 {品牌}，请切换到 {品牌} 页面后再咨询。」多个品牌用顿号连 |
+| `no_relation` | 品牌在库里，但当前经销商没有合作 | 与下一行相同 |
+| `not_found` | 库里没有，或匹配到多个候选 | 「未查询到该公司相关信息。」 |
+
+`no_relation` 和 `not_found` 的话术、run 终态、checkpoint 的 `auth_outcome` 都是 `denied`。checkpoint 不写这两种内部状态，避免从轨迹看出公司在不在库里。一句话里只要有一个查无或无关系，整句用这句拒绝，不再提示切换页面。
+
+拒绝时 `note_running_reply` 写下这句固定话术，父 run 成功结束。不派子 run，不调 ANSWER。续跑读到 `auth_blocked` 就交回同一句，不再调模型。
+
+这些情况不再判一次：checkpoint 已是 `auth_allowed` / `auth_blocked` / `answer_done`，或已经有 `wave_id`，或计划不可用（走原来的 `plan_note` + ANSWER），或 checkpoint 丢了但子 run 已经存在。
+
+查数和品牌检索的 `brand_id` 只取当前会话的合作关系，不读模型参数。词典或模型漏掉公司名时，工具最多查不到当前页面的数。
+
+契约在 `tests/test_auth_gate.py`。
 
 ### 子 run
 
@@ -133,7 +161,7 @@ Redis 只做这一波的计数和暂存，**账本在 Postgres**：子 run 的 `
 
 子 run 的 `input_json` 至少有：`session_id`、`owner_run_id`、`task_id`、`name`、`input`、上一波依赖结果。幂等键按 `chat:{session_id}:{owner_run_id}:{task_id}` 这类带任务身份的键，不要用父 run 那一把。
 
-子 run **不**拿 `hold_session`，**不**写会话 `history`。写草稿、查数、检索都可以，对用户开口只发生在父 run 的 ANSWER + `save_reply`。
+子 run **不**拿 `hold_session`，**不**写会话 `history`。写草稿、查数、检索都可以。对用户开口只发生在父 run：鉴权放行后的 ANSWER，或鉴权拒绝时的固定话术，都经 `save_reply` 写入。
 
 `claim_chat_turn` 的「同一 session 只能有一条 running chat」继续成立，且**只约束 `run_type=chat`**。子 run 不是 chat，可以和父 run 的 `waiting_for_tasks` 同时存在，也可以彼此并行。
 
@@ -145,7 +173,7 @@ Redis 只做这一波的计数和暂存，**账本在 Postgres**：子 run 的 `
 
 ### ANSWER
 
-**用户看得到的回复只出自这里。** 包括：
+**用户看得到的回复出自这里，或出自上一节的固定拒绝话术。** 包括：
 
 - `tasks` 为空（你好、澄清、用不上工具）
 - 只跑了工具
@@ -181,8 +209,9 @@ Redis 只做这一波的计数和暂存，**账本在 Postgres**：子 run 的 `
 |---|---|
 | `backend/orchestrator/prompt.py` | `plan_system()` / `ANSWER` / `OPEN` |
 | `backend/orchestrator/plan.py` | schema、解析、`scheduled`、`ready_wave`、`make_plan` |
+| `backend/orchestrator/auth_gate.py` | 计划通过后的公司鉴权。拒绝话术和 `denied` 结果 |
 | `backend/orchestrator/gather.py` | 按波入队、`begin_turn`、建子 run、投影 `tool.started` / `tool.completed`、唤醒 owner |
-| `backend/orchestrator/parent.py` | 父 run：PLAN → 按波入队 → ANSWER |
+| `backend/orchestrator/parent.py` | 父 run：PLAN → 鉴权 → 按波入队 → ANSWER |
 | `backend/orchestrator/report.py` | 报表子 run：规划后入队 data，恢复后续撰写 |
 | `backend/orchestrator/turn.py` | `execute_open`、`handle_message`（入队 chat run） |
 | `backend/services/chat_run.py` | 入队写临时标题；`execute_chat`：open / 父 PLAN / 子任务。`hold_session` 只包会话写入 |
@@ -207,6 +236,8 @@ Redis 只做这一波的计数和暂存，**账本在 Postgres**：子 run 的 `
 - 不要让子 run 写 `history` 或走 `save_reply`。
 - 不要让 ANSWER 算价格或宣布已下单。
 - 不要把「计划为空」重新接回 ReAct 工具循环。漏排的任务是 PLAN 的错，下一轮再排，不要藏第二套选工具逻辑。
+- 不要让模型决定能不能查别的公司，也不要让 ANSWER 解释拒绝原因。话术只来自鉴权闸门。
+- 不要在 checkpoint 或对用户的回复里区分「库里有但没关系」和「库里没有」。
 - 不要让一个 session 的工具独占一个 worker 直到整轮结束。
 - 不要在 `.env` 里写库地址；不要在宿主机起 Postgres / Redis / 用系统 Python。命令走 `./dev`。
 
@@ -220,4 +251,6 @@ Redis 只做这一波的计数和暂存，**账本在 Postgres**：子 run 的 `
 4. 父 run 在等波次时是 `waiting_for_tasks`，租约已释放。
 5. 只有一条助手消息，来自 ANSWER，数字能对上子 run 结果，失败的项如实说没拿到。
 
-「你好」：PLAN 返回 `[]`，ANSWER 直接短答，不点工具，不进 `run_loop` 的工具占座。
+「你好」：PLAN 返回 `[]`，鉴权放行，ANSWER 直接短答，不点工具，不进 `run_loop` 的工具占座。
+
+点名了当前经销商没有合作的公司，或库里没有的公司：不派子 run，不调 ANSWER，回复「未查询到该公司相关信息。」点名了自己合作的另一个品牌：回复请切换到那个品牌页面，同样不派发。

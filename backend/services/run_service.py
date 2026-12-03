@@ -13,16 +13,20 @@ from ..repositories.run_repository import (
     RUN_TERMINAL_STATUSES,
     RunStatus,
     create_agent_run,
+    failed_model_calls_under_runs,
+    failed_steps_under_runs,
     find_run_by_id,
     find_run_by_idempotency_key,
     list_agent_runs,
     list_run_events,
     request_run_cancel,
     run_trace,
+    step_errors,
     tool_calls_under_runs,
     transition_run,
 )
-from .run_alerts import attach_run_alerts
+from .activity import PUBLIC_ACTIVITY_KEYS
+from .run_alerts import FAILED_EVENT_TYPES, annotate_failed_events, attach_run_alerts
 from .run_names import PRIVATE_PAYLOAD_KEYS, PUBLIC_RUN_EVENTS, RunType
 
 
@@ -34,6 +38,19 @@ class AppError(Exception):
         self.code = code
         self.message = message
         super().__init__(message)
+
+
+def dispose_dead_letter(db: Database, org_id: str, user_id: str, job_id: str, action: str, note: str) -> dict:
+    """处置只影响本经销商的死信，冲突不能覆盖已完成的人工决定。"""
+    if not note.strip():
+        raise AppError(422, "DISPOSITION_NOTE_REQUIRED", "请填写处置原因")
+    try:
+        row = db.dispose_dead_letter(org_id, user_id, job_id, action, note.strip())
+    except ValueError as exc:
+        raise AppError(409, "DEAD_LETTER_DISPOSITION_CONFLICT", str(exc)) from exc
+    if row is None:
+        raise AppError(404, "DEAD_LETTER_NOT_FOUND", "死信不存在")
+    return row
 
 
 def _require_run(db: Database, org_id: str, run_id: str) -> dict[str, Any]:
@@ -135,7 +152,11 @@ def event_cursor(after: int | None, last_event_id: str | None) -> int:
 def _public_event(row: dict[str, Any]) -> dict[str, Any]:
     payload = row.get("payload_json") if isinstance(row.get("payload_json"), dict) else {}
     copied = dict(row)
-    copied["payload_json"] = {key: value for key, value in payload.items() if key not in PRIVATE_PAYLOAD_KEYS}
+    if isinstance(payload.get("activity"), dict):
+        visible = {key: value for key, value in payload.items() if key in PUBLIC_ACTIVITY_KEYS}
+    else:
+        visible = {key: value for key, value in payload.items() if key not in PRIVATE_PAYLOAD_KEYS}
+    copied["payload_json"] = visible
     return copied
 
 
@@ -213,12 +234,30 @@ def list_runs(
     db: Database, org_id: str, *, user_id: str | None, status: str | None, limit: int,
 ) -> list[dict[str, Any]]:
     runs = list_agent_runs(db, org_id, user_id=user_id, status=status, limit=limit)
-    calls = tool_calls_under_runs(db, org_id, [str(run["id"]) for run in runs])
-    return attach_run_alerts(runs, calls)
+    run_ids = [str(run["id"]) for run in runs]
+    calls = tool_calls_under_runs(db, org_id, run_ids)
+    steps = failed_steps_under_runs(db, org_id, run_ids)
+    model_calls = failed_model_calls_under_runs(db, org_id, run_ids)
+    return attach_run_alerts(runs, calls, steps, model_calls)
+
+
+def _bare_failed_step_id(event: dict[str, Any]) -> str:
+    """失败事件还没带上 error 时，返回可以回表的 step_id。"""
+    if event.get("event_type") not in FAILED_EVENT_TYPES:
+        return ""
+    payload = event.get("payload_json")
+    if not isinstance(payload, dict) or payload.get("error") or payload.get("message"):
+        return ""
+    step_id = payload.get("step_id")
+    return step_id if isinstance(step_id, str) else ""
 
 
 def get_trace(db: Database, org_id: str, run_id: str) -> dict[str, Any]:
     trace = run_trace(db, org_id, run_id)
     if trace is None:
         raise AppError(404, "RUN_NOT_FOUND", "Run not found")
+    events = trace.get("events") or []
+    missing = [step_id for step_id in (_bare_failed_step_id(event) for event in events) if step_id]
+    if missing:
+        trace = {**trace, "events": annotate_failed_events(events, step_errors(db, org_id, missing))}
     return trace

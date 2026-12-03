@@ -14,9 +14,10 @@ import random
 from typing import Any
 
 from ..db import Database
-from ..llm.routing import run_budget_for
 from ..redis_store import client
 from ..repositories.run_repository import create_agent_run
+from ..resilience.attempts import MAX_RETRIES
+from ..run_policy import run_budget_for
 from .entry_guard import limits
 from .run_names import RunType
 
@@ -27,7 +28,7 @@ DEFAULT_QUEUE = "ka_account"
 PROVISIONAL_KEY = "session:title_provisional:{session_id}"
 PROVISIONAL_TTL_SECONDS = 7 * 24 * 3600
 TITLE_BUSY_RATIO = 0.8
-TITLE_BUSY_MAX_RETRIES = 3
+TITLE_BUSY_MAX_RETRIES = MAX_RETRIES
 TITLE_RETRY_MIN_SECONDS = 5.0
 TITLE_RETRY_MAX_SECONDS = 30.0
 
@@ -134,7 +135,7 @@ def schedule_title_refine(db: Database, chat_run: dict[str, Any]) -> dict[str, A
             "provisional_title": provisional,
             "chat_run_id": chat_run["id"],
         },
-        owner_run_id=str(chat_run["id"]),
+        parent_run_id=str(chat_run["id"]),
         max_model_calls=budget.max_model_calls,
         max_tokens=budget.max_tokens,
     )

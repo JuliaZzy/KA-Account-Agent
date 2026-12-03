@@ -46,6 +46,11 @@ class ConfirmReport(BaseModel):
     charts: list[dict[str, Any]] = []
 
 
+class DropChart(BaseModel):
+    history_index: int
+    chart_id: str
+
+
 class DataFeedback(BaseModel):
     log_id: int
     feedback: Literal["good", "bad"]
