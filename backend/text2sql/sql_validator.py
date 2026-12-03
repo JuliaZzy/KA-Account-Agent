@@ -212,7 +212,39 @@ def validate(sql: str) -> tuple[bool, str, str]:
         if _const_int(node) is None:
             return _fail("LIMIT and OFFSET must be integer constants")
 
+    fanout = _header_amount_fanout(expr)
+    if fanout:
+        return _fail(fanout)
+
     rendered = expr.sql(dialect="postgres").strip().rstrip(";")
     if _LIMIT_RE.search(rendered) is None:
         rendered = f"{rendered} LIMIT {ROW_LIMIT}"
     return True, "", _cap_numbers(rendered)
+
+
+def _header_amount_fanout(expr: exp.Expression) -> str | None:
+    """明细行把订单头金额乘了行数。列先按别名归到真实表，再判断。"""
+    aliases: dict[str, str] = {}
+    for table in expr.find_all(exp.Table):
+        name = (table.name or "").lower()
+        if not name:
+            continue
+        raw_alias = table.alias
+        alias = raw_alias if isinstance(raw_alias, str) else str(getattr(raw_alias, "name", "") or "")
+        alias = alias.lower() or name
+        aliases[alias] = name
+        aliases[name] = name
+    if "purchase_order_items" not in set(aliases.values()):
+        return None
+    aggregates = list(expr.find_all(exp.Sum)) + list(expr.find_all(exp.Avg))
+    for aggregate in aggregates:
+        for column in aggregate.find_all(exp.Column):
+            if (column.name or "").lower() != "total_amount":
+                continue
+            source = aliases.get((column.table or "").lower(), "")
+            if source in {"", "purchase_orders"}:
+                return (
+                    "查询 JOIN 了明细表，又对订单头金额做了 SUM/AVG，会按明细行数放大。"
+                    "请改用 SUM(明细.line_total)，或先在子查询里对订单头聚合再 JOIN。"
+                )
+    return None

@@ -10,7 +10,8 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Integer, and_, cast, func, or_, select, text, update
+from sqlalchemy import Integer, and_, cast, func, literal, or_, select, text, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -316,7 +317,8 @@ class RunMixin:
             ).values(status=OutboxStatus.FAILED))
             self._stop_owned_runs(s, run.id, now)
         if source in (RunStatus.WAITING_FOR_USER, RunStatus.WAITING_FOR_TASKS) and to_status == RunStatus.QUEUED:
-            self._add_execute_outbox(s, run, now)
+            # 插入前会作废这个 run 上还没结束的执行消息，避免和唯一索引冲突。
+            self._add_execute_outbox(s, run, now, reason="superseded_by_resume")
             s.flush()
 
     def _stop_owned_runs(self, s: Session, owner_id: str, now: datetime) -> None:
@@ -822,7 +824,7 @@ class RunMixin:
                     s, run, RunStatus.QUEUED, {"reason": "lease_expired", "kind": "infrastructure"}, now,
                     error=error, actor_type="sweeper", actor_id="lease-sweep",
                 )
-                self._add_execute_outbox(s, run, now)
+                self._add_execute_outbox(s, run, now, reason="superseded_by_lease_requeue")
                 self._append_event(
                     s, run.id, StepEvent.RUN_REQUEUED_BY_SWEEPER, {"reason": "lease_expired"}, now,
                 )
@@ -1049,10 +1051,21 @@ class RunMixin:
 
         Title runs (`open`) do not take a chat seat.
         """
+        # 同一个 run 可能留下更早的 dispatched。座位只认最新一条，避免恢复后按历史消息重复占座。
+        latest_outbox = (
+            select(orm.OutboxJob.id)
+            .where(
+                orm.OutboxJob.job_type == "execute_run",
+                orm.OutboxJob.payload_json["run_id"].as_string() == orm.AgentRun.id,
+            )
+            .order_by(orm.OutboxJob.created_at.desc(), orm.OutboxJob.id.desc())
+            .limit(1)
+            .correlate(orm.AgentRun)
+            .scalar_subquery()
+        )
         dispatched = select(orm.OutboxJob.id).where(
-            orm.OutboxJob.job_type == "execute_run",
+            orm.OutboxJob.id == latest_outbox,
             orm.OutboxJob.status == OutboxStatus.DISPATCHED,
-            orm.OutboxJob.payload_json["run_id"].as_string() == orm.AgentRun.id,
         ).exists()
         filters = [
             orm.AgentRun.run_type != "open",
@@ -1101,6 +1114,30 @@ class RunMixin:
                 .values(capacity_wait_since=utcnow())
             )
 
+    def _fail_live_execute(
+        self, s: Session, run_id: str, reason: str, *, keep_id: str | None = None,
+    ) -> None:
+        """这个 run 上 pending 或 dispatched 的执行消息改成失败。keep_id 那条留下。"""
+        filters = [
+            orm.OutboxJob.job_type == "execute_run",
+            orm.OutboxJob.status.in_((OutboxStatus.PENDING, OutboxStatus.DISPATCHED)),
+            orm.OutboxJob.payload_json["run_id"].as_string() == run_id,
+        ]
+        if keep_id is not None:
+            filters.append(orm.OutboxJob.id != keep_id)
+        # 已有的发布错误留着。没有错误的旧消息才记下被谁替换。
+        s.execute(
+            update(orm.OutboxJob)
+            .where(*filters)
+            .values(
+                status=OutboxStatus.FAILED,
+                last_error_json=func.coalesce(
+                    orm.OutboxJob.last_error_json,
+                    literal({"reason": reason}, JSONB),
+                ),
+            )
+        )
+
     def park_for_capacity(self, run_id: str, *, lease_owner: str) -> bool:
         """Give a claimed run back to Postgres. The Celery message is done.
 
@@ -1134,9 +1171,9 @@ class RunMixin:
                 latest = boxes[-1]
                 latest.status = OutboxStatus.PENDING
                 latest.next_attempt_at = now
-                for older in boxes[:-1]:
-                    if older.status == OutboxStatus.DISPATCHED:
-                        older.status = OutboxStatus.FAILED
+                self._fail_live_execute(
+                    s, run_id, "superseded_by_capacity_park", keep_id=latest.id,
+                )
             s.flush()
             return True
 
@@ -1472,9 +1509,14 @@ class RunMixin:
             return _row_dict(run)
 
     def _add_execute_outbox(
-        self, s: Session, run: orm.AgentRun, now: datetime, *, available_at: datetime | None = None,
+        self, s: Session, run: orm.AgentRun, now: datetime, *,
+        available_at: datetime | None = None, reason: str = "superseded_by_new_execute",
     ) -> None:
-        """为本次投递单独创建发布预算，执行错误仍保留在 run。"""
+        """为本次投递单独创建发布预算，执行错误仍保留在 run。
+
+        先作废这个 run 上还没结束的执行消息。唯一索引不允许同时有两条 pending 或 dispatched。
+        """
+        self._fail_live_execute(s, run.id, reason)
         s.add(orm.OutboxJob(
             id=f"obx_{uuid.uuid4().hex}",
             job_type="execute_run",

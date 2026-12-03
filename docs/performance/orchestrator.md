@@ -11,7 +11,7 @@
 
 ```
 用户一句话
-  ├─ 入队时：无标题则立刻用首条消息（或附件名）截断写入 title（不调模型）
+  ├─ 入队时：无标题则先用首条消息（或附件名）写临时 title，另排 OPEN 到独立标题队列
   └─ 父 run（run_type=chat，带着 session_id）
         → PLAN（官方 qwen3.7-flash）
         → tasks[]，另带 company_mentions、refers_to_current（只抽取，不判断权限）
@@ -24,7 +24,7 @@
         → 下一波，或全部结束
         → 无论是否跑过任务，材料 + 用户原话交给 ANSWER
         → save_reply，松开会话写入锁
-        → 父 run 到终态后：若仍是临时标题，再投递 OPEN 到 title 队列精修 tags/title
+        → 父 run 到终态后：幂等补排遗漏的 OPEN，已创建的标题任务不重复创建
 ```
 
 排队的粒度是**任务**，不是 session。消息带 `session_id`、`owner_run_id`、`task_id`。Worker 认任务，不认「这个对话归我了」。
@@ -78,9 +78,10 @@ Redis 只做这一波的计数和暂存，**账本在 Postgres**：子 run 的 `
 只精修会话的 `tags` + `title`。不是代理，PLAN 不调度它。
 
 1. **入队时**：无标题则立刻用首条消息截断（附件则用文件名）写入 title，列表马上有字。
-2. **父 chat 到终态后**才建 `run_type=open`，投递到独立队列 `ka_account.title`（`title-worker`，concurrency 2）。聊天 worker 只消费 `ka_account`，标题任务抢不到聊天座位。
+2. **首条 chat 创建后立即**建 `run_type=open`，投递到独立队列 `ka_account.title`（`title-worker`，concurrency 2），与聊天并发。聊天 worker 只消费 `ka_account`，标题任务不占聊天座位；终态仅保留幂等补排。
 3. **忙闲**：running 的顶层 chat ≥ 全局闸门 80% 时，title worker 带抖动重试，最多 3 次；仍忙则保留临时标题。
 4. **覆盖规则**：若用户已改掉临时标题，跳过模型覆盖。失败同样保留临时标题。
+5. **期限**：120 秒从标题任务创建计时，包含自身排队；并发提前启动不保证队列积压时不会超时。
 
 事件只写在这条 OPEN run 上，不投影到父 chat run，聊天页 SSE 看不到它。提示词仍是 `backend/orchestrator/prompt.py` 的 `OPEN`。
 
@@ -215,7 +216,7 @@ Redis 只做这一波的计数和暂存，**账本在 Postgres**：子 run 的 `
 | `backend/orchestrator/report.py` | 报表子 run：规划后入队 data，恢复后续撰写 |
 | `backend/orchestrator/turn.py` | `execute_open`、`handle_message`（入队 chat run） |
 | `backend/services/chat_run.py` | 入队写临时标题；`execute_chat`：open / 父 PLAN / 子任务。`hold_session` 只包会话写入 |
-| `backend/services/session_title.py` | 临时标题、终态后建 OPEN、title 队列忙闲判断 |
+| `backend/services/session_title.py` | 临时标题、聊天入队时并发建 OPEN、幂等补排与 title 队列忙闲判断 |
 | `backend/services/task_run.py` | 一条子 run 调一个工具，写 `tool_calls` + step，再进回合箱 |
 | `backend/services/run_loop.py` | 留给**单条**工具内部的占座、幂等、超时。不要再在这里并行一整波 |
 | `backend/services/session_tools.py` | 工具实现。父 run 按计划名字调度它们，而不是 `tools=` 让模型点 |

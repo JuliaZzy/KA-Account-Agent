@@ -245,6 +245,23 @@ else
   pass "I-7 _ORIGINAL_ 为空"
 fi
 
+# 标题 worker 并发是记录 40 的基准。compose 里写死的是 2，不能再被改掉。
+title_conc=$(awk '
+  /^  title-worker:/ { in_title = 1 }
+  in_title && /--concurrency=/ {
+    if (match($0, /--concurrency=[0-9]+/)) {
+      print substr($0, RSTART + 14, RLENGTH - 14)
+      exit
+    }
+  }
+  in_title && /^  [a-z]/ && !/^  title-worker:/ { exit }
+' compose.yaml)
+if [[ "${title_conc}" != "2" ]]; then
+  fail "标题 worker 并发必须是 2（记录 12/13/40）" "compose.yaml title-worker concurrency=${title_conc:-missing}"
+else
+  pass "标题 worker 并发是 2"
+fi
+
 say ""
 if [[ "$violations" -eq 0 ]]; then
   say "没有违反。"

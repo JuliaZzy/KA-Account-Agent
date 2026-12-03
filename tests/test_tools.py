@@ -318,6 +318,42 @@ def test_web_search_query_borrows_the_previous_topic():
     assert named["query"] == "查上海天气"
 
 
+def test_message_is_copied_only_when_the_schema_declares_it():
+    from backend.services.task_run import _arguments_for
+
+    social = {
+        "type": "object",
+        "properties": {
+            "task": {"type": "string"},
+            "platform": {"type": "string"},
+            "limit": {"type": "integer"},
+        },
+        "required": ["task"],
+    }
+    sent = _arguments_for(
+        {
+            "name": "socialcrawl_find",
+            "message": "查一下这个品牌的领英",
+            "input": {"task": "brand linkedin", "platform": "linkedin"},
+        },
+        [],
+        social,
+    )
+    assert sent == {"task": "brand linkedin", "platform": "linkedin"}
+    empty = _arguments_for(
+        {"name": "socialcrawl_find", "message": "查一下这个品牌的领英", "input": {}},
+        [],
+        social,
+    )
+    assert empty == {}
+    asked = _arguments_for(
+        {"name": "data.query", "message": "9月采购多少", "input": {}},
+        [],
+        {"type": "object", "properties": {"message": {"type": "string"}}},
+    )
+    assert asked["message"] == "9月采购多少"
+
+
 def test_tools_registry_names():
     names = [s["function"]["name"] for s in SCHEMAS]
     assert names == list(TOOLS)

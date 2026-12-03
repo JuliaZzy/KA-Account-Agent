@@ -30,7 +30,7 @@ from .plan import (
     parse_tasks,
     reject_plan,
 )
-from .prompt import ANSWER
+from .prompt import build_answer_prompt
 from .reply_pace import ReplyPace
 
 
@@ -233,13 +233,13 @@ async def compose_answer(
     checkpoint_for: Callable[[str], dict[str, Any]] | None = None,
 ) -> str:
     memory = _session_memory(db, session)
-    system = attach(ANSWER, memory)
+    materials = _materials(results)
+    system = attach(build_answer_prompt(materials), memory)
     messages = [
         {"role": m.get("role"), "content": str(m.get("content") or "")}
         for m in prompt_turns(list(session.get("history") or []), int(session.get("folded_through") or 0))
         if m.get("role") in ("user", "assistant")
     ]
-    materials = _materials(results)
     opening = empty_named_period_line(text, results)
     if plan_note:
         user = f"=== 计划 ===\n{plan_note}\n\n=== 用户 ===\n{text}"

@@ -42,8 +42,11 @@ _REPAIR_HINT = (
     "包含 action、tables、sql、score 四个字段，不要附加说明。"
 )
 _OVERSIZED_HINT = (
-    "结果触到了行数上限，返回的行不是完整答案。需要汇总时改用 GROUP BY / SUM / COUNT 在 SQL 里聚合，"
-    "或加筛选条件缩小范围；只需要前几名时写明确的 LIMIT。不要把这批行当成全部记录。"
+    "结果超过 200 行，已截断（共 {n} 行）。不要用 WHERE/HAVING 把超限的数据丢掉。"
+    "请保留全部分组改为聚合，或用 ORDER BY ... LIMIT N 取前 N 行，并在回答里写明总行数。"
+)
+_EMPTY_REWRITE = (
+    "改写后结果为空，但上一次查到了数据。改写不能把数据全部滤掉。"
 )
 _AGGREGATION_HINT = (
     "问题要求一个平均值，但查询返回了多行分组明细。请在 SQL 中先按需要的维度聚合，"
@@ -364,6 +367,7 @@ async def answer_question_async(
     best: QueryResult | None = None
     oversized: QueryResult | None = None
     sql_attempts = inspections = repairs = 0
+    had_rows = False
     stop_reason = "steps_exhausted"
     for turn in range(1, _MAX_STEPS + 1):
         # With an unscored success pending, one more call is allowed so the model can score or finish.
@@ -456,6 +460,15 @@ async def answer_question_async(
             entry["missing_columns"] = latest.missing_columns
             if latest.missing_columns:
                 continue
+            if had_rows and latest.row_count == 0:
+                latest.ok = False
+                latest.error = _EMPTY_REWRITE
+                latest.error_type = "result_shape"
+                entry["error"] = _EMPTY_REWRITE
+                entry["ok"] = False
+                continue
+            if latest.row_count > 0:
+                had_rows = True
             if _needs_scalar_aggregate(original, latest.rows):
                 latest.ok = False
                 latest.error = _AGGREGATION_HINT
@@ -468,7 +481,7 @@ async def answer_question_async(
                 # result is kept as a fallback and goes out flagged `truncated` if nothing better comes.
                 oversized = latest
                 if sql_attempts < _SQL_ATTEMPTS:
-                    entry["too_many_rows"] = _OVERSIZED_HINT
+                    entry["too_many_rows"] = _OVERSIZED_HINT.format(n=latest.row_count)
                     continue
             unrated, unrated_entry = latest, entry
             if not reflect:

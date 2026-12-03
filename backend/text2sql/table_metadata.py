@@ -25,6 +25,8 @@ EXCLUDED_TABLES = frozenset({
 HIDDEN_COLUMNS = {
     "brand_documents": frozenset({"file_bytes"}),
     "memories": frozenset({"user_id"}),
+    # 别名只给鉴权用，不放进查数视图。
+    "brands": frozenset({"aliases"}),
 }
 
 MAX_TABLES = 8
@@ -371,7 +373,10 @@ TABLES: dict[str, dict[str, Any]] = {
             "discount_amount": _col("numeric", "货币金额的折扣，没有时为 null。"),
             "discount_percentage": _col("numeric", "折扣百分比；折扣是金额或没有折扣时为 null。"),
             "subtotal_amount": _col("numeric", "折扣前各行合计之和。"),
-            "total_amount": _col("numeric", "subtotal_amount 减去 discount_amount。"),
+            "total_amount": _col(
+                "numeric",
+                "订单头金额，只在不 JOIN 明细时使用。JOIN 明细后求金额用 SUM(line_total)。",
+            ),
             "submitted_at": _col("timestamptz", "订单提交（下单）时间，UTC，或 null。“几月下单”按它算。"),
             "submit_cycle_version": _col("integer", "这张订单提交过几次。"),
             "prepaid_amount": _col("numeric", "记为已预付的金额。"),

@@ -35,6 +35,7 @@ async def run_with_control(db: Database, run: dict[str, Any], awaitable: Any) ->
             awaitable.close()
         raise
     task = asyncio.ensure_future(awaitable)
+    stop_reason: RunStopped | None = None
     try:
         while True:
             current = await asyncio.to_thread(db.find_agent_run_by_id, str(run["id"]))
@@ -51,8 +52,12 @@ async def run_with_control(db: Database, run: dict[str, Any], awaitable: Any) ->
                 if current.get("status") not in TERMINAL:
                     check_run_control(current)
                 return task.result()
+    except RunStopped as exc:
+        stop_reason = exc
+        raise
     finally:
         if not task.done():
-            task.cancel()
+            # 把统一守卫的停止原因带给模型等边界，避免截止时间被记成普通取消。
+            task.cancel(stop_reason)
         with contextlib.suppress(asyncio.CancelledError, Exception):
             await task

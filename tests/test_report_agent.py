@@ -444,6 +444,8 @@ def test_chart_role_tags_pie_trend_and_bar():
 
     assert wants_category_pie("出一份2026年10月采购月报，要品类饼图")
     assert chart_role("2026年10月各品类的采购金额和采购箱数分别是多少？") == "pie_category"
+    assert chart_role("2026年10月各品类的采购金额", "各品类的箱数对比，要柱状图") == "bar_category"
+    assert chart_role("最近六个报告期已确认的销售额，按报告期各是多少？", "另外要一张柱状图") == "trend"
     assert chart_role("最近六个报告期已确认的销售额，按报告期各是多少？") == "trend"
     assert chart_role("最近一个报告期各产品已确认的期末库存是多少？") == "bar"
     assert skip_reason("pie_category", [], ["category", "line_total"]) == "no_data"
@@ -686,6 +688,18 @@ def test_insight_code_reads_the_rows_and_rejects_an_import():
     assert ran["insights"] == [{"title": "订单", "detail": "两行", "evidence": {"n": 2, "total": 3}}]
     blocked = execute("import os\ninsights = []", [])
     assert blocked["insights"] == [] and blocked["error"]
+
+
+def test_insight_code_uses_preloaded_pandas():
+    ran = execute(
+        "def analyze(datasets):\n"
+        "    frame = pd.DataFrame(datasets[0]['rows'])\n"
+        "    frame['a'] = pd.to_numeric(frame['a'], errors='coerce')\n"
+        "    return [{'title': '合计', 'detail': '两行', 'evidence': {'total': float(frame['a'].sum())}}]",
+        [{"rows": [{"a": "1"}, {"a": "2"}]}],
+    )
+    assert ran["error"] is None
+    assert ran["insights"] == [{"title": "合计", "detail": "两行", "evidence": {"total": 3.0}}]
 
 
 def test_five_chapters_add_up_and_a_missing_one_scores_zero():

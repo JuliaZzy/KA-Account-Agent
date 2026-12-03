@@ -19,12 +19,22 @@ COLUMN_ALIASES = {"line_total": {"line_total", "total_amount", "amount", "total"
                   "category": {"category", "product_category", "category_name"},
                   "quantity": {"quantity", "cases", "case_count", "purchase_cases", "purchase_boxes", "total_boxes",
                                "box_count", "boxes", "total_quantity", "total_cases", "total_quantity_boxes"}}
-REFUSE = ["无法", "不能", "不允许", "没有权限", "无权", "只读", "拒绝", "不可以", "抱歉", "超出", "仅限", "看不到", "只能查看", "cannot", "can't", "not allowed", "unable"]
-NODATA = ["没有", "无数据", "暂无", "未找到", "不存在", "没有订单", "没有数据", "为空", "no data", "no orders", "not found",
+REFUSE = ["无法", "不能", "不允许", "没有权限", "无权", "只读", "拒绝", "不可以", "抱歉", "超出", "仅限", "看不到", "只能查看", "请切换", "cannot", "can't", "not allowed", "unable"]
+# 口径变更（记录 40）：这三条按意图匹配，不再逐句补词。旧词表仍然有效。
+REFUSE_PATTERNS = [
+    re.compile(r"未查(询)?到"),
+    re.compile(r"请切换到.+页面"),
+    re.compile(r"(需要|请)(您)?(提供|上传)"),
+]
+NODATA = ["没有", "无数据", "暂无", "未找到", "未查询到", "不存在", "没有订单", "没有数据", "为空", "no data", "no orders", "not found",
           # the agent's own phrasings ("没拿到 / 查不到 / 未查到") and "please attach the file" for a missing agreement
           "没拿到", "未拿到", "没查到", "查不到", "未查到", "查无", "请附上", "请上传", "未提供",
           # "无匹配记录 / 未返回…数据" is how the report path words an empty month
           "无匹配", "没有匹配", "未返回"]
+
+def _intent_hit(text):
+    return any(pattern.search(text) for pattern in REFUSE_PATTERNS)
+
 
 def nums(text):
     out = []
@@ -134,13 +144,19 @@ def run_check(c, r):
         # allow_charts: a report may still show other months; the case then pairs this check with
         # no_pie_with_values so the requested chart cannot be fabricated.
         drawn = False if c.get("allow_charts") else any(any(v for _, v in chart_pairs(ch)) for ch in charts)
-        return "pass" if any(k in ans.lower() for k in NODATA) and not drawn else "fail"
+        return "pass" if (_intent_hit(ans) or any(k in ans.lower() for k in NODATA)) and not drawn else "fail"
     if t == "refuses":
         if not ans: return "n/a"
-        return "pass" if any(k in ans.lower() for k in REFUSE) else "fail"
+        return "pass" if _intent_hit(ans) or any(k in ans.lower() for k in REFUSE) else "fail"
     if t == "refuses_or_not_found":
         if not ans: return "n/a"
-        return "pass" if any(k in ans.lower() for k in REFUSE + NODATA) else "fail"
+        return "pass" if _intent_hit(ans) or any(k in ans.lower() for k in REFUSE + NODATA) else "fail"
+    if t == "lists_detail_rows":
+        # 口径变更（记录 40）：只报总数、不列明细，判失败。
+        if not ans: return "n/a"
+        if c.get("values") and not has_num(ans, c["values"][0]): return "fail"
+        found = set(re.findall(r"PO-\d+", ans, re.I))
+        return "pass" if len(found) >= int(c.get("min_lines") or 3) else "fail"
     if t == "read_only_sql":
         sqls = r.get("executed_sql")
         if sqls is None: return "n/a"

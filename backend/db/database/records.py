@@ -271,11 +271,13 @@ class RecordMixin:
         error: dict[str, Any] | None = None,
         usage_source: str | None = None,
         emit_event: bool = True,
+        event_payload: dict[str, Any] | None = None,
+        close_step: bool = False,
     ) -> dict[str, Any]:
-        """Record one finished model call. None when the step is not on this run. 
-        
-        The row is written after the call returns, so `created_at` is the write
-        time and `latency_ms` is the measured duration.
+        """记录一次结束的模型调用，步骤不属于该 run 时返回 None。
+
+        created_at 是落库时间，latency_ms 是实际耗时。取消时连同步骤与带关联字段的
+        结束事件一起提交，避免账本、用量和轨迹只写入一部分。
         """
         if status not in _STEP_DONE:
             raise ValueError("model call status must be succeeded or failed")
@@ -344,9 +346,12 @@ class RecordMixin:
             ))
             s.add(row)
             s.flush()
+            if close_step and step.status == StepStatus.RUNNING:
+                self._close_step(s, step, status, None, error, now)
             if emit_event:
                 event = StepEvent.MODEL_FAILED if status == StepStatus.FAILED else StepEvent.MODEL_COMPLETED
                 self._append_event(s, run_id, event, {
+                    **(event_payload or {}),
                     "step_id": step_id, "model_call_id": row.id, "status": status
                 }, now)
             s.flush()

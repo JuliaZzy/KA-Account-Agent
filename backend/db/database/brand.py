@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import unicodedata
 from collections.abc import Iterable
 from typing import Any
 
-from sqlalchemy import func, literal, or_, select
+from sqlalchemy import func, literal, or_, select, text
 from sqlalchemy.dialects.postgresql import JSONB
 
 from ...schemas import AgentSettings, CommercialRule, Partnership, Product, User
@@ -15,6 +16,27 @@ from .support import _row_dict, utcnow
 
 
 class BrandMixin:
+    def set_brand_aliases(self, brand_id: str, aliases: list[str]) -> None:
+        """写入这个品牌的中文名和常见写法。空列表表示没有别名。"""
+        with self.tx() as s:
+            row = s.get(orm.Brand, brand_id)
+            if row is None:
+                raise ValueError(f"unknown brand: {brand_id}")
+            row.aliases = [item.strip() for item in aliases if item.strip()]
+
+    def auth_alias_map(self) -> dict[str, str]:
+        """别名 → 目录里的品牌名。问句和计划里的中文名先换成这个名字。"""
+        with self.tx() as s:
+            rows = s.execute(text(
+                "SELECT b.name, alias FROM brands AS b, unnest(b.aliases) AS alias"
+            )).all()
+        found: dict[str, str] = {}
+        for name, alias in rows:
+            key = " ".join(str(alias or "").split())
+            if key and key not in found:
+                found[key] = str(name)
+        return found
+
     def upsert_brand(self, id: str, name: str, preferred_currency: str = "USD") -> None:
         with self.tx() as s:
             self._upsert(s, orm.Brand, id, {"id": id, "name": name, "preferred_currency": preferred_currency})
@@ -132,23 +154,38 @@ class BrandMixin:
         return [{"id": str(brand_id), "name": str(name)} for brand_id, name in rows]
 
     def auth_brand_candidates(self, mention: str) -> list[dict[str, Any]]:
-        """一个名字的精确命中，外加 pg_trgm 相似度最高的几条。判定仍在调用方。"""
-        folded = " ".join((mention or "").split())
+        """先精确匹配目录名或别名，未命中再取 pg_trgm 相似度最高的几条。判定仍在调用方。"""
+        folded = unicodedata.normalize("NFKC", " ".join((mention or "").split())).casefold()
         if len(folded) < 2:
             return []
-        score = func.similarity(orm.Brand.name, folded)
-        squashed = "".join(folded.casefold().split())
-        compact = func.regexp_replace(func.lower(orm.Brand.name), r"\s+", "", "g")
+        squashed = "".join(folded.split())
         with self.tx() as s:
             rows = s.execute(
-                select(orm.Brand.id, orm.Brand.name, score.label("score"))
-                .where(or_(
-                    func.lower(orm.Brand.name) == folded.casefold(),
-                    compact == squashed,
-                    score >= 0.45,
-                ))
-                .order_by(score.desc())
-                .limit(5)
+                text(
+                    """
+                    SELECT id, name,
+                           CASE
+                             WHEN lower(name) = :mention
+                               OR EXISTS (
+                                 SELECT 1 FROM unnest(aliases) AS alias
+                                 WHERE lower(alias) = :mention
+                               )
+                             THEN 1.0
+                             ELSE similarity(name, :raw)
+                           END AS score
+                    FROM brands
+                    WHERE lower(name) = :mention
+                       OR EXISTS (
+                         SELECT 1 FROM unnest(aliases) AS alias
+                         WHERE lower(alias) = :mention
+                       )
+                       OR regexp_replace(lower(name), '\\s+', '', 'g') = :squashed
+                       OR similarity(name, :raw) >= 0.45
+                    ORDER BY score DESC, name
+                    LIMIT 5
+                    """
+                ),
+                {"mention": folded, "raw": folded, "squashed": squashed},
             ).all()
         found: list[dict[str, Any]] = []
         for brand_id, name, value in rows:

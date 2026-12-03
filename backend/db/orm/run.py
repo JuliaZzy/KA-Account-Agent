@@ -6,7 +6,18 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, ForeignKey, Index, Integer, String, UniqueConstraint, desc, func, text
+from sqlalchemy import (
+    BigInteger,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    desc,
+    func,
+    literal_column,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, JSONCol, TimestampCol
@@ -214,6 +225,15 @@ class OutboxJob(Base):
     __tablename__ = "outbox_jobs"
     __table_args__ = (
         Index("idx_outbox_jobs_pending", "status", "next_attempt_at"),
+        # 每个 run 同时最多一条还没结束的执行消息。终态行不在这个索引里。
+        Index(
+            "uq_outbox_execute_live",
+            literal_column("(payload_json->>'run_id')"),
+            unique=True,
+            postgresql_where=text(
+                "job_type = 'execute_run' AND status IN ('pending', 'dispatched')"
+            ),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)

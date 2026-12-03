@@ -1,10 +1,7 @@
-"""Chat turns enter the queue. The worker claims and runs them.
+"""聊天通过 outbox 入队，由 worker 认领执行；关闭 HTTP 流不会取消任务。
 
-`enqueue_chat_run` writes the queued row and the outbox, then dispatches.
-It does not claim the run. Closing the HTTP stream is not a cancel.
-
-A chat parent run plans, parks while children run, then answers. Child runs
-execute one planned tool and write the wave box. `docs/orchestrator.md`.
+首条消息写入临时标题，同时另排独立标题任务。聊天父 run 规划、等待子任务后回答；
+子任务执行计划并记录波次结果，见 docs/performance/orchestrator.md。
 """
 
 from __future__ import annotations
@@ -28,6 +25,7 @@ from ..resilience import budget_text, classify
 from ..run_policy import run_budget_for
 from .dispatcher import dispatch_pending
 from .entry_guard import admit_backlog, admit_create, org_budget
+from .run_finalize import _maybe_schedule_title
 from .run_names import RunType, ToolCallStatus
 from .run_service import AppError
 from .run_worker import PermanentRunError, sweep_expired_leases, work_once
@@ -43,10 +41,9 @@ def enqueue_chat_run(
     documents: list[tuple[str, bytes]] | None = None,
     attachments: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Create through the outbox and dispatch. Do not claim the run.
+    """创建聊天 outbox 后立即另排标题，与聊天并行执行；本入口不认领任务。
 
-    A missing session title is filled from the first message immediately. The
-    OPEN refine run is created only after this chat reaches a terminal status.
+    临时标题先让侧栏有文字，标题模型在独立队列执行，不等待本次聊天结束。
     """
     # 鉴权
     user_id = str(session.get("user_id") or "")
@@ -56,7 +53,7 @@ def enqueue_chat_run(
     if partnership is None:
         raise ValueError("session has no partnership")
 
-    # session id
+    # 每次消息单独创建聊天任务。
     key = f"chat:{session['id']}:{uuid.uuid4().hex}"
     filed = [
         {"name": name, "data": base64.b64encode(data).decode()}
@@ -84,6 +81,7 @@ def enqueue_chat_run(
         max_tokens=chat_budget.max_tokens,
         max_duration_seconds=chat_budget.max_duration_seconds,
     )
+    _maybe_schedule_title(db, run["id"])
     dispatch_pending(db)
     return run
 
@@ -166,7 +164,7 @@ def _queued_descendants(db: Database, root_id: str) -> list[dict[str, Any]]:
             stack.append(child_id)
             if child["status"] == RunStatus.QUEUED:
                 pending.append(child)
-    # 同步 drain 同时等待独立的标题后置任务，但它不属于可取消的存活任务树。
+    # 同步 drain 同时等待独立的标题任务，但它不属于可取消的存活任务树。
     for followup in db.find_runs_by_parent(root_id):
         if followup["run_type"] == RunType.OPEN and followup["status"] == RunStatus.QUEUED:
             pending.append(followup)

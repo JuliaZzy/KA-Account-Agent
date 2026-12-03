@@ -140,6 +140,27 @@ def test_another_distributor_uses_the_same_denial_as_a_missing_company(db):
     assert load_state(trace["checkpoints"][-1])["auth_outcome"] == "denied"
 
 
+def test_the_chinese_alias_is_the_current_page_when_that_brand_is_open(db):
+    db.upsert_brand("brand-1", "Red Bull")
+    db.set_brand_aliases("brand-1", ["红牛"])
+    llm, run, trace = _run(db, "红牛这份协议什么时候到期？", _plan(["红牛"], tasks=False), text_reply="2031-09-30 到期。")
+    assert run["output_json"]["text"] == "2031-09-30 到期。"
+    assert "auth_allowed" in _phases(trace)
+    assert llm.calls
+
+
+def test_the_chinese_alias_of_another_brand_asks_for_that_page(db):
+    db.upsert_brand("brand-2", "Red Bull")
+    db.set_brand_aliases("brand-2", ["红牛"])
+    db.upsert_partnership(Partnership(
+        id="ps-2", brand_id="brand-2", distributor_id="dist-1",
+        brand_name="Red Bull", distributor_name="Dist", ship_to_country="US", currency="USD",
+    ))
+    _, run, _trace = _run(db, "红牛的各个SKU最小起订量是多少？", _plan(["红牛"]))
+    assert run["output_json"]["text"] == wrong_context_msg("Red Bull")
+    assert db.find_runs_by_owner(run["id"]) == []
+
+
 def test_the_current_brand_is_allowed_through_to_the_answer(db):
     llm, run, trace = _run(db, "看看 Brand 的目录", _plan(["Brand"], tasks=False), text_reply="当前品牌可以查。")
     assert run["output_json"]["text"] == "当前品牌可以查。"

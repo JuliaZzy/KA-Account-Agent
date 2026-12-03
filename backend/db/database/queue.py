@@ -302,7 +302,9 @@ class QueueMixin:
                     self._write_terminal(s, run, over_duration_outcome(False), now, attempts=total)
                     return "dead_letter"
                 run.output_json = {"text": "", "generation_id": uuid.uuid4().hex}
-                self._add_execute_outbox(s, run, now, available_at=when)
+                self._add_execute_outbox(
+                    s, run, now, available_at=when, reason="superseded_by_retry",
+                )
                 self._transition(
                     s, run, RunStatus.QUEUED,
                     {"kind": "infrastructure", "available_at": when.isoformat(), "error": error,
@@ -330,7 +332,9 @@ class QueueMixin:
             if run.deadline_at is not None and when >= run.deadline_at:
                 self._write_terminal(s, run, over_duration_outcome(False), now, attempts=total)
                 return "dead_letter"
-            self._add_execute_outbox(s, run, now, available_at=when)
+            self._add_execute_outbox(
+                s, run, now, available_at=when, reason="superseded_by_retry",
+            )
             self._transition(
                 s, run, RunStatus.QUEUED,
                 {"attempts": attempts, "available_at": when.isoformat(), "error": error,

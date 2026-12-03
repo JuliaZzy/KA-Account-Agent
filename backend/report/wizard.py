@@ -1,7 +1,7 @@
-"""Run a short Python snippet over this draft's rows and keep the insights it assigns.
+"""在子进程里跑模型写的一小段分析代码，收回它算出的洞察。
 
-The model decides the arithmetic. The process only supplies the rows, blocks imports
-and private names, and stops the snippet if it runs too long.
+算术由这段代码决定。进程只提供行和预先装好的名字（pd、math、statistics、json、
+collections、re、datetime），禁止片段自己 import，也禁止私有名字，超时就停。
 """
 
 from __future__ import annotations
@@ -25,9 +25,13 @@ _MAX_CODE = 6_000
 _MAX_INSIGHTS = 12
 _TIMEOUT = 5
 
-# The child is isolated. Restricted builtins stay here so a missed syntax check still cannot import.
+# 子进程是隔离的。受限 builtins 放在这里：就算前面的语法检查漏了，片段也调不到 import。
+# exec 只用一份字典当 globals。函数体按定义时的 globals 找名字；另传一份 locals 时，
+# 预置的 pd 会落在函数看不见的地方，跑起来就是 NameError。
 _RUNNER = r"""
 import json, sys
+import math, statistics, collections, re, datetime
+import pandas as pd
 data = json.loads(sys.stdin.read() or "{}")
 safe = {
     "abs": abs, "min": min, "max": max, "sum": sum, "len": len, "range": range,
@@ -36,23 +40,16 @@ safe = {
     "str": str, "int": int, "float": float, "bool": bool, "isinstance": isinstance,
     "any": any, "all": all, "reversed": reversed, "callable": callable, "next": next,
 }
-namespace = {"datasets": data.get("datasets") or [], "insights": []}
+namespace = {
+    "__builtins__": safe,
+    "datasets": data.get("datasets") or [],
+    "insights": [],
+    "math": math, "statistics": statistics, "json": json,
+    "collections": collections, "re": re, "datetime": datetime,
+    "pd": pd, "pandas": pd,
+}
 try:
-    import math, statistics, json as jsonlib, collections, re, datetime
-    namespace.update({
-        "math": math, "statistics": statistics, "json": jsonlib,
-        "collections": collections, "re": re, "datetime": datetime,
-    })
-except Exception:
-    pass
-try:
-    import pandas as pd
-    namespace["pd"] = pd
-    namespace["pandas"] = pd
-except Exception:
-    pass
-try:
-    exec(data.get("code") or "", {"__builtins__": safe}, namespace)
+    exec(data.get("code") or "", namespace)
     fn = namespace.get("analyze")
     insights = fn(namespace["datasets"]) if callable(fn) else namespace.get("insights")
     json.dump({"ok": True, "insights": insights}, sys.stdout)
@@ -62,7 +59,7 @@ except Exception as err:
 
 
 def reject_code(code: str) -> str | None:
-    """A reason to refuse the snippet, or None when it only does arithmetic on the rows."""
+    """拒绝这段代码的原因。只对行做算术时返回 None。"""
     if not isinstance(code, str) or not code.strip():
         return "no code"
     if len(code) > _MAX_CODE:
@@ -84,7 +81,7 @@ def reject_code(code: str) -> str | None:
 
 
 def execute(code: str, datasets: list[dict[str, Any]]) -> dict[str, Any]:
-    """Run code with datasets bound. Returns insights the snippet assigned, or an error."""
+    """绑定 datasets 后执行。返回片段写出的洞察，失败时带 error。"""
     reason = reject_code(code)
     if reason:
         return {"insights": [], "error": reason}

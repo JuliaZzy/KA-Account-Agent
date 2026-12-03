@@ -1,14 +1,9 @@
-"""One place that picks a model and calls it.
+"""模型选择和调用的统一入口，已有事件循环的调用方直接 await call_model_async。
 
-Official `qwen3.7-flash` is the cheap short-text model (answers, titles, translate).
-Official `deepseek-flash` writes strict JSON, tools, vision, and report prose, with
-thinking off. None of these calls set `max_tokens`. There is no campus gateway path.
-
-真正调模型的是 `call_model_async`。调用方已经在事件循环里，直接 await。
-It opens the vendor client from `brand` when the caller did not pass a test
-double. The wrappers keep the shapes callers already expect. Vendors usually send token counts on the final response. A stream, or a
-gateway that drops usage, leaves both counts at 0. Those calls are estimated and
-labeled `estimated`. OCR stays in `documents`.
+Qwen 负责回答、标题和翻译等短文本，DeepSeek 关闭思考后负责结构化输出、工具和报告。
+未传测试替身时按品牌打开厂商客户端，不设置 max_tokens；OCR 留在 documents。
+正常返回但缺失 usage 时使用 estimated；调用被取消时无法确认完整用量，记录 unknown，
+并将模型账本、步骤和结束事件一起收口，不把取消计入供应商熔断。
 """
 
 from __future__ import annotations
@@ -44,6 +39,7 @@ from ..resilience import (
     to_error_json,
 )
 from ..resilience.decision import RecoveryContext, decide
+from ..run_policy import RunStopped
 from ..services.entry_guard import acquire_model, org_budget
 from ..services.run_execution import check_run_control
 from ..services.run_names import EntryErrorCode, StepEvent, StepStatus
@@ -983,13 +979,17 @@ def _budget(
     )
 
 
-def _note(ledger: _Ledger, event_type: str, payload: dict[str, Any]) -> None:
+def _ledger_payload(ledger: _Ledger, payload: dict[str, Any]) -> dict[str, Any]:
     body = dict(payload)
     if ledger.call_id:
         body.setdefault("call_id", ledger.call_id)
     if ledger.activity_key:
         body.setdefault("activity_key", ledger.activity_key)
-    ledger.db.append_run_event(ledger.org_id, ledger.run_id, event_type, body)
+    return body
+
+
+def _note(ledger: _Ledger, event_type: str, payload: dict[str, Any]) -> None:
+    ledger.db.append_run_event(ledger.org_id, ledger.run_id, event_type, _ledger_payload(ledger, payload))
 
 
 def _request(
@@ -1023,6 +1023,8 @@ def _save(
     latency_ms: int,
     status: str,
     error: Exception | None,
+    event_payload: dict[str, Any] | None = None,
+    close_step: bool = False,
 ) -> str | None:
     if ledger is None or not ledger.step_id:
         return None
@@ -1044,11 +1046,63 @@ def _save(
         latency_ms=latency_ms,
         status=status,
         error=error_json,
-        emit_event=False,
+        emit_event=event_payload is not None,
+        event_payload=_ledger_payload(ledger, event_payload) if event_payload is not None else None,
+        close_step=close_step,
     )
     if row is None:
         return None
     return str(row.get("id") or "") or None
+
+
+def _cancelled(
+    ledger: _Ledger | None, *, brand: str, model_name: str, system: str,
+    messages: list[dict[str, Any]], schema: dict[str, Any] | None,
+    tools: list[dict[str, Any]] | None, started: float, purpose: str | None,
+    reason: RunStopped,
+) -> None:
+    """取消仍要留下调用尝试与未知用量，不估算未完成输出，也不触发故障恢复。"""
+    if ledger is None:
+        return
+    error_json = to_error_json(reason)
+    try:
+        _save(
+            ledger, provider=brand, model_name=model_name, system=system, messages=messages,
+            schema=schema, tools=tools, response={}, prompt_tokens=0, completion_tokens=0,
+            cache_hit_tokens=None, cache_miss_tokens=None, cache_creation_tokens=None,
+            usage_source="unknown", latency_ms=int((time.perf_counter() - started) * 1000),
+            status=StepStatus.FAILED, error=reason, close_step=True,
+            event_payload={
+                "purpose": purpose, "trace_id": ledger.trace_id, "model": model_name,
+                "brand": brand, "cancelled": True, "error": error_json["code"],
+                "error_json": error_json, "error_kind": classify(reason).name,
+                "usage_source": "unknown", "prompt_tokens": 0, "completion_tokens": 0,
+            },
+        )
+    except Exception:
+        # 落库异常不能覆盖原始取消，否则上层可能误走执行重试或模型降级。
+        log.exception("记录模型取消失败 run_id=%s call_id=%s", ledger.run_id, ledger.call_id)
+
+
+def _network_detail(exc: BaseException) -> tuple[str | None, list[str]]:
+    """连接类错误记下阶段和异常类链，方便区分过期长连接、TLS 和读超时。"""
+    chain: list[str] = []
+    texts: list[str] = []
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        chain.append(type(current).__name__)
+        texts.append(str(current).lower())
+        current = current.__cause__ or current.__context__
+    blob = " ".join(chain).lower() + " " + " ".join(texts)
+    if any(token in blob for token in ("ssl", "tls", "certificate")):
+        return "tls", chain
+    if "timeout" in blob or "timed out" in blob:
+        return "read", chain
+    if any(token in blob for token in ("connect", "connection", "gaierror", "network")):
+        return "connect", chain
+    return None, chain
 
 
 def _fail(
@@ -1099,6 +1153,10 @@ def _fail(
     payload["error"] = error_json["code"]
     payload["error_json"] = error_json
     payload["error_kind"] = classify(error).name
+    phase, chain = _network_detail(cause or error)
+    if phase is not None:
+        payload["network_phase"] = phase
+        payload["error_class_chain"] = chain
     if call_id:
         payload["model_call_id"] = call_id
     _note(ledger, StepEvent.MODEL_FAILED, payload)
@@ -1267,28 +1325,44 @@ async def _call_model_once_open(
     def emit(text: str, *, reasoning: str | None = None) -> None:
         _emit_text(on_text, text, generation_id, reasoning)
 
-    # 调用模型
+    # 调用模型。连接或 TLS 失败先换一次新请求，再记入熔断。
+    carried = None
     try:
-        carried = await _wait(_invoke(
-            brand=brand, model_name=model_name, kind=kind, expect=expect,
-            temperature=temperature, top_p=top_p, system=system, messages=messages,
-            schema=schema, tools=tools, tool_choice=tool_choice,
-            reasoning_effort=reasoning_effort, client=used,
-            on_text=emit if on_text is not None else None,
-        ))
-    except asyncio.CancelledError:
-        # 只放开自己这张探测票。取消不是厂商失败，不记成功也不记失败。
-        breaker.release(ticket)
-        raise
-    except Exception as exc:
-        error = _transport_error(exc, brand=brand, model_name=model_name, client=used)
-        _record_breaker(brand, error, ticket)
-        _fail(
-            ledger, brand=brand, model_name=model_name, system=system, messages=messages,
-            schema=schema, tools=tools, client=used, started=started, error=error, purpose=purpose,
-            cause=exc,
-        )
-        raise
+        for attempt in (1, 2):
+            try:
+                carried = await _wait(_invoke(
+                    brand=brand, model_name=model_name, kind=kind, expect=expect,
+                    temperature=temperature, top_p=top_p, system=system, messages=messages,
+                    schema=schema, tools=tools, tool_choice=tool_choice,
+                    reasoning_effort=reasoning_effort, client=used,
+                    on_text=emit if on_text is not None else None,
+                ))
+                break
+            except asyncio.CancelledError as exc:
+                # 取消只释放探测票，不改变厂商健康统计；审计记录仍必须结束。
+                breaker.release(ticket)
+                reason = exc.args[0] if exc.args and isinstance(exc.args[0], RunStopped) else RunStopped(cancelled=True)
+                _cancelled(
+                    ledger, brand=brand, model_name=model_name, system=system, messages=messages,
+                    schema=schema, tools=tools, started=started, purpose=purpose, reason=reason,
+                )
+                raise
+            except Exception as exc:
+                error = _transport_error(exc, brand=brand, model_name=model_name, client=used)
+                phase, _chain = _network_detail(error)
+                if attempt == 1 and phase in {"connect", "tls"}:
+                    log.info(
+                        "model.connect_retry trace_id=%s model=%s phase=%s",
+                        None if ledger is None else ledger.trace_id, model_name, phase,
+                    )
+                    continue
+                _record_breaker(brand, error, ticket)
+                _fail(
+                    ledger, brand=brand, model_name=model_name, system=system, messages=messages,
+                    schema=schema, tools=tools, client=used, started=started, error=error, purpose=purpose,
+                    cause=exc,
+                )
+                raise
     finally:
         held.release()
 

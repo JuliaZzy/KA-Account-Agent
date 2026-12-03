@@ -59,7 +59,8 @@ async def execute_task(db: Database, llm: Any, run: dict[str, Any]) -> dict[str,
         report_tool = replace(registry.get(name), fn=report_handler)
         return await execute_tool(report_tool, {}, {}, required=True)
     tool = registry.find(name)
-    args = _arguments_for(payload, list(session.get("history") or []))
+    parameters = tool.parameters if tool is not None else None
+    args = _arguments_for(payload, list(session.get("history") or []), parameters)
     step = db.insert_step(run["id"], StepType.TOOL, step_name(StepType.TOOL, name), args)
     step_id = None if step is None else step["id"]
     if tool is None:
@@ -296,7 +297,16 @@ def _documents(items: Any) -> list[tuple[str, bytes]]:
     return documents
 
 
-def _arguments_for(payload: dict[str, Any], history: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def _arguments_for(
+    payload: dict[str, Any],
+    history: list[dict[str, Any]] | None = None,
+    parameters: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """按工具 schema 补参数。只写入 properties 里声明过的键。
+
+    用户原话以前会无条件放进 message。socialcrawl_find 只接受 task、platform、limit，
+    多出来的 message 会被整次拒绝。
+    """
     args = dict(payload.get("input") or {}) if isinstance(payload.get("input"), dict) else {}
     prior = [item for item in (payload.get("prior") or []) if isinstance(item, dict)]
     name = str(payload.get("name") or payload.get("tool_name") or "")
@@ -310,11 +320,18 @@ def _arguments_for(payload: dict[str, Any], history: list[dict[str, Any]] | None
             args["body"] = translated
     elif name == "web_search":
         args["query"] = _web_query(args, str(payload.get("message") or ""), history or [])
-    if "message" not in args and payload.get("message"):
+    if _schema_has(parameters, "message") and "message" not in args and payload.get("message"):
         asked = args.get("question") or args.get("text")
         if not asked:
             args["message"] = payload.get("message")
     return args
+
+
+def _schema_has(parameters: dict[str, Any] | None, key: str) -> bool:
+    if not isinstance(parameters, dict):
+        return False
+    props = parameters.get("properties")
+    return isinstance(props, dict) and key in props
 
 
 _TOPIC_FILLER = (

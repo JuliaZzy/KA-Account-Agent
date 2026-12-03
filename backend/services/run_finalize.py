@@ -1,6 +1,6 @@
 """服务层统一收尾：数据库写入终态后，再按真实结果执行通知与后置操作。
 
-标题、父任务通知和失败对话在事务外执行；对账单独通知父任务，不重复安排其他后置动作。
+标题补排、父任务通知和失败对话在事务外执行；对账单独通知父任务，不重复安排其他后置动作。
 """
 
 from __future__ import annotations
@@ -10,18 +10,22 @@ from typing import Any
 
 from ..db import Database
 from ..db.outcome import Outcome
-from ..repositories.run_repository import RUN_TERMINAL_STATUSES, find_agent_run_by_id
+from ..repositories.run_repository import find_agent_run_by_id
 
 log = logging.getLogger(__name__)
 
 
 def _maybe_schedule_title(db: Database, run_id: str) -> None:
+    """首条聊天入队即排标题，终态保留幂等补排；标题失败不阻塞聊天与父任务通知。"""
     row = find_agent_run_by_id(db, run_id)
-    if row is None or row["status"] not in RUN_TERMINAL_STATUSES:
+    if row is None:
         return
     from .session_title import schedule_title_refine
 
-    schedule_title_refine(db, row)
+    try:
+        schedule_title_refine(db, row)
+    except Exception:
+        log.warning("标题任务入队失败 run_id=%s", run_id, exc_info=True)
 
 
 def _remember_failed_chat(db: Database, run_id: str, error: dict[str, Any]) -> None:

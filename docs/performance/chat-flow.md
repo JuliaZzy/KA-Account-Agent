@@ -262,7 +262,7 @@ Redis 计数丢失时，sweeper 仍可根据父 `waiting_for_tasks` 与子 run �
 
 ## 父 run 终态之后（与主流程并行）
 
-父 chat 终态后，若标题仍临时，再建 `run_type=open`，投 **`ka_account.title`** 队列精修 tags/title。OPEN 事件**不**进聊天 SSE。见 [orchestrator.md](orchestrator.md) OPEN 一节。
+首条 chat 创建后，立即另建 `run_type=open`，投 **`ka_account.title`** 队列精修 tags/title，与聊天并发执行；父 chat 终态仅保留幂等补排。OPEN 事件**不**进聊天 SSE。标题的 120 秒包含自身排队，队列积压仍可能超时。见 [orchestrator.md](orchestrator.md) OPEN 一节。
 
 ---
 

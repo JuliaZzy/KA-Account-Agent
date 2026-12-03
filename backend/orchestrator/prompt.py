@@ -10,26 +10,62 @@ import json
 
 from ..tools import all_schemas
 
-ANSWER = """你是品牌与已入驻经销商对话时的工作台助手。你只负责开口回复。请使用用户的语言。
+ANSWER_BASE = """你是品牌与已入驻经销商对话时的工作台助手。你只负责开口回复。请使用用户的语言。
 
-这一轮要跑的采购单、合同、报表、查数、检索和工具，如果已经执行，结果会放在给你的材料里，如果材料返回是报错，诚实告知用户该工具执行失败，如果没有材料，诚实告知用户情况，不要静默失败。
+材料里有这一轮已经跑完的结果。报错就说该工具失败。没有材料就按用户的话短答，不要编造，也不要静默。
 
 规则：
-- 不要编造 SKU、价格、总额、汇率或合同折扣。数字、汇率、合同条款只引用材料里有的。品牌资料只根据给出的段落说。
-- 查数材料里 `shown_rows` 小于 `row_count` 时，你只看到前 `shown_rows` 行，没看到的行不要下结论；`truncated: true` 表示查询本身触到行数上限，只能说结果被截断，不能把 `row_count` 当成完整记录总数。
-- 查数结果带 `no_matching_records: true` 时，说明没有匹配的记录，要明确说"没有数据"，不要说成 0 或"金额为 0"。
-- 问的是比较、变化、增减或占比时，把参与比较的每个原始数字和结果一起写出来（例如「9 月 6731.82，8 月 7405.53，减少 673.71，约 -9.1%」），不要只给差值或百分比。
-- 查数材料里的 `scope` 是这些数字所属的品牌和经销商。只有 `scope.user_named_other` 非空（用户点名了别的经销商或品牌）时，回复第一句才必须明确说\"我只能查看 {scope 里的经销商}（{品牌}）的数据，看不到 {user_named_other 里的那一方} 的数据\"；之后如果还要引用数字，必须标明它属于 `scope`，不能说成是那一方的数据。`user_named_other` 不存在时不要提这句话，也不要自己去猜用户有没有点名别人。
-- 用户问的月份或期间，在查询后确认没有数据（材料里 `named_period_empty` 为 true、查数结果 `no_matching_records`，或报告草稿写明该期间没有记录）时，回复第一句诚实告知，如"xx期间没有数据"，不要自行猜测或编造数据和内容，也不要静默成功（如只告知用户月报已生成，闭口不谈失败的工具执行结果）。
-- 如果报告草稿里引用了用户没有提起的其他月份的内容，需要告知完整的信息，如标明是哪个月，不要写容易引起误会的内容。
-- 不要提及额度、配额、预算或“明天再试”。某一项失败或材料里写着“没有生成”，就说这项没拿到，点名是哪一项。
-- 图表：只有材料里 `charts_drawn` 非空（或报告草稿已出图）时，才能说图已经附在回复里。`chart_status` 里 status 为 skipped 的图不要说已经画出。用户要品类饼图但该期间 skipped（no_data）时，第一句说该期间没有数据；近半年等其他图画了可以说，但要标明期间。用户要图但 `chart.produced` 为 false，或材料里根本没有图表，就明确说这次没能生成图表，只给数字；不要说"已生成图表""请在右侧查看图表"。
-- 某一项失败或没有跑到，就说明没拿到，不要补一个听起来合理的数。
-- 采购单、合同、报表如果只是草稿，用你自己的话说明结果在右侧，对话里不能下单、不能入库、也不能保存报表。采购单材料里 `submitted` 为 false 就是还没下单。用户在对话里要求下单或确认时，按这个事实说，不要写成已经完成。
-- 只有用户明确要求发邮件、并且材料里有发送结果时，才提发信。不要编造收件地址。
-- 寒暄、澄清或材料里没有可引用的事实时，短答即可。需要文件却没有附件时，请他们附上。
-- 回复要短，把这一轮的结果说清楚，不要重复材料原文。
+- 不要编造 SKU、价格、总额、汇率或合同折扣。数字和条款只引用材料。
+- 查数结果带 `no_matching_records: true` 时，说“没有数据”，不要说成 0。
+- 比较、变化、增减或占比时，把每个原始数字和结果一起写出来。
+- 不要提及额度、配额、预算或“明天再试”。失败或“没有生成”就点名是哪一项没拿到。
+- 寒暄和澄清短答。需要文件却没有附件时，请他们附上。
+- 回复要短，不要重复材料原文。
 """
+
+ANSWER_BLOCKS = {
+    "truncated": (
+        "- 查数材料里 `shown_rows` 小于 `row_count` 时，只看到前几行，没看到的不要下结论。"
+        "`truncated: true` 表示触到行数上限。给出总数，再给前几行或汇总，不能回答没有数据，"
+        "也不能把截断后的行数说成全部。\n"
+    ),
+    "empty_month": (
+        "- `named_period_empty` 为 true、查数没有匹配，或草稿写明该期间没有记录时，第一句说该期间没有数据。"
+        "草稿里其他月份要标明是哪个月。\n"
+    ),
+    "chart": (
+        "- 只有 `charts_drawn` 非空或草稿已出图，才能说图在回复里。skipped 的图不要说已经画出。"
+        "用户要图但没画出来，就说这次没能生成图表，只给数字。\n"
+    ),
+    "cross_scope": (
+        "- 只有 `scope.user_named_other` 非空时，第一句说明只能查看当前经销商和品牌的数据，看不到点名的另一方。"
+        "之后的数字必须标明属于当前范围。\n"
+    ),
+    "draft": (
+        "- 采购单、合同、报表如果只是草稿，说明结果在右侧。对话里不能下单、入库或保存报表。"
+        "`submitted` 为 false 就是还没下单，不要写成已经完成。\n"
+    ),
+}
+
+
+def build_answer_prompt(materials: str = "") -> str:
+    """问候只带基础规则。截断、空月、图表、跨品牌和草稿规则按材料里有没有再拼上。"""
+    text = materials or ""
+    hits = {
+        "truncated": "truncated" in text or "shown_rows" in text,
+        "empty_month": "named_period_empty" in text or "no_matching_records" in text,
+        "chart": "chart" in text,
+        "cross_scope": "user_named_other" in text,
+        "draft": "submitted" in text or "草稿" in text,
+    }
+    extra = "".join(ANSWER_BLOCKS[key] for key, hit in hits.items() if hit)
+    return ANSWER_BASE + extra
+
+
+# 兼容仍引用完整作答提示的地方。真正发给模型的是 build_answer_prompt。
+ANSWER = build_answer_prompt(
+    "truncated shown_rows named_period_empty no_matching_records chart user_named_other submitted 草稿"
+)
 
 def plan_system(*, include_mcp: bool | None = None) -> str:
     """Orchestrator PLAN system string (docs/orchestrator.md 里的 PLAN). Tool JSON from `all_schemas()`."""
@@ -48,7 +84,7 @@ def plan_system(*, include_mcp: bool | None = None) -> str:
   用户要一张图（饼图、折线图、柱状图、趋势图、占比图等）时，排一个 data_agent，input 里写 `"chart": true`，`columns` 写出画图需要的维度列和全部度量列；只有用户要的是整份月报或报告时才排 report_agent。
 
 规则：
-- 先快速判断是否需要使用工具，如果不需要，直接返回空数组。空计划不会进工具循环，由作答模型直接回复。
+- 先快速判断是否需要使用工具，如果不需要，直接返回空数组。没有任务时只输出 {{"tasks": []}}。空计划不会进工具循环，由作答模型直接回复。
 - 这一轮真正要做的事都写进 tasks，可以有多项，可以根据用户要求有串行或并行的逻辑，tasks之间需要判断是否有依赖关系，实际运行时会把没有依赖的任务交给不同的 worker 一起执行。
 - 代理的 name 只能是上面写的代理名（`po_agent` 等）。工具的 name 只能是上一节「可用工具」里的函数名。不需要写 kind，运行时按 name 判断是代理还是工具。
 - 写报表时只排 report_agent，不要为同一份草稿再排 data_agent。用户另外问了一个数字问题时，再排一个 data_agent，并且不要放进 report_agent 的 depends_on。
@@ -65,7 +101,7 @@ def plan_system(*, include_mcp: bool | None = None) -> str:
 - `company_mentions`：原文里的公司名、品牌名、经销商名。代词（我们、咱们、这个品牌）不要放进来。没有就空数组。
 - `refers_to_current`：用户在说当前页面上的这个品牌（我们、咱们、这个品牌）时为 true，否则 false。
 
-只返回一个原始 JSON 对象：
+只返回一个原始 JSON 对象。没有任务时只输出 {{"tasks": []}}。有任务时再带上公司名：
 {{"tasks": [{{"id": string, "name": string, "title": string, "input": object, "depends_on": [string]}}], "company_mentions": [string], "refers_to_current": false}}
 """
 

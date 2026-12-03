@@ -1,10 +1,7 @@
-"""Provisional chat titles and deferred OPEN refine on the title queue.
+"""首条消息先显示临时标题，再与聊天并行投递独立的 OPEN 精修任务。
 
-Enqueue writes a truncated first message (or attachment name) immediately so the
-sidebar has text. The OPEN run is created only after the parent chat reaches a
-terminal status, then published to ``ka_account.title`` so chat workers never
-run it. When global chat load is high, the title worker retries with jitter;
-after three busy retries it keeps the provisional title.
+标题队列使用 ka_account.title，不占聊天执行名额；每个会话用数据库幂等键只建一条。
+聊天终态仍可补排漏掉的标题任务。高负载时标题让位，忙碌重试用尽后保留临时标题。
 """
 
 from __future__ import annotations
@@ -34,7 +31,7 @@ TITLE_RETRY_MAX_SECONDS = 30.0
 
 
 def provisional_title(message: str, attachments: list[str] | None = None) -> str:
-    """Sidebar title before the model refine. Keep it short and language-agnostic."""
+    """精修前用短文本填充侧栏，不依赖消息语言。"""
     text = " ".join((message or "").split())
     if text:
         return text[:80]
@@ -77,8 +74,9 @@ def apply_provisional_title(
     message: str,
     attachments: list[str] | None = None,
 ) -> str | None:
-    """Set the session title from the first message when it is still empty."""
-    if session.get("title"):
+    """仅为空标题填入首条消息，重新读库以免旧会话快照覆盖已经精修的标题。"""
+    current = db.session(str(session["id"])) or session
+    if current.get("title"):
         return None
     title = provisional_title(message, attachments)
     db.update_session(str(session["id"]), title=title)
@@ -87,7 +85,7 @@ def apply_provisional_title(
 
 
 def title_capacity_busy(db: Database) -> bool:
-    """True when running chat parents are at or above 80% of the global gate."""
+    """顶层聊天运行数达到全局名额的八成时，让标题等待。"""
     cap = limits().global_running
     if cap <= 0:
         return False
@@ -99,10 +97,8 @@ def title_retry_countdown() -> float:
 
 
 def schedule_title_refine(db: Database, chat_run: dict[str, Any]) -> dict[str, Any] | None:
-    """Create the OPEN run after a chat parent reaches a terminal status."""
+    """聊天创建后即可精修；终态补排复用同一个会话幂等键。"""
     if chat_run.get("run_type") != RunType.CHAT or chat_run.get("owner_run_id"):
-        return None
-    if chat_run.get("status") not in {"succeeded", "failed", "cancelled"}:
         return None
     payload = chat_run.get("input_json") if isinstance(chat_run.get("input_json"), dict) else {}
     session_id = str(payload.get("session_id") or "")
@@ -116,7 +112,7 @@ def schedule_title_refine(db: Database, chat_run: dict[str, Any]) -> dict[str, A
         return None
     current = str(session.get("title") or "")
     if current and current != provisional:
-        # User (or another writer) already replaced the provisional title.
+        # 用户或其他写入方已替换临时标题，后续精修不能覆盖。
         clear_provisional(session_id)
         return None
     attachments = [name for name in (payload.get("attachments") or []) if isinstance(name, str)]

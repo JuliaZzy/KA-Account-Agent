@@ -210,10 +210,14 @@ n = scalar(c)
 assert n > 50, "must exceed the 50 rows a prompt carries"
 c["expected"] = {"line_count": n}
 check(c, "numbers_present")["values"] = [float(n)]
+c["checks"].append({
+    "type": "lists_detail_rows", "values": [float(n)], "min_lines": 3, "hard": True,
+})
 c["tags"] = ["hard", "truncation", "prompt-view", "dev"]
 c["notes"] = (f"陷阱：明细行共 {int(n)} 行，既超过提示里能放的 50 行，也超过系统默认 LIMIT 100 和上限 200；"
               "回答必须给出总行数，不能声称列出了全部（用 50/80 做触顶实验时同样成立）。"
-              "一个品牌只有 8 个产品，所以不能用“列出所有产品”触发。")
+              "一个品牌只有 8 个产品，所以不能用“列出所有产品”触发。"
+              "口径变更（记录 40）：只报总行数、不列出至少 3 个采购单号，硬检查失败。")
 
 # t2s-28 control: one category, eight products
 c = cases["t2s-28"]

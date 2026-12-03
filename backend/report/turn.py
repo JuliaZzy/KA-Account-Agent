@@ -43,6 +43,7 @@ from .charts import (
     chart_user_hint,
     decision_period,
     pie_category_question,
+    single_row_to_long,
     skip_note,
     skip_reason,
     validate_chart,
@@ -1037,6 +1038,11 @@ async def _chart_one_async(
     )
     rows = item.result.full_rows if item.result.full_rows is not None else item.result.rows
     columns = item.result.columns or _column_names(rows)
+    if len(rows) == 1 and isinstance(rows[0], dict):
+        long_rows = single_row_to_long(columns, rows[0])
+        if long_rows is not None:
+            rows = long_rows
+            columns = ["name", "value"]
     if not item.result.ok:
         reason = "no_data"
         return [], [], replace(pending, reason=reason, note=skip_note(role, reason, period))

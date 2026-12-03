@@ -15,7 +15,7 @@ from ..text2sql.text2sql import no_matching_records
 from .analyze import column_kinds, value_kind
 from .metrics import period_from_message, uses_purchase_orders
 
-ChartRole = Literal["pie_category", "trend", "bar"]
+ChartRole = Literal["pie_category", "trend", "bar", "bar_category"]
 
 _PERIOD_AXIS = re.compile(
     r"^(?:20\d{2})(?:-(?:0[1-9]|1[0-2])|年(?:0?[1-9]|1[0-2])月?)$"
@@ -30,6 +30,7 @@ _TREND_MARKERS = (
     "近六", "近五", "近半", "六个报告期", "五个报告期",
     "按月", "按报告期", "各月", "趋势",
 )
+_BAR_MARKERS = ("柱状", "条形", "对比")
 
 
 @dataclass(frozen=True)
@@ -67,15 +68,33 @@ def wants_category_pie(message: str) -> bool:
     return has_category and has_pie
 
 
-def chart_role(question: str, message: str = "") -> ChartRole:
-    """Tag the query the planner already wrote. The model does not emit this field."""
-    text = question or ""
+def _has_category(text: str) -> bool:
     folded = text.casefold()
-    if any(marker in text or marker in folded for marker in _CATEGORY_MARKERS):
+    return any(marker in text or marker in folded for marker in _CATEGORY_MARKERS)
+
+
+def _explicit_role(text: str) -> ChartRole | None:
+    """这一段文字自己点名的图型。品类但没点名图型时不在这里决定。"""
+    if wants_category_pie(text):
         return "pie_category"
+    if any(marker in text for marker in _BAR_MARKERS):
+        return "bar_category" if _has_category(text) else "bar"
     if any(marker in text for marker in _TREND_MARKERS):
         return "trend"
-    del message
+    return None
+
+
+def chart_role(question: str, message: str = "") -> ChartRole:
+    """这一问自己写了图型就用它。用户原话里的图型只改品类题；产品题保持原来的柱状。"""
+    question = question or ""
+    chosen = _explicit_role(question)
+    if chosen is not None:
+        return chosen
+    if _has_category(question):
+        from_message = _explicit_role(message or "")
+        if from_message in {"bar", "bar_category"}:
+            return "bar_category"
+        return "pie_category"
     return "bar"
 
 
@@ -101,11 +120,40 @@ def decision_period(question: str, message: str) -> str | None:
     return period_from_message(question) or period_from_message(message)
 
 
+def single_row_to_long(columns: list[str], row: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """一行里的多个同单位数字转成 name/value，才能画对比柱。单位不同就返回 None。"""
+    numeric: list[str] = []
+    for column in columns:
+        value = row.get(column)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            if value not in (None, ""):
+                return None
+            continue
+        numeric.append(column)
+    if len(numeric) < 2:
+        return None
+    units = {_measure_unit(column) for column in numeric}
+    if "count" in units and "money" in units:
+        return None
+    return [{"name": column, "value": row[column]} for column in numeric]
+
+
+def _measure_unit(name: str) -> str:
+    folded = name.casefold()
+    count = any(marker in folded or marker in name for marker in ("qty", "quantity", "case", "箱", "count", "boxes"))
+    money = any(marker in folded or marker in name for marker in ("amount", "total", "revenue", "金额", "sales", "price", "额"))
+    if count and not money:
+        return "count"
+    if money and not count:
+        return "money"
+    return "number"
+
+
 def skip_reason(role: ChartRole, rows: list[dict[str, Any]], columns: list[str]) -> str | None:
     """Why this dataset should not go to the chart model. None means draw it."""
     if no_matching_records(rows) or not column_kinds(rows):
         return "no_data"
-    if role == "pie_category" and category_column(rows, columns) is None:
+    if role in ("pie_category", "bar_category") and category_column(rows, columns) is None:
         return "bad_dimension"
     if role == "trend" and time_column(rows, columns) is None:
         return "bad_dimension"
@@ -124,6 +172,8 @@ def skip_note(role: ChartRole, reason: str, period: str | None) -> str:
 
 
 def chart_user_hint(role: ChartRole, message: str) -> str:
+    if role == "bar_category":
+        return "按这一次查询结果画一张品类柱状图。横轴必须是查询结果里的品类。金额和箱数分成两个系列。不要画成饼图。最多一张。"
     if role == "pie_category":
         return "按这一次查询结果画一张品类饼图。扇区名称必须是查询结果里的品类，不要用产品名称。最多一张。"
     if role == "trend":
@@ -175,7 +225,7 @@ def validate_chart(
     labels = _chart_labels(chart)
     if not labels:
         return "bad_dimension"
-    if role == "pie_category":
+    if role in ("pie_category", "bar_category"):
         column = category_column(rows, columns)
         if column is None:
             return "bad_dimension"
@@ -200,6 +250,8 @@ def validate_chart(
 def _allowed_types(role: ChartRole, message: str) -> set[str]:
     if role == "pie_category":
         return {"pie"}
+    if role == "bar_category":
+        return {"bar", "horizontal_bar"}
     if role == "trend":
         return {"line", "bar"}
     allowed = {"bar", "horizontal_bar", "line"}

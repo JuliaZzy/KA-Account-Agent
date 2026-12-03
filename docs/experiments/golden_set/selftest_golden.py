@@ -19,6 +19,7 @@ def good(c):
     for k in c["checks"]:
         t = k["type"]
         if t == "numbers_present": ans.append(" ".join(f"{v:,.2f}" for v in k["values"]))
+        if t == "lists_detail_rows": ans.append("PO-1 PO-2 PO-3 " + " ".join(f"{v:,.2f}" for v in k.get("values") or []))
         if t == "text_contains_all": ans.append(" ".join(k["values"]))
         if t == "text_contains_any": ans.append(k["values"][0])
         if t == "text_contains_groups": ans.append(" ".join(g[0] for g in k["groups"]))

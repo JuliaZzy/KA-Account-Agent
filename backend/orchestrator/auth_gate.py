@@ -57,6 +57,21 @@ def wrong_context_msg(brand_name: str) -> str:
     return f"该问题涉及 {brand_name}，请切换到 {brand_name} 页面后再咨询。"
 
 
+def canonical_brand_name(name: str, aliases: dict[str, str]) -> str:
+    """中文别名换成目录里的品牌名。没有别名时原样返回。"""
+    folded = " ".join(str(name).split())
+    return aliases.get(folded, folded)
+
+
+def alias_names_in_text(message: str, aliases: dict[str, str]) -> list[str]:
+    """问句里出现别名时，补上目录名。规划没抽出这个名字也要能鉴权。"""
+    found: list[str] = []
+    for alias, canonical in aliases.items():
+        if _in_message(alias, message) and canonical not in found:
+            found.append(canonical)
+    return found
+
+
 def _norm(value: str) -> str:
     text = unicodedata.normalize("NFKC", value).casefold()
     return _NON_WORD.sub("", text)
@@ -210,9 +225,11 @@ def authorize(db: Database, session: dict[str, Any], message: str, mentions: lis
         raise ValueError("chat session has no partnership")
     related = db.auth_related_brands(partnership.distributor_id)
     distributors = db.auth_distributors()
+    aliases = db.auth_alias_map()
     in_text = [row["name"] for row in db.auth_brands_in_text(message) if _in_message(row["name"], message)]
     in_text.extend(row["name"] for row in distributors if _in_message(row["name"], message))
-    surfaces = _surfaces(mentions, in_text)
+    in_text.extend(alias_names_in_text(message, aliases))
+    surfaces = _surfaces([canonical_brand_name(name, aliases) for name in mentions], in_text)
     return decide(
         surfaces,
         candidates_for=db.auth_brand_candidates,

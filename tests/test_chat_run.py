@@ -63,15 +63,20 @@ def test_closing_the_stream_leaves_the_run_queued(db):
     assert run["status"] == "succeeded"
 
 
-def test_enqueue_sets_provisional_title_without_open_run(db):
+def test_enqueue_sets_provisional_title_and_queues_independent_open_run(db):
     db.upsert_user("u-a", "dist-1", "Ada")
     session = new_session(db, "ps-1", "u-a")
     run = enqueue_chat_run(db, session, "hello from the first message")
     assert db.session(session["id"])["title"] == "hello from the first message"
     assert [row for row in db.find_runs_by_owner(run["id"]) if row["run_type"] == "open"] == []
+    opened = [row for row in db.find_runs_by_parent(run["id"]) if row["run_type"] == "open"]
+    assert len(opened) == 1
+    assert opened[0]["status"] == run["status"] == "queued"
+    assert opened[0]["owner_run_id"] is None
+    assert opened[0]["input_json"]["message"] == "hello from the first message"
 
 
-def test_open_refine_runs_after_chat_terminal(db):
+def test_queued_open_refine_is_not_recreated_after_chat_terminal(db):
     llm = FakeLLM(json_replies=[{"tags": ["po"], "title": "refined title"}], text_reply="Got it.")
     db.upsert_user("u-a", "dist-1", "Ada")
     session = new_session(db, "ps-1", "u-a")

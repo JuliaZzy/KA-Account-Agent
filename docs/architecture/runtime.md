@@ -86,7 +86,10 @@ worker 的 `services/run_execution.py` 守卫在执行期间检查取消和截�
 
 父 run 结束或用户请求取消时，数据库同事务关闭未执行后代、给运行中的所有后代设置取消标记。执行守卫停止协程并等待清理，副作用仍按幂等记录处理；同步 SDK 线程只能等待其传输超时，取消不承诺撤回已发送操作。sweeper 对旧版本遗留活跃后代进行补收。
 
-标题精修在聊天结束后启动，是独立 run，使用 parent_run_id 记录来源，不属于 owner_run_id 的存活任务树。
+首条消息创建聊天 run 后立即另排标题精修，与聊天并发，使用独立的 ka_account.title 队列。
+标题通过 parent_run_id 记录来源，不属于 owner_run_id 的存活任务树，不占聊天执行名额。
+每个会话只创建一个标题任务；聊天终态保留幂等补排，覆盖早期入队失败或旧版本遗留请求。
+120 秒仍从标题任务创建开始计时，包含它自己的排队；提前并发不消除标题队列积压。
 
 ## 4. 模型调用
 
@@ -94,11 +97,19 @@ worker 的 `services/run_execution.py` 守卫在执行期间检查取消和截�
 
 - provider、model、step 和 run；
 - prompt/completion/total Token；
-- usage 来源是厂商实际返回还是本地估算；
+- usage 来源是厂商实际返回、本地估算，还是取消后无法确认的 `unknown`；
 - latency、错误码、重试属性和响应摘要；
 - 估算成本和 Run 预算消耗。
 
 所有 Run 在创建时都会写入最大模型调用次数和最大 Token。预算耗尽时不再请求厂商，记录 `COST_BUDGET_EXCEEDED`。
+
+已经发出 `model.started` 的调用被协程取消时，沿用 `model.failed` 结束事件并标记 `cancelled=true`。
+模型调用、用量记录、未结束步骤的关闭和结束事件在同一事务中提交；事件保留开始时的 `call_id`，
+并关联 `model_call_id`。执行守卫把停止原因传入取消：用户取消记 `RUN_CANCELLED`，期限用尽记
+`COST_BUDGET_EXCEEDED`；模型边界只记录调用停止，Run 本身仍由 worker 的统一出口收尾。
+取消不触发重试、换模型或供应商熔断。完整用量未取得时不挪用客户端上一次的 usage，也不估算未完成的输出，
+按现有计数字段写 0 并标记 `usage_source=unknown`，进入未知用量统计；这些 0 不表示厂商未计费。
+取消收尾落库失败会回滚整笔记录并记日志，原始取消继续向上传播。
 
 本地模型并发槽位不足和厂商 429/5xx/超时是两类问题：前者释放 Run lease 后回队列，后者保留原生 SDK/HTTP 异常，由统一注册表、Retry-After 和熔断策略处理。详细规则见 [`errors.md`](errors.md)。
 
