@@ -1525,6 +1525,9 @@ def test_the_monitor_lists_one_org_and_reads_the_ledger(make_db):
     listed = client.get("/runs", headers=HEADERS)
     assert listed.status_code == 200
     assert [row["id"] for row in listed.json()] == [run_id]
+    assert listed.headers["x-total-count"] == "1"
+    assert client.get("/runs", params={"limit": 101}, headers=HEADERS).status_code == 422
+    assert client.get("/runs", params={"offset": -1}, headers=HEADERS).status_code == 422
     assert client.get("/runs", params={"status": "succeeded"}, headers=HEADERS).json() == []
     assert client.get("/runs", params={"user_id": "user-1"}, headers=HEADERS).json()[0]["id"] == run_id
     assert client.get("/runs", headers={"X-User-Id": "user-2"}).json() == []
@@ -1568,3 +1571,96 @@ def test_the_monitor_lists_one_org_and_reads_the_ledger(make_db):
     assert {item["id"] for item in failed["runbooks"]} == {
         "queue", "stuck", "side_effect", "model", "migration",
     }
+
+
+def test_list_runs_offset_skips_newer_rows(make_db):
+    db = _db(make_db, "run-pages")
+    client = TestClient(create_app(db))
+    ids = []
+    for index in range(3):
+        created = client.post(
+            "/runs",
+            json={**BODY, "idempotency_key": f"po:page:{index}"},
+            headers=HEADERS,
+        )
+        assert created.status_code == 201
+        ids.append(created.json()["id"])
+    newest_first = list(reversed(ids))
+    page = client.get("/runs", params={"limit": 1, "offset": 1}, headers=HEADERS)
+    assert page.status_code == 200
+    assert page.headers["x-total-count"] == "3"
+    assert [row["id"] for row in page.json()] == [newest_first[1]]
+    tail = client.get("/runs", params={"limit": 2, "offset": 2}, headers=HEADERS)
+    assert [row["id"] for row in tail.json()] == [newest_first[2]]
+
+
+def _running(db, org_id: str, user_id: str, key: str, *, owner_run_id: str | None = None) -> dict:
+    run, created = db.create_agent_run(
+        org_id, user_id, "po", key, {"message": key}, owner_run_id=owner_run_id,
+    )
+    assert created
+    assert db.claim_chat_turn(run["id"], "worker-a", utcnow() + timedelta(minutes=5)) is not None
+    return run
+
+
+def _fail(db, run_id: str) -> None:
+    assert db.finalize_run_row(
+        run_id,
+        Outcome(kind="failed", error={"kind": "permanent", "code": "TIMEOUT", "message": "timed out"}, reason="permanent"),
+        allowed_from=frozenset({RunStatus.RUNNING}),
+    ) is not None
+
+
+def _succeed(db, run_id: str) -> None:
+    assert db.finalize_run_row(
+        run_id, Outcome(kind="succeeded"), allowed_from=frozenset({RunStatus.RUNNING}),
+    ) is not None
+
+
+def test_run_notices_count_parent_runs_from_the_last_hour(make_db):
+    from sqlalchemy import text
+
+    db = _db(make_db, "run-notices")
+    client = TestClient(create_app(db))
+    failed = _running(db, "org-1", "user-1", "notice-failed")
+    _fail(db, failed["id"])
+
+    warned = _running(db, "org-1", "user-1", "notice-warned")
+    child = _running(db, "org-1", "user-1", "notice-child", owner_run_id=warned["id"])
+    step = db.insert_step(child["id"], "tool", "lookup", {})
+    assert db.finish_step(step["id"], "failed", error={"message": "lookup failed"}) is not None
+    _succeed(db, child["id"])
+    _succeed(db, warned["id"])
+
+    mcp = _running(db, "org-1", "user-1", "notice-mcp")
+    mcp_step = db.insert_step(mcp["id"], "tool", "search", {})
+    assert db.insert_tool_call(
+        mcp["id"], mcp_step["id"], tool_name="socialcrawl_find", args={},
+        result={"ok": True, "data": {"text": "MCP error -32602: Invalid arguments"}},
+        status="succeeded", idempotency_key="notice-mcp-call", latency_ms=1,
+    ) is not None
+    _succeed(db, mcp["id"])
+
+    quiet = _running(db, "org-1", "user-1", "notice-quiet")
+    quiet_step = db.insert_step(quiet["id"], "tool", "search", {})
+    assert db.insert_tool_call(
+        quiet["id"], quiet_step["id"], tool_name="socialcrawl_find", args={},
+        result={"ok": True, "data": {"text": "done"}},
+        status="succeeded", idempotency_key="notice-quiet-call", latency_ms=1,
+    ) is not None
+    _succeed(db, quiet["id"])
+
+    stale = _running(db, "org-1", "user-1", "notice-stale")
+    _fail(db, stale["id"])
+    with db.engine.begin() as conn:
+        conn.execute(text(
+            "UPDATE agent_runs SET created_at = now() - interval '2 hours' WHERE id = :id"
+        ), {"id": stale["id"]})
+
+    other = _running(db, "org-2", "user-2", "notice-other")
+    _fail(db, other["id"])
+
+    body = client.get("/runs/notices", headers=HEADERS)
+    assert body.status_code == 200
+    assert body.json() == {"warnings": 2, "errors": 1, "window_hours": 1}
+    assert client.get("/runs/notices", headers={"X-User-Id": "user-2"}).json()["errors"] == 1

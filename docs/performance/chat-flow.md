@@ -72,7 +72,7 @@ Redis 在这里有三件事，不要混：
 
 `dispatch_pending` 对每个到期的 `pending` outbox **分两阶段**（故意不在一个事务里，见 [run.md](run.md)）：
 
-1. **事务外**：`execute_run.apply_async` 把消息写入 **Celery broker**（聊天队列 `ka_account`；OPEN 标题精修走 `ka_account.title`）。
+1. **事务外**：`execute_run.apply_async` 把消息写入 **Celery broker**。聊天走 `ka_account`；OPEN 标题精修走 `ka_account.title`；查数和联网检索走 `ka_account.child`。等子任务结束的父任务以优先级 0 回到 `ka_account`，新请求是优先级 9；高优先级里已经有 2 个在等时，这条恢复也走 9。等用户确认后回来的不插队。
 2. **Postgres 事务**（`mark_outbox_dispatched`）：
    - 对 **`agent_runs` 行 `SELECT … FOR UPDATE`（仅加锁，不改 `status`）**，再锁 outbox 行，避免与 worker 改状态死锁；
    - **`outbox_jobs`**：`pending` → `dispatched`，写 `dispatch_at`；

@@ -22,6 +22,10 @@ log = logging.getLogger(__name__)
 
 TITLE_QUEUE = "ka_account.title"
 DEFAULT_QUEUE = "ka_account"
+# 查数和联网检索不跟聊天父任务抢同一组 worker。
+CHILD_QUEUE = "ka_account.child"
+# 高优先级列表里最多先排这么多个恢复任务，其余跟新请求一起走。
+RESUME_AHEAD_CAP = 2
 PROVISIONAL_KEY = "session:title_provisional:{session_id}"
 PROVISIONAL_TTL_SECONDS = 7 * 24 * 3600
 TITLE_BUSY_RATIO = 0.8

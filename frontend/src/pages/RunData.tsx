@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 
-import { api } from "../api";
+import { api, listRunsPage, RUN_LIST_PAGE } from "../api";
 import { DeadLetterActions, type DeadLetter } from "../dead-letters";
 import { useDesk } from "../desk";
 import { clip, columnChoices, failedChoiceValues, failureReason, isFailedRow, rowMatchesFilters, runNoticeCounts, visibleRunTree } from "../format";
+import { RunTimeline } from "./RunTimeline";
 import { Badge, DataTable, PageHead, Tabs } from "../ui";
 
 type RunAlert = {
@@ -208,6 +209,36 @@ function AlertList({ alerts, onOpen }: { alerts: RunAlert[]; onOpen: (id: string
   );
 }
 
+const LIST_KEYS = [
+  "id", "status", "alerts", "runType", "sessionId", "sessionName", "orgName", "userName", "createdLabel", "endedLabel",
+] as const;
+
+function alertFilterText(alerts: RunAlert[]): string {
+  if (!alerts.length) return "";
+  return alerts.map((alert) => {
+    const body = alert.message && alert.message !== alert.code ? `${alert.code} · ${alert.message}` : alert.code;
+    return alert.tool_name ? `${body} · ${alert.tool_name}` : body;
+  }).join("\n");
+}
+
+function listRecord(row: ListedRun): Record<string, unknown> {
+  const failed = row.status === "failed" || row.alerts.some((alert) => alert.level === "error");
+  return {
+    id: row.id,
+    status: row.status,
+    alerts: alertFilterText(row.alerts),
+    runType: row.runType,
+    sessionId: row.sessionId,
+    sessionName: row.sessionName,
+    orgName: row.orgName,
+    userName: row.userName,
+    createdLabel: row.createdLabel,
+    endedLabel: row.endedLabel,
+    // 沿用表内筛选的标红：只出现在失败行上的取值标红。
+    error_json: failed ? { failed: true } : null,
+  };
+}
+
 function matches(row: ListedRun, query: string): boolean {
   if (!query) return true;
   const haystack = [
@@ -235,29 +266,55 @@ export function RunDataPage() {
   const [trace, setTrace] = useState<Trace | null>(null);
   const [tab, setTab] = useState<string>(TAB_META[0].label);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [cursor, setCursor] = useState({ userId: "", offset: 0 });
+  const [total, setTotal] = useState(0);
+  const offset = cursor.userId === userId ? cursor.offset : 0;
   const [query, setQuery] = useState("");
   const [openParents, setOpenParents] = useState<Set<string>>(new Set());
   const [filters, setFilters] = useState<Record<string, string[]>>({});
+  const [listFilters, setListFilters] = useState<Record<string, string[]>>({});
   const runId = search.get("run_id") ?? "";
+  const view = search.get("view") === "timeline" ? "timeline" : "tables";
 
   useEffect(() => {
     if (!userId) return;
+    const controller = new AbortController();
     setError(null);
-    api<RunRow[]>("/api/runs?limit=100", { headers: headers(userId) })
-      .then(setRuns)
-      .catch((err: Error) => setError(err.message));
-  }, [userId]);
+    setLoading(true);
+    listRunsPage<RunRow>(userId, offset, controller.signal)
+      .then(({ rows, total: count }) => {
+        if (controller.signal.aborted) return;
+        setRuns(rows);
+        setTotal(count);
+      })
+      .catch((err: Error) => {
+        if (!controller.signal.aborted) setError(err.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [userId, offset]);
 
   useEffect(() => {
-    if (!userId || !runId) {
+    if (!userId || !runId || view === "timeline") {
       setTrace(null);
       return;
     }
+    let cancel = false;
     setError(null);
     api<Trace>(`/api/runs/${encodeURIComponent(runId)}/trace`, { headers: headers(userId) })
-      .then(setTrace)
-      .catch((err: Error) => setError(err.message));
-  }, [userId, runId, revision]);
+      .then((next) => {
+        if (!cancel) setTrace(next);
+      })
+      .catch((err: Error) => {
+        if (!cancel) setError(err.message);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [userId, runId, revision, view]);
 
   const titles = useMemo(() => {
     const map = new Map<string, string>();
@@ -273,11 +330,37 @@ export function RunDataPage() {
     return map;
   }, [desk.users]);
 
-  const listed = useMemo(() => {
+  const mapped = useMemo(() => {
     const orgName = desk.distributor?.name ?? "";
-    const mapped = runs.map((run) => listRun(run, titles, orgName, userNames.get(run.user_id) ?? ""));
-    return visibleRunTree(mapped, openParents, query.trim().toLowerCase(), matches);
-  }, [runs, openParents, titles, userNames, desk.distributor?.name, query]);
+    return runs.map((run) => listRun(run, titles, orgName, userNames.get(run.user_id) ?? ""));
+  }, [runs, titles, userNames, desk.distributor?.name]);
+  const needle = query.trim().toLowerCase();
+  const listed = useMemo(
+    () => visibleRunTree(
+      mapped,
+      openParents,
+      needle,
+      matches,
+      (row) => rowMatchesFilters(listRecord(row), listFilters),
+    ),
+    [mapped, openParents, needle, listFilters],
+  );
+  const searched = useMemo(() => {
+    const opened = new Set(mapped.filter((row) => !row.ownerRunId).map((row) => row.id));
+    return visibleRunTree(mapped, opened, needle, matches);
+  }, [mapped, needle]);
+  const listRows = useMemo(() => searched.map((item) => listRecord(item.row)), [searched]);
+  const listOptions = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    for (const key of LIST_KEYS) map[key] = columnChoices(listRows, key);
+    return map;
+  }, [listRows]);
+  const listFailed = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    for (const key of LIST_KEYS) map[key] = failedChoiceValues(listRows, key);
+    return map;
+  }, [listRows]);
+  const listFiltering = Object.values(listFilters).some((selected) => selected.length > 0);
 
   const notices = runNoticeCounts(listed.map((item) => ({
     owner_run_id: item.row.ownerRunId || null,
@@ -314,10 +397,20 @@ export function RunDataPage() {
   function chooseRun(id: string) {
     const next = new URLSearchParams(search);
     if (id) next.set("run_id", id);
-    else next.delete("run_id");
+    else {
+      next.delete("run_id");
+      next.delete("view");
+    }
     setSearch(next, { replace: true });
     setTab(TAB_META[0].label);
     setFilters({});
+  }
+
+  function setView(nextView: "tables" | "timeline") {
+    const next = new URLSearchParams(search);
+    if (nextView === "timeline") next.set("view", "timeline");
+    else next.delete("view");
+    setSearch(next, { replace: true });
   }
 
   function toggleParent(id: string) {
@@ -371,10 +464,16 @@ export function RunDataPage() {
             </label>
           </div>
           <p className="muted">
-            {listed.filter((item) => item.depth === 0).length} 条 · {notices.warnings} 条警告 · {notices.errors} 条报错 · 接口最多返回最近 100 条 run
+            {listFiltering
+              ? `${listed.filter((item) => item.depth === 0).length} / ${searched.filter((item) => item.depth === 0).length} 条`
+              : `${listed.filter((item) => item.depth === 0).length} 条`}
+            {" · "}{notices.warnings} 条警告 · {notices.errors} 条报错
+            {loading ? " · 正在加载…" : ""}
+            {" · 搜索和筛选只看当前页"}
           </p>
-          {listed.length === 0 && <p className="empty">没有匹配的 run。</p>}
-          {listed.length > 0 && (
+          {!loading && searched.length === 0 && <p className="empty">没有匹配的 run。</p>}
+          {searched.length > 0 && listed.length === 0 && <p className="empty">没有匹配的 run。</p>}
+          {searched.length > 0 && (
             <DataTable
               columns={[
                 { key: "id", label: "Run ID", render: (item: (typeof listed)[number]) => runIdCell(item) },
@@ -407,18 +506,48 @@ export function RunDataPage() {
                 { key: "endedLabel", label: "结束时间", render: (item: (typeof listed)[number]) => item.row.endedLabel },
               ]}
               rows={listed}
+              filters={listFilters}
+              options={listOptions}
+              failedOptions={listFailed}
+              onFilter={(key, values) => setListFilters((current) => ({ ...current, [key]: values }))}
               rowClass={(item) => item.depth ? "run-child" : undefined}
             />
           )}
+          <div className="pager">
+            <button
+              className="btn"
+              type="button"
+              disabled={loading || offset <= 0}
+              onClick={() => setCursor({ userId, offset: Math.max(0, offset - RUN_LIST_PAGE) })}
+            >
+              上一页
+            </button>
+            <span className="muted">
+              {total === 0
+                ? "0 条"
+                : `${(offset + 1).toLocaleString("zh-CN")}–${Math.min(offset + runs.length, total).toLocaleString("zh-CN")} / ${total.toLocaleString("zh-CN")}`}
+            </span>
+            <button
+              className="btn"
+              type="button"
+              disabled={loading || offset + runs.length >= total}
+              onClick={() => setCursor({ userId, offset: offset + RUN_LIST_PAGE })}
+            >
+              下一页
+            </button>
+          </div>
         </>
       )}
       {userId && runId && (
         <>
           <div className="actions">
             <button type="button" className="btn" onClick={() => chooseRun("")}>返回列表</button>
+            <button type="button" className={view === "tables" ? "btn on" : "btn"} onClick={() => setView("tables")}>数据表</button>
+            <button type="button" className={view === "timeline" ? "btn on" : "btn"} onClick={() => setView("timeline")}>时间线</button>
           </div>
-          {!trace && !error && <p className="muted">加载中…</p>}
-          {trace && (
+          {view === "timeline" && <RunTimeline userId={userId} runId={runId} />}
+          {view === "tables" && !trace && !error && <p className="muted">加载中…</p>}
+          {view === "tables" && trace && (
             <>
               <dl className="run-facts">
                 <dt>run_id</dt>

@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 
 import { api, withUser } from "./api";
 import { chatPresence, forgetChat, isForgotten, useChatPresence } from "./chat-live";
-import { chatTitle, runNoticeCounts, tagLabel, type Partnership } from "./format";
+import { chatTitle, tagLabel, type Partnership } from "./format";
 
 export type DeskUser = {
   id: string;
@@ -109,12 +109,13 @@ const NAV = [
   { to: "/run-data", label: "Run data", hint: "Run 表数据", icon: "table_chart" },
 ] as const;
 
-function RunNotices({ warnings, errors }: { warnings: number; errors: number }) {
+function RunNotices({ warnings, errors, windowHours }: { warnings: number; errors: number; windowHours: number }) {
   if (!warnings && !errors) return null;
+  const scope = `最近 ${windowHours} 小时`;
   return (
     <span className="nav-notices">
-      {warnings > 0 && <span className="nav-count warn" title={`${warnings} 条警告`}>{warnings}</span>}
-      {errors > 0 && <span className="nav-count bad" title={`${errors} 条报错`}>{errors}</span>}
+      {warnings > 0 && <span className="nav-count warn" title={`${warnings} 条警告，${scope}`}>{warnings}</span>}
+      {errors > 0 && <span className="nav-count bad" title={`${errors} 条报错，${scope}`}>{errors}</span>}
     </span>
   );
 }
@@ -407,23 +408,23 @@ export function Shell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const page = NAV.find((item) => item.to === pathname);
   const userId = desk.user?.id ?? "";
-  const [notices, setNotices] = useState({ warnings: 0, errors: 0 });
+  const [notices, setNotices] = useState({ warnings: 0, errors: 0, window_hours: 1 });
 
   useEffect(() => {
     if (!userId) {
-      setNotices({ warnings: 0, errors: 0 });
+      setNotices({ warnings: 0, errors: 0, window_hours: 1 });
       return;
     }
     let cancelled = false;
-    api<{ owner_run_id: string | null; status: string; alerts?: { level?: string }[] }[]>(
-      "/api/runs?limit=100",
+    api<{ warnings: number; errors: number; window_hours: number }>(
+      "/api/runs/notices",
       { headers: { "X-User-Id": userId } },
     )
-      .then((rows) => {
-        if (!cancelled) setNotices(runNoticeCounts(rows));
+      .then((body) => {
+        if (!cancelled) setNotices(body);
       })
       .catch(() => {
-        if (!cancelled) setNotices({ warnings: 0, errors: 0 });
+        if (!cancelled) setNotices({ warnings: 0, errors: 0, window_hours: 1 });
       });
     return () => {
       cancelled = true;
@@ -473,7 +474,9 @@ export function Shell({ children }: { children: ReactNode }) {
               <NavLink key={item.to} to={item.to} end={item.to === "/"} className={({ isActive }) => (isActive ? "on" : "")}>
                 <span className="material-symbols-outlined" aria-hidden="true">{item.icon}</span>
                 <span className="nav-copy">{item.label} <span className="nav-hint">{item.hint}</span></span>
-                {item.to === "/run-data" && <RunNotices warnings={notices.warnings} errors={notices.errors} />}
+                {item.to === "/run-data" && (
+                  <RunNotices warnings={notices.warnings} errors={notices.errors} windowHours={notices.window_hours} />
+                )}
               </NavLink>
             ))}
           </nav>

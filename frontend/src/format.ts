@@ -76,12 +76,14 @@ export function rowMatchesFilters(row: Record<string, unknown>, filters: Record<
 
 export type RunTreeItem<T> = { row: T; depth: number; childCount: number };
 
-/** 父 run 在前。展开后把子 run 插在它下面；搜索命中子 run 时，父 run 也留下并带出命中的子 run。 */
+/** 父 run 在前。展开后把子 run 插在它下面；搜索命中子 run 时，父 run 也留下并带出命中的子 run。
+ * `accepts` 是列筛选。父 run 被筛掉、子 run 还在时，父行留下并把命中的子 run 带出来。 */
 export function visibleRunTree<T extends { id: string; ownerRunId: string }>(
   rows: T[],
   expanded: ReadonlySet<string>,
   query: string,
   matches: (row: T, query: string) => boolean,
+  accepts: (row: T) => boolean = () => true,
 ): RunTreeItem<T>[] {
   const filtering = query.trim().length > 0;
   const children = new Map<string, T[]>();
@@ -100,11 +102,14 @@ export function visibleRunTree<T extends { id: string; ownerRunId: string }>(
   }
   const out: RunTreeItem<T>[] = [];
   for (const parent of parents) {
-    const kids = children.get(parent.id) ?? [];
+    const kids = (children.get(parent.id) ?? []).filter(accepts);
     const kidHits = filtering ? kids.filter((kid) => matches(kid, query)) : [];
     if (filtering && !matches(parent, query) && kidHits.length === 0) continue;
-    out.push({ row: parent, depth: 0, childCount: kids.length });
-    const shown = expanded.has(parent.id) ? kids : kidHits;
+    if (!accepts(parent) && (filtering ? kidHits : kids).length === 0) continue;
+    const pinned = !accepts(parent);
+    out.push({ row: parent, depth: 0, childCount: pinned ? 0 : kids.length });
+    const showAllKids = (pinned || expanded.has(parent.id)) && (!filtering || matches(parent, query));
+    const shown = showAllKids ? kids : kidHits;
     for (const kid of shown) out.push({ row: kid, depth: 1, childCount: 0 });
   }
   return out;

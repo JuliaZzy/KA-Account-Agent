@@ -14,13 +14,15 @@
 
 查数之后的 `REFLECT`（`backend/text2sql/prompt.py`）只判断返回的行够不够回答问题。80 分及以上采用；不够就换一个问题再查，最多三次。它不检查最终那句话有没有改数字。
 
-报表草稿有一轮审核，在 `backend/report/turn.py`。问题类型是 hallucination、logic、exaggeration、format、incomplete，严重度是 critical、major、minor。低于 85 分就改写再审，最多三轮。minor 不进入要改的问题列表。这一轮不查越权，也不审采购、查数和搜索。
+报表草稿有一轮审核，在 `backend/report/turn.py`。问题类型是 hallucination、logic、exaggeration、format、incomplete，严重度是 critical、major、minor。低于 85 分就改写再审。最多 2 轮改写，加 1 次终审。终审只读这一轮改过的章节。minor 不进入要改的问题列表。这一轮不查越权，也不审采购、查数和搜索。
+
+硬检查在审稿之前，见 `backend/report/check.py`。它只核对金额类大数：带千分位的数、至少两位小数、五位及以上的整数。`183` 箱、`8.5` 天、`51.7%`、`80.4%`、`332.1%` 不在范围内，不能理解成所有数字都核过。比对按数值，先去掉千分位，再按正文写出的小数位四舍五入。意见记在数字实际出现的那一节。同一条硬检查只触发一次改写，改完仍在就不再送进后面的轮次。派生比率以后要单独加规则，不要把正则放宽。
 
 发信和 MCP 的用户确认是工具上的 `requires_approval`，不是这轮审核。
 
 网页搜索把 query 原样发给本机 Open-WebSearch（百度 + 必应），不做关键词拆解，也不做相关度乘时间的过滤。见 `backend/tools/web_search.py`。
 
-报表里的图是模型写出的 ECharts `echarts_option`，前端渲染。子进程执行的是 `analyze(datasets)`，用来算洞察，不画图。见 `backend/report/wizard.py`。
+报表里的图是模型写出的 ECharts `echarts_option`，前端渲染。同一份月报的几张图在正在跑这份报表的那个 worker 上用 `asyncio.gather` 一起等模型回包：不另开线程，也不再占一个 Celery worker。一张失败只缺那一张。子进程执行的是 `analyze(datasets)`，用来算洞察，不画图。见 `backend/report/turn.py`、`backend/report/wizard.py`。
 
 ## 排队、并发与模型重试机制（面试表述）
 

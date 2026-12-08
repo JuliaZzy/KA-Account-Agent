@@ -176,7 +176,8 @@ Redis 不作为唯一事实来源：
 | 闸门 | 文档目标 | 代码默认 | 环境变量 / 位置 |
 |---|---|---|---|
 | Celery worker 进程（聊天队列 `ka_account`） | 5 | 5 | `compose.yaml --concurrency=5` |
-| Celery title-worker（`ka_account.title`） | 3 | 3 | `compose.yaml title-worker --concurrency=3`（2 时标题吞吐约 0.8 条/s，追不上约 0.95 条/s 的对话完成速度，队列会积压） |
+| Celery child-worker（查数和联网检索 `ka_account.child`） | 4 | 4 | `KA_CHILD_WORKER_CONCURRENCY`，默认 4 |
+| Celery title-worker（`ka_account.title`） | 2 | 2 | `compose.yaml title-worker --concurrency=2`。`scripts/check_invariants.sh` 要求正好是 2 |
 | 全局同时 `running` | 100 | 100 | `KA_ACCOUNT_GATE_GLOBAL` |
 | 每个 org 同时 `running` | 20 | 10 | `KA_ACCOUNT_GATE_ORG` |
 | 每个用户同时 `running` | 5 | 5 | `KA_ACCOUNT_GATE_USER` |
@@ -198,11 +199,11 @@ Redis 不作为唯一事实来源：
 | 熔断 | 有 | 按 brand 连续 5 次 429/5xx/timeout/network，冷却 30 秒，唯一 token 与 epoch 保护一次半开探测 |
 | 重试 | 有 | 见下一表。厂商错误走短退避；业务重排等待 5 / 15 秒，第三次失败结束 |
 | 超时 | 有 | 模型、工具、数据库、压测、租约各有上限，见上面「超时」 |
-| 隔离 | 部分有 | API / worker / sweeper 分进程；org、用户、模型、工具分闸门。worker 进程不按 brand 拆开 |
+| 隔离 | 部分有 | API / worker / child-worker / sweeper 分进程；org、用户、模型、工具分闸门。worker 进程不按 brand 拆开 |
 | 降级 | 基本没有 | 可以关掉发信、MCP、领新任务。没有备用模型，熔断后不会改口回一句占位，采购抽槽失败会留下一版旧草稿 |
 | 预热 | 没有 | 没有连接预热、缓存预热、流量爬坡 |
 
-业务失败（JSON 解析失败）与基础设施失败共用 **3 次总尝试**，即首次加两次重试；业务重排间隔 **5 秒、15 秒**，第三次失败进入死信。`schedule_retry` 把等待写在 outbox 的 `next_attempt_at`，dispatcher 每 0.5 秒取到期的行。厂商 429 仍是短退避，不走这三档。
+业务失败（JSON 解析失败）与基础设施失败共用 **3 次总尝试**，即首次加两次重试；业务重排间隔 **5 秒、15 秒**，第三次失败进入死信。查数和工具子任务从创建起超过 **45 秒**不再重试（`retry_wall`）。域名没有记录（`dns`）不重试；断连、超时、429、5xx 仍重试。`schedule_retry` 把等待写在 outbox 的 `next_attempt_at`，dispatcher 每 0.5 秒取到期的行。厂商 429 仍是短退避，不走这三档。
 
 | 规则 | 现在的值 | 对话建议 |
 |---|---|---|
@@ -210,6 +211,8 @@ Redis 不作为唯一事实来源：
 | 厂商 429 / 5xx / 超时 | Retry-After 或 1～60 秒 jitter | 保持短退避 |
 | 本地模型槽满 | 从 5 秒起 | 保持 |
 | 执行失败 | 共 3 次尝试；业务等待 5 秒、15 秒 | 首次加两次重试 |
+| 查数 / 工具子任务重试墙 | 从创建起 45 秒 | 到点 `retry_wall`，父任务不受这道墙限制 |
+| 域名没有记录 | 不重试 | 临时解析失败仍按 `network` 重试 |
 | worker 丢失恢复 | 首次加两次重投执行 | 第三次丢失通知直接终止 |
 | 读工具同一行再试 | 最多 2 次 | 保持 |
 | 副作用自动重试 | 0 | 保持 |

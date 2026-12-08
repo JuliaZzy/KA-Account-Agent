@@ -36,6 +36,24 @@ class ErrorRule:
 RULES: tuple[ErrorRule, ...] = ()
 
 
+def _unresolved_name(exc: BaseException) -> bool:
+    """Name or service not known 是确定性失败。临时解析失败仍走 network。"""
+    current: BaseException | None = exc
+    for _ in range(6):
+        if current is None:
+            return False
+        if isinstance(current, socket.gaierror):
+            text = str(current)
+            if current.errno == socket.EAI_NONAME or "Name or service not known" in text or "nodename nor servname" in text:
+                return True
+        nxt = current.__cause__
+        if not isinstance(nxt, BaseException) or nxt is current:
+            reason = getattr(current, "reason", None)
+            nxt = reason if isinstance(reason, BaseException) and reason is not current else None
+        current = nxt
+    return False
+
+
 def identify(exc: BaseException, context: dict[str, Any]) -> tuple[str, str | None] | None:
     boundary = context.get("boundary")
     names = {f"{cls.__module__}.{cls.__qualname__}" for cls in type(exc).__mro__}
@@ -82,6 +100,8 @@ def identify(exc: BaseException, context: dict[str, Any]) -> tuple[str, str | No
     reason = getattr(exc, "reason", exc)
     if isinstance(reason, (TimeoutError, httpx.TimeoutException, APITimeoutError)):
         return "timeout", None
+    if _unresolved_name(exc) or (isinstance(reason, BaseException) and _unresolved_name(reason)):
+        return "dns", "DNS_UNRESOLVED"
     if isinstance(reason, (ConnectionError, httpx.TransportError, APIConnectionError,
                            ssl.SSLError, socket.gaierror, http.client.HTTPException)):
         return "network", None

@@ -233,6 +233,46 @@ services:
       retries: 8
       start_period: 25s
 
+  # Data and web_search children. They do not take a chat-worker seat, so a
+  # report waiting on them is not stuck behind its own queries.
+  child-worker:
+    <<: *python
+    environment:
+      <<: *python-env
+      KA_ACCOUNT_POOL_SIZE: "2"
+      KA_ACCOUNT_MAX_OVERFLOW: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command:
+      - celery
+      - -A
+      - backend.celery.worker:celery
+      - worker
+      - -Q
+      - ka_account.child
+      - --loglevel=INFO
+      - --concurrency=${KA_CHILD_WORKER_CONCURRENCY:-4}
+    stop_grace_period: 30s
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "celery",
+          "-A",
+          "backend.celery.worker:celery",
+          "inspect",
+          "ping",
+          "--timeout",
+          "10",
+        ]
+      interval: 15s
+      timeout: 15s
+      retries: 8
+      start_period: 25s
+
   sweeper:
     <<: *python
     environment:

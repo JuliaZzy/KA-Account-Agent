@@ -1,6 +1,7 @@
-"""Create + submit: after a human confirms a complete, rule-compliant draft, create the PO
-and its lines and flip it to `submitted`. No LLM on this path. The passing code-check is
-the source of resolved lines and the rule snapshot persisted with the submission.
+"""确认之后建单并提交。这条路径不再调模型。
+
+通过的代码检查给出已解析的行和要存下的规则快照。从确认闸门来的单，令牌、订单、明细和会话
+在同一个事务里提交。
 """
 
 from __future__ import annotations
@@ -9,6 +10,7 @@ import random
 import string
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from typing import Any
 
 from ..db import Database
 from ..schemas import AgentSettings, Partnership, PurchaseOrder
@@ -41,6 +43,50 @@ def create_and_submit_po(
     check: CheckResult,
     today: date | None = None,
 ) -> SubmitResult:
+    po, items, snapshot, event = _assemble(
+        partnership=partnership, settings=settings, slots=slots, check=check, today=today,
+    )
+    db.insert_po(po, items, snapshot)
+    db.add_po_event(po.id, "submitted", event)
+    return SubmitResult(po_id=po.id, po_number=po.po_number, total=po.total_amount, currency=po.currency, advisory=check.advisory)
+
+
+def submit_confirmed_po(
+    db: Database,
+    *,
+    session_id: str,
+    confirm_token: str,
+    partnership: Partnership,
+    settings: AgentSettings,
+    slots: PoSlots,
+    check: CheckResult,
+    today: date | None = None,
+) -> tuple[SubmitResult, bool] | None:
+    """和会话上的确认令牌一起提交。返回 (结果, 是否本次新建)；令牌对不上时返回 None。"""
+    po, items, snapshot, event = _assemble(
+        partnership=partnership, settings=settings, slots=slots, check=check, today=today,
+    )
+    written = db.commit_confirmed_order(
+        session_id=session_id, confirm_token=confirm_token, po=po, items=items,
+        rule_snapshot=snapshot, event=event,
+    )
+    if written is None:
+        return None
+    stored, created = written
+    return SubmitResult(
+        po_id=stored.id, po_number=stored.po_number, total=stored.total_amount,
+        currency=stored.currency, advisory=check.advisory,
+    ), created
+
+
+def _assemble(
+    *,
+    partnership: Partnership,
+    settings: AgentSettings,
+    slots: PoSlots,
+    check: CheckResult,
+    today: date | None,
+) -> tuple[PurchaseOrder, list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     s = with_defaults(slots, settings, today)
     subtotal = check.subtotal
     discount_amount = 0.0
@@ -62,12 +108,10 @@ def create_and_submit_po(
         subtotal_amount=subtotal, total_amount=total,
         submitted_at=datetime.now(UTC), submit_cycle_version=1,
     )
-    # Only resolved, priced, qty>0 lines — the code-check guaranteed these.
+    # 只留下已经解析、有价格、箱数大于 0 的行。代码检查保证了这些。
     items = [
         {"product_id": l.product_id, "sku": l.sku, "product_name": l.product_name, "quantity": l.cases,
          "case_price": l.case_price, "line_total": l.line_total, "case_pack": l.case_pack}
         for l in check.lines if l.resolved and l.cases > 0 and l.case_price is not None
     ]
-    db.insert_po(po, items, [r.to_dict() for r in check.rule_results])
-    db.add_po_event(po.id, "submitted", {"total": total, "currency": po.currency})
-    return SubmitResult(po_id=po.id, po_number=po.po_number, total=total, currency=po.currency, advisory=check.advisory)
+    return po, items, [r.to_dict() for r in check.rule_results], {"total": total, "currency": po.currency}

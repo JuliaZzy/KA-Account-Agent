@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -18,6 +19,28 @@ from ..resilience.decision import content_repair
 
 # 先出一稿，再最多改这么多次；每一次都能看到上一次的输出。
 JSON_REPAIRS = MAX_RETRIES
+# 这一轮修复如果失败，后面还有几次。调用层用它决定 model.failed 要不要标 will_retry。
+_repair_left: contextvars.ContextVar[int] = contextvars.ContextVar("json_repair_left", default=0)
+# 上一次解析失败后还会再问。成功的那次调用读走这个标记，记成 recovered。
+_repair_recover: contextvars.ContextVar[bool] = contextvars.ContextVar("json_repair_recover", default=False)
+
+
+def note_repair_attempt(*, remaining_after: int) -> None:
+    _repair_left.set(remaining_after)
+
+
+def note_repair_failed() -> None:
+    _repair_recover.set(True)
+
+
+def repair_will_retry() -> bool:
+    return _repair_left.get() > 0
+
+
+def take_repair_recovered() -> bool:
+    flag = _repair_recover.get()
+    _repair_recover.set(False)
+    return flag
 # 次数用完后桌面显示的那句，和计划生成失败用的是同一句。
 JSON_FAILURE_MESSAGE = "系统出错，请稍后再试。"
 _ISSUE_CAP = 20
@@ -169,52 +192,57 @@ def repair_json(
     if not repairs_enabled(purpose):
         return fetch(pending)
     last_error: ModelOutputError | None = None
-    for attempt in range(JSON_REPAIRS + 1):
-        if attempt:
-            content_repair("JSON 输出修复", remaining=JSON_REPAIRS - attempt + 1)
-        truncated = False
-        try:
-            raw = fetch(pending)
-            truncated = last_finish_reason() == "length"
-        except ModelOutputError as err:
-            last_error = err
-            truncated = err.finish_reason == "length" or last_finish_reason() == "length"
+    try:
+        for attempt in range(JSON_REPAIRS + 1):
+            note_repair_attempt(remaining_after=JSON_REPAIRS - attempt)
+            if attempt:
+                content_repair("JSON 输出修复", remaining=JSON_REPAIRS - attempt + 1)
+            truncated = False
+            try:
+                raw = fetch(pending)
+                truncated = last_finish_reason() == "length"
+            except ModelOutputError as err:
+                last_error = err
+                truncated = err.finish_reason == "length" or last_finish_reason() == "length"
+                if attempt == JSON_REPAIRS:
+                    _exhausted(err.raw or str(err), finish_reason=err.finish_reason)
+                note_repair_failed()
+                previous = err.raw or str(err)
+                issue = JsonIssue("输出被长度截断" if truncated else invalid_json_message(err))
+                pending = [
+                    *pending,
+                    {"role": "assistant", "content": previous[:6000] or "（空）"},
+                    {"role": "user", "content": repair_note([issue], previous, truncated=truncated)},
+                ]
+                continue
+            if not isinstance(raw, dict):
+                if attempt == JSON_REPAIRS:
+                    _exhausted(str(raw), finish_reason="length" if truncated else None)
+                previous = str(raw)
+                pending = [
+                    *pending,
+                    {"role": "assistant", "content": previous[:6000] or "（空）"},
+                    {"role": "user", "content": repair_note(
+                        [JsonIssue("输出不是 JSON 对象")], previous, truncated=truncated,
+                    )},
+                ]
+                continue
+            issues = inspect_json(raw, schema)
+            if truncated and issues:
+                issues = [JsonIssue("输出被长度截断"), *issues]
+            if not issues:
+                return raw
+            previous = json.dumps(raw, ensure_ascii=False)
             if attempt == JSON_REPAIRS:
-                _exhausted(err.raw or str(err), finish_reason=err.finish_reason)
-            previous = err.raw or str(err)
-            issue = JsonIssue("输出被长度截断" if truncated else invalid_json_message(err))
+                _exhausted(previous, finish_reason="length" if truncated else None)
             pending = [
                 *pending,
-                {"role": "assistant", "content": previous[:6000] or "（空）"},
-                {"role": "user", "content": repair_note([issue], previous, truncated=truncated)},
+                {"role": "assistant", "content": previous[:6000]},
+                {"role": "user", "content": repair_note(issues, previous, truncated=truncated and bool(issues))},
             ]
-            continue
-        if not isinstance(raw, dict):
-            if attempt == JSON_REPAIRS:
-                _exhausted(str(raw), finish_reason="length" if truncated else None)
-            previous = str(raw)
-            pending = [
-                *pending,
-                {"role": "assistant", "content": previous[:6000] or "（空）"},
-                {"role": "user", "content": repair_note(
-                    [JsonIssue("输出不是 JSON 对象")], previous, truncated=truncated,
-                )},
-            ]
-            continue
-        issues = inspect_json(raw, schema)
-        if truncated and issues:
-            issues = [JsonIssue("输出被长度截断"), *issues]
-        if not issues:
-            return raw
-        previous = json.dumps(raw, ensure_ascii=False)
-        if attempt == JSON_REPAIRS:
-            _exhausted(previous, finish_reason="length" if truncated else None)
-        pending = [
-            *pending,
-            {"role": "assistant", "content": previous[:6000]},
-            {"role": "user", "content": repair_note(issues, previous, truncated=truncated and bool(issues))},
-        ]
-    _exhausted(last_error.raw if last_error is not None else "", finish_reason=None)
+        _exhausted(last_error.raw if last_error is not None else "", finish_reason=None)
+    finally:
+        note_repair_attempt(remaining_after=0)
 
 
 async def repair_json_async(
@@ -231,49 +259,54 @@ async def repair_json_async(
     if not repairs_enabled(purpose):
         return await fetch(pending)
     last_error: ModelOutputError | None = None
-    for attempt in range(JSON_REPAIRS + 1):
-        if attempt:
-            content_repair("JSON 输出修复", remaining=JSON_REPAIRS - attempt + 1)
-        truncated = False
-        try:
-            raw = await fetch(pending)
-            truncated = last_finish_reason() == "length"
-        except ModelOutputError as err:
-            last_error = err
-            truncated = err.finish_reason == "length" or last_finish_reason() == "length"
+    try:
+        for attempt in range(JSON_REPAIRS + 1):
+            note_repair_attempt(remaining_after=JSON_REPAIRS - attempt)
+            if attempt:
+                content_repair("JSON 输出修复", remaining=JSON_REPAIRS - attempt + 1)
+            truncated = False
+            try:
+                raw = await fetch(pending)
+                truncated = last_finish_reason() == "length"
+            except ModelOutputError as err:
+                last_error = err
+                truncated = err.finish_reason == "length" or last_finish_reason() == "length"
+                if attempt == JSON_REPAIRS:
+                    _exhausted(err.raw or str(err), finish_reason=err.finish_reason)
+                note_repair_failed()
+                previous = err.raw or str(err)
+                issue = JsonIssue("输出被长度截断" if truncated else invalid_json_message(err))
+                pending = [
+                    *pending,
+                    {"role": "assistant", "content": previous[:6000] or "（空）"},
+                    {"role": "user", "content": repair_note([issue], previous, truncated=truncated)},
+                ]
+                continue
+            if not isinstance(raw, dict):
+                if attempt == JSON_REPAIRS:
+                    _exhausted(str(raw), finish_reason="length" if truncated else None)
+                previous = str(raw)
+                pending = [
+                    *pending,
+                    {"role": "assistant", "content": previous[:6000] or "（空）"},
+                    {"role": "user", "content": repair_note(
+                        [JsonIssue("输出不是 JSON 对象")], previous, truncated=truncated,
+                    )},
+                ]
+                continue
+            issues = inspect_json(raw, schema)
+            if truncated and issues:
+                issues = [JsonIssue("输出被长度截断"), *issues]
+            if not issues:
+                return raw
+            previous = json.dumps(raw, ensure_ascii=False)
             if attempt == JSON_REPAIRS:
-                _exhausted(err.raw or str(err), finish_reason=err.finish_reason)
-            previous = err.raw or str(err)
-            issue = JsonIssue("输出被长度截断" if truncated else invalid_json_message(err))
+                _exhausted(previous, finish_reason="length" if truncated else None)
             pending = [
                 *pending,
-                {"role": "assistant", "content": previous[:6000] or "（空）"},
-                {"role": "user", "content": repair_note([issue], previous, truncated=truncated)},
+                {"role": "assistant", "content": previous[:6000]},
+                {"role": "user", "content": repair_note(issues, previous, truncated=truncated and bool(issues))},
             ]
-            continue
-        if not isinstance(raw, dict):
-            if attempt == JSON_REPAIRS:
-                _exhausted(str(raw), finish_reason="length" if truncated else None)
-            previous = str(raw)
-            pending = [
-                *pending,
-                {"role": "assistant", "content": previous[:6000] or "（空）"},
-                {"role": "user", "content": repair_note(
-                    [JsonIssue("输出不是 JSON 对象")], previous, truncated=truncated,
-                )},
-            ]
-            continue
-        issues = inspect_json(raw, schema)
-        if truncated and issues:
-            issues = [JsonIssue("输出被长度截断"), *issues]
-        if not issues:
-            return raw
-        previous = json.dumps(raw, ensure_ascii=False)
-        if attempt == JSON_REPAIRS:
-            _exhausted(previous, finish_reason="length" if truncated else None)
-        pending = [
-            *pending,
-            {"role": "assistant", "content": previous[:6000]},
-            {"role": "user", "content": repair_note(issues, previous, truncated=truncated and bool(issues))},
-        ]
-    _exhausted(last_error.raw if last_error is not None else "", finish_reason=None)
+        _exhausted(last_error.raw if last_error is not None else "", finish_reason=None)
+    finally:
+        note_repair_attempt(remaining_after=0)

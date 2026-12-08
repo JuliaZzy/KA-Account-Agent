@@ -32,7 +32,8 @@ agent_runs.attempts 只统计进入 running 的次数。波次结束、人工确
 
 ## 错误决策
 
-- rate_limited、server_error、timeout、network：基础设施重排，允许路由的 provider 降级，计入熔断。
+- rate_limited、server_error、timeout、network：基础设施重排，允许路由的 provider 降级，计入熔断。`network` 含断连和临时解析失败（`Temporary failure in name resolution`）。
+- dns：不重试、不换模型、不计熔断。只包括域名没有记录：`EAI_NONAME`、`Name or service not known`、`nodename nor servname`。联网检索的 429、5xx、超时、连接被拒绝仍按上面的种类重试，不因为这一条改成直接失败。
 - capacity：基础设施重排，可走 capacity 降级，不计熔断。
 - database、worker_lost：基础设施重排，不换模型，不计熔断。
 - invalid_json：业务重排；仅路由明确允许 invalid_json 时换候选。
@@ -46,7 +47,7 @@ decision.py 是恢复动作的统一入口：requeue（调度重排）、fallbac
 
 ## 重排与等待
 
-执行中失败由 schedule_retry 处理。它必须接收本次认领的 lease_owner；事务内锁定 running + owner 后读取当前时间，校验有效租约、取消标记和 deadline_at。失效认领返回 None，不修改预算、流式输出、事件或 outbox。有效认领遇到取消或到期则收尾。
+执行中失败由 schedule_retry 处理。它必须接收本次认领的 lease_owner；事务内锁定 running + owner 后读取当前时间，校验有效租约、取消标记和 deadline_at。失效认领返回 None，不修改预算、流式输出、事件或 outbox。有效认领遇到取消或到期则收尾。查数（`data`）和工具（`tool`）子任务从创建起超过 45 秒就不再重试，写成 `failed` 并进死信，原因 `retry_wall`。聊天和报表父任务不受这道墙限制，仍按三次总尝试和 `deadline_at` 收尾。
 
 基础设施默认等待：min(60, base_seconds × 2^(n−1)) 内随机抖动，至少 0.05 秒。网络 base=1 秒，容量/数据库 base=5 秒；业务等待 5、15 秒。有效 Retry-After 是最早允许时间，不再截到 300 秒；只增加 0～min(原等待×10%, 30秒) 的抖动。例如要求 100 秒则等待 100～110 秒，要求 1000 秒也不会在 300 秒提前请求。无效、负数、NaN 和无穷值不作为厂商等待。任何重排若无法在 deadline_at 前执行，立即按 over_duration_outcome 收尾，不创建一条提前执行的 outbox。
 

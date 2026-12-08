@@ -1,6 +1,6 @@
 """发布到期 outbox；发布与标记分事务，崩溃间隙靠数据库认领和幂等承受重复消息。
 
-标题走独立队列，其余走默认队列。异常原样交给发布预算和统一策略，不截成字符串。
+标题走 `ka_account.title`，查数和联网检索走 `ka_account.child`，聊天走 `ka_account`。等子任务的父任务用高优先级，新请求用低优先级。异常原样交给发布预算和统一策略，不截成字符串。
 """
 
 from __future__ import annotations
@@ -21,7 +21,11 @@ from ..resilience import observe_error
 from .entry_guard import limits
 from .run_finalize import after_terminal_row
 from .run_names import RunStatus, RunType
-from .session_title import DEFAULT_QUEUE, TITLE_QUEUE
+from .session_title import CHILD_QUEUE, DEFAULT_QUEUE, RESUME_AHEAD_CAP, TITLE_QUEUE
+
+# kombu Redis 优先级列表的分隔符，要和 celery.conf 里的 sep 一致。
+_PRIORITY_SEP = "\x06\x16"
+_CHILD_TYPES = frozenset({RunType.DATA, RunType.TOOL})
 
 log = logging.getLogger(__name__)
 
@@ -89,6 +93,28 @@ def _inflight_room(db: Database, run: dict) -> bool:
     return all(limit <= 0 or used < limit for limit, used in seats)
 
 
+def delivery_for(payload: dict, *, resume_ahead: int | None, cap: int = RESUME_AHEAD_CAP) -> tuple[str, int | None]:
+    """标题、子任务、恢复中的父任务、新请求各走各的队列或优先级。
+
+    返回 (queue, priority)。priority 为 None 时沿用该队列的默认优先级。
+    恢复任务默认插到优先级 0。高优先级里已经有 cap 个在等时，这条恢复改走 9，避免新请求饿死。
+    """
+    run_type = payload.get("run_type")
+    if run_type == RunType.OPEN:
+        return TITLE_QUEUE, None
+    if run_type in _CHILD_TYPES:
+        return CHILD_QUEUE, None
+    if payload.get("lane") == "resume" and (resume_ahead is None or resume_ahead < cap):
+        return DEFAULT_QUEUE, 0
+    if payload.get("lane") == "resume":
+        return DEFAULT_QUEUE, 9
+    return DEFAULT_QUEUE, 9
+
+
+def _resume_ahead() -> int | None:
+    return queue_depth(f"{DEFAULT_QUEUE}{_PRIORITY_SEP}0")
+
+
 def _publish(payload: dict) -> None:
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return
@@ -96,12 +122,15 @@ def _publish(payload: dict) -> None:
     if not isinstance(run_id, str) or not run_id:
         raise ValueError("execute_run outbox has no run_id")
     trace_id = payload.get("trace_id")
-    queue = TITLE_QUEUE if payload.get("run_type") == RunType.OPEN else DEFAULT_QUEUE
+    queue, priority = delivery_for(payload, resume_ahead=_resume_ahead())
     from ..celery.tasks import execute_run
-    execute_run.apply_async(
-        args=[run_id, trace_id if isinstance(trace_id, str) else None],
-        queue=queue,
-    )
+    options: dict = {
+        "args": [run_id, trace_id if isinstance(trace_id, str) else None],
+        "queue": queue,
+    }
+    if priority is not None:
+        options["priority"] = priority
+    execute_run.apply_async(**options)
 
 
 def republish_unclaimed(db: Database, older_than_seconds: int | None = None, limit: int = 100) -> int:

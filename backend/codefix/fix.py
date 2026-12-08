@@ -1,33 +1,31 @@
-"""Run an artifact, and on failure ask for a fix. Three runs at most.
+"""跑一段产物，失败了再请模型修。最多跑三次。
 
-The last failed artifact and its error are what a person sees.
+人看到的是最后一次没跑通的内容和报错。解析重试成功的尝试不进这里。
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from ..llm import calls as model_calls
+from ..llm.json_check import JSON_REPAIRS
 from ..resilience import classify, hands_off_to_worker
 from ..resilience.attempts import MAX_ATTEMPTS
 from ..resilience.decision import content_repair
 from .prompt import CODE_FIX_PROMPT
 
+_CODE_FENCE = re.compile(r"```(?:python|sql|json)?[ \t]*\n(.*?)```", re.DOTALL)
+_FENCE_LANG = {"sql": "sql", "chart": "json", "code": "python"}
 
-def fix_schema() -> dict[str, Any]:
-    return {
-        "name": "code_fix", "strict": True,
-        "schema": {
-            "type": "object", "additionalProperties": False,
-            "properties": {
-                "error_analysis": {"type": "string"},
-                "fix_description": {"type": "string"},
-                "fixed_code": {"type": "string"},
-            },
-            "required": ["error_analysis", "fix_description", "fixed_code"],
-        },
-    }
+
+def parse_code_fix(text: str) -> str:
+    """只取第一个代码块。后面的说明不进入要执行的内容。"""
+    match = _CODE_FENCE.search(text or "")
+    if match is None or not match.group(1).strip():
+        raise ValueError("INVALID_OUTPUT: no code block")
+    return match.group(1).strip("\n")
 
 
 async def with_reflection_async(
@@ -35,7 +33,7 @@ async def with_reflection_async(
     run: Callable[[str], Awaitable[tuple[bool, Any, str | None, str]]],
     trace: Any | None = None,
 ) -> tuple[Any, list[dict[str, str]]]:
-    """Run first. On failure, revise and run again, at most three runs."""
+    """先跑 first。失败就修一次再跑，最多三次。修完跑通就不再留下失败记录。"""
     current = first
     attempts: list[dict[str, str]] = []
     for index in range(MAX_ATTEMPTS):
@@ -62,7 +60,7 @@ async def with_reflection_async(
 
 
 def format_failures(attempts: list[dict[str, str]]) -> str:
-    """The last failed artifact and its error, for a person to take over."""
+    """最后一次没跑通的内容和报错，交给人接手。重试已经成功的不进这里。"""
     if not attempts:
         return ""
     last = attempts[-1]
@@ -93,20 +91,26 @@ async def _revise_async(
         error=(error or "（无）")[:1500],
         stdout=(output or "（无）")[:1500],
     )
-    messages = [{"role": "user", "content": "按错误信息修复这一次失败的内容。"}]
-    try:
-        parsed = await model_calls.deepseek_json_async(
-            system=system,
-            messages=messages,
-            schema=fix_schema(),
-            temperature=0,
-            client=llm,
-            **_ledger(trace),
-        )
-    except Exception as exc:
-        if hands_off_to_worker(classify(exc)):
-            raise
-        return ""
-    if not isinstance(parsed, dict):
-        return ""
-    return str(parsed.get("fixed_code") or "").strip()
+    lang = _FENCE_LANG.get(kind, "python")
+    messages = [{"role": "user", "content": f"按错误信息修复这一次失败的内容。只输出一个 ```{lang} 代码块，不要解释。"}]
+    pending = list(messages)
+    text = ""
+    for attempt in range(JSON_REPAIRS + 1):
+        try:
+            text = await model_calls.deepseek_text_async(
+                system=system, messages=pending, temperature=0, client=llm, **_ledger(trace),
+            )
+            return parse_code_fix(text)
+        except ValueError as err:
+            if attempt == JSON_REPAIRS:
+                return ""
+            pending = [
+                *pending,
+                {"role": "assistant", "content": text[:6000] or "（空）"},
+                {"role": "user", "content": f"上一次没有可用的代码块（{err}）。只输出一个 ```{lang} 代码块，不要解释。"},
+            ]
+        except Exception as exc:
+            if hands_off_to_worker(classify(exc)):
+                raise
+            return ""
+    return ""

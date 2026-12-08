@@ -73,13 +73,20 @@ def load_server_configs(path: Path = _SERVERS_PATH) -> dict[str, dict[str, Any]]
     return {str(k): v for k, v in servers.items() if isinstance(v, dict)}
 
 
+def _input_schema(tool: Any) -> dict[str, Any]:
+    """MCP SDK 把线上的 inputSchema 收成 input_schema。只读旧名字会拿到 None，参数表变成空对象。"""
+    for name in ("input_schema", "inputSchema"):
+        raw = getattr(tool, name, None)
+        if isinstance(raw, dict) and raw:
+            return raw
+    return {"type": "object", "properties": {}}
+
+
 def mcp_tool_to_openai_schema(tool: Any, *, prefix: str = "") -> dict[str, Any]:
     name = str(tool.name)
     if prefix and not name.startswith(prefix):
         name = f"{prefix}{name}"
-    params = tool.inputSchema if isinstance(getattr(tool, "inputSchema", None), dict) else {
-        "type": "object", "properties": {},
-    }
+    params = _input_schema(tool)
     return {
         "type": "function",
         "function": {

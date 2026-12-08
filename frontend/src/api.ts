@@ -25,6 +25,27 @@ async function readError(res: Response): Promise<{ message: string; code: string
   return { message: text || res.statusText, code: null };
 }
 
+/** 列表接口单页上限。桌面一页一页翻，不把整张表一次拉进浏览器。 */
+export const RUN_LIST_PAGE = 100;
+
+export async function listRunsPage<T>(
+  userId: string,
+  offset: number,
+  signal?: AbortSignal,
+): Promise<{ rows: T[]; total: number }> {
+  const res = await fetch(`/api/runs?limit=${RUN_LIST_PAGE}&offset=${offset}`, {
+    headers: { "X-User-Id": userId },
+    signal,
+  });
+  if (!res.ok) {
+    const parsed = await readError(res);
+    throw new ApiError(parsed.message, parsed.code, res.status, retryAfterMs(res.headers.get("Retry-After")));
+  }
+  const total = Number(res.headers.get("X-Total-Count"));
+  const rows = await res.json() as T[];
+  return { rows, total: Number.isFinite(total) ? total : rows.length };
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
   if (!res.ok) {
@@ -96,6 +117,18 @@ export type AgentRun = {
 export function getRun(runId: string, orgId: string, userId: string): Promise<AgentRun> {
   return api<AgentRun>(`/api/runs/${encodeURIComponent(runId)}`, {
     headers: { "X-Org-Id": orgId, "X-User-Id": userId },
+  });
+}
+
+export function getTimeline(runId: string, userId: string): Promise<import("./timeline").TimelineBody> {
+  return api(`/api/runs/${encodeURIComponent(runId)}/timeline`, {
+    headers: { "X-User-Id": userId },
+  });
+}
+
+export function getSpanDetail(runId: string, spanId: string, userId: string): Promise<import("./timeline").SpanDetail> {
+  return api(`/api/runs/${encodeURIComponent(runId)}/spans/${encodeURIComponent(spanId)}`, {
+    headers: { "X-User-Id": userId },
   });
 }
 

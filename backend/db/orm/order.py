@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, JSONCol, TimestampCol
@@ -17,6 +17,10 @@ from .base import Base, JSONCol, TimestampCol
 
 class PurchaseOrder(Base):
     __tablename__ = "purchase_orders"
+    __table_args__ = (
+        # 会话上的令牌会在同一事务里清掉。这列是确认请求和订单的唯一对应，重试靠它找回原单。
+        UniqueConstraint("confirm_token", name="uq_purchase_orders_confirm_token"),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     po_number: Mapped[str] = mapped_column(String(32), unique=True)
@@ -36,6 +40,8 @@ class PurchaseOrder(Base):
     subtotal_amount: Mapped[float] = mapped_column(Float)
     total_amount: Mapped[float] = mapped_column(Float)
     submitted_at: Mapped[datetime | None] = mapped_column(TimestampCol)
+    # 空表示不是从确认闸门来的。有值则一张确认请求只对应这一张订单。
+    confirm_token: Mapped[str | None] = mapped_column(String(64))
     submit_cycle_version: Mapped[int] = mapped_column(Integer, default=0)
     prepaid_amount: Mapped[float] = mapped_column(Float, default=0.0)
     balance_paid: Mapped[float] = mapped_column(Float, default=0.0)

@@ -286,3 +286,16 @@ def test_unknown_queue_depth_skips_redispatch_but_still_expires_old_runs(db, bro
     assert {payload["run_id"] for payload in broker.published} == {recent, ancient}
     assert db.find_agent_run_by_id(recent)["status"] == RunStatus.QUEUED
     assert db.find_agent_run_by_id(ancient)["status"] == RunStatus.QUEUED
+
+
+def test_resume_goes_ahead_of_new_chats_until_the_cap():
+    from backend.services.dispatcher import delivery_for
+    from backend.services.session_title import CHILD_QUEUE, DEFAULT_QUEUE, TITLE_QUEUE
+
+    assert delivery_for({"run_type": "open"}, resume_ahead=0) == (TITLE_QUEUE, None)
+    assert delivery_for({"run_type": "data"}, resume_ahead=0) == (CHILD_QUEUE, None)
+    assert delivery_for({"run_type": "tool"}, resume_ahead=0) == (CHILD_QUEUE, None)
+    assert delivery_for({"run_type": "chat", "lane": "resume"}, resume_ahead=0) == (DEFAULT_QUEUE, 0)
+    assert delivery_for({"run_type": "chat", "lane": "resume"}, resume_ahead=2) == (DEFAULT_QUEUE, 9)
+    assert delivery_for({"run_type": "chat"}, resume_ahead=0) == (DEFAULT_QUEUE, 9)
+    assert delivery_for({"run_type": "report", "lane": "resume"}, resume_ahead=None) == (DEFAULT_QUEUE, 0)

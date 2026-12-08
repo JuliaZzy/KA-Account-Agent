@@ -23,7 +23,10 @@ from ..schemas.run import (
     RerunRunRequest,
     ResumeRunRequest,
     RunEventResponse,
+    RunNoticeCounts,
     RunResponse,
+    SpanDetailResponse,
+    TimelineResponse,
     TraceResponse,
 )
 from ..services import monitor, run_service
@@ -115,20 +118,37 @@ def rerun_run(
 
 @router.get("/runs", response_model=list[RunResponse])
 def list_runs(
+    response: Response,
     user: CurrentUser = Depends(get_current_user),
     db: Database = Depends(get_db),
     status: str | None = Query(default=None),
     user_id: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
 ) -> list:
-    """Runs for the caller's distributor. A status or user id only narrows that org."""
+    """当前用户所属经销商的 run。status、user_id 只在这家经销商里收窄；offset 翻过前面的页。"""
     admit_read(user.org_id, user.id)
     if status is not None:
         try:
             RunStatus(status)
         except ValueError:
             raise AppError(422, "VALIDATION_ERROR", "Unknown run status") from None
-    return run_service.list_runs(db, user.org_id, user_id=user_id, status=status, limit=limit)
+    response.headers["X-Total-Count"] = str(
+        run_service.count_runs(db, user.org_id, user_id=user_id, status=status)
+    )
+    return run_service.list_runs(
+        db, user.org_id, user_id=user_id, status=status, limit=limit, offset=offset,
+    )
+
+
+@router.get("/runs/notices", response_model=RunNoticeCounts)
+def run_notices(
+    user: CurrentUser = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> dict:
+    """最近一小时的父 run 告警数。按创建时间，不按条数截断。"""
+    admit_read(user.org_id, user.id)
+    return run_service.count_run_notices(db, user.org_id)
 
 
 @router.get("/metrics/scrape", response_class=PlainTextResponse)
@@ -223,6 +243,25 @@ def resume_run(
     admit_create(user.org_id, user.id)
     run_input = None if request is None else request.input
     return run_service.resume_run(db, user.org_id, run_id, run_input)
+
+
+@router.get("/runs/{run_id}/timeline", response_model=TimelineResponse)
+def get_run_timeline(
+    run_id: str, user: CurrentUser = Depends(get_current_user), db: Database = Depends(get_db),
+) -> dict:
+    admit_read(user.org_id, user.id)
+    return run_service.get_timeline(db, user.org_id, run_id)
+
+
+@router.get("/runs/{run_id}/spans/{span_id:path}", response_model=SpanDetailResponse)
+def get_run_span(
+    run_id: str,
+    span_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> dict:
+    admit_read(user.org_id, user.id)
+    return run_service.get_span_detail(db, user.org_id, run_id, span_id)
 
 
 @router.get("/runs/{run_id}/trace", response_model=TraceResponse)

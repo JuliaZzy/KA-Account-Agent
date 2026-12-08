@@ -33,8 +33,8 @@ from backend.report.wizard import execute
 _CHAPTERS = ("关键指标", "摘要", "业绩表现", "库存情况", "下一周期计划")
 
 
-def _fixed(code: str) -> dict:
-    return {"error_analysis": "failed", "fix_description": "retry", "fixed_code": code}
+def _fence(code: str) -> str:
+    return f"```python\n{code}\n```"
 
 
 def _scored(score: int, *, ok: bool, issues: list) -> dict:
@@ -323,7 +323,7 @@ def test_code_wizard_retries_against_the_query_that_has_the_column():
         "    return [{'title': '畅销', 'detail': row['product_name'] + '（' + row['sku'] + '）',"
         " 'evidence': {'revenue': row['total_revenue']}}]"
     )
-    llm = FakeLLM(json_replies=[{"code": bad}, _fixed(good)])
+    llm = FakeLLM(json_replies=[{"code": bad}], text_replies=[_fence(good)])
     insights, err, fails = asyncio.run(_code_wizard_async(llm, section, datasets))
     assert err is None and fails == []
     assert insights[0]["detail"] == "Activia（DAI-1）"
@@ -365,10 +365,10 @@ def test_four_insight_functions_are_generated_once_and_repaired_alone():
         "def analyze(datasets):\n"
         "    return [{'title': 'x', 'detail': datasets[0]['rows'][0]['missing'], 'evidence': {}}]"
     )
-    llm = FakeLLM(json_replies=[
-        {"metrics": ok, "performance": bad, "inventory": ok, "next": ok},
-        _fixed(ok),
-    ])
+    llm = FakeLLM(
+        json_replies=[{"metrics": ok, "performance": bad, "inventory": ok, "next": ok}],
+        text_replies=[_fence(ok)],
+    )
     by_section, errors, fails = asyncio.run(_code_wizards_async(llm, sections, datasets))
     assert errors == [] and fails == []
     assert [item["title"] for item in by_section["metrics"]] == ["ok"]
@@ -695,7 +695,8 @@ def test_insight_code_uses_preloaded_pandas():
         "def analyze(datasets):\n"
         "    frame = pd.DataFrame(datasets[0]['rows'])\n"
         "    frame['a'] = pd.to_numeric(frame['a'], errors='coerce')\n"
-        "    return [{'title': '合计', 'detail': '两行', 'evidence': {'total': float(frame['a'].sum())}}]",
+        "    total = float(np.sum(frame['a'].to_numpy()))\n"
+        "    return [{'title': '合计', 'detail': '两行', 'evidence': {'total': total}}]",
         [{"rows": [{"a": "1"}, {"a": "2"}]}],
     )
     assert ran["error"] is None
@@ -801,7 +802,7 @@ def test_reflection_retries_a_failure_and_keeps_three_tries():
             return True, "done", None, ""
         return False, None, f"bad {artifact}", "stdout"
 
-    fixed = FakeLLM(json_replies=[_fixed("ok")])
+    fixed = FakeLLM(text_replies=[_fence("ok")])
     value, failures = asyncio.run(with_reflection_async(fixed, kind="code", first="bad", run=fail_then_ok))
     assert value == "done" and failures == []
     assert "bad bad" in fixed.calls[0]["system"]
@@ -809,7 +810,7 @@ def test_reflection_retries_a_failure_and_keeps_three_tries():
     async def always_fail(_artifact: str):
         return False, None, "boom", "out"
 
-    stuck = FakeLLM(json_replies=[_fixed("still"), _fixed("nope")])
+    stuck = FakeLLM(text_replies=[_fence("still"), _fence("nope")])
     value, failures = asyncio.run(with_reflection_async(stuck, kind="sql", first="a", run=always_fail))
     assert value is None and len(failures) == 3
     assert [item["artifact"] for item in failures] == ["a", "still", "nope"]
@@ -838,7 +839,7 @@ def test_code_fix_is_recorded_on_the_tool_step(db):
     async def always_fail(_artifact: str):
         return False, None, "boom", "out"
 
-    llm = FakeLLM(json_replies=[_fixed("still"), _fixed("nope")])
+    llm = FakeLLM(text_replies=[_fence("still"), _fence("nope")])
     value, failures = asyncio.run(with_reflection_async(
         llm, kind="code", first="a", run=always_fail, trace=trace,
     ))
@@ -852,8 +853,8 @@ def test_code_fix_is_recorded_on_the_tool_step(db):
         ("fake", "deepseek-flash", "succeeded"),
         ("fake", "deepseek-flash", "succeeded"),
     ]
-    assert [row["request_json"]["schema"]["name"] for row in calls] == ["code_fix", "code_fix"]
-    assert [row["response_json"]["json"]["fixed_code"] for row in calls] == ["still", "nope"]
+    assert all("schema" not in row["request_json"] for row in calls)
+    assert [row["response_json"]["text"] for row in calls] == [_fence("still"), _fence("nope")]
 
 
 def test_findings_sum_a_mix_and_a_trend_and_skip_a_single_row():
@@ -942,6 +943,24 @@ def test_hard_checks_catch_budget_code_wrong_period_and_invented_numbers():
     assert any(item["issue_type"] == "logic" and "2026年9月" in item["description"] for item in issues)
     assert any(item["issue_type"] == "hallucination" and "140,274.29" in item["description"] for item in issues)
     assert any(item["section"] == "摘要" for item in issues)
+    number = next(item for item in issues if "140,274.29" in item["description"])
+    assert number["section"] == "关键指标"
+
+
+def test_hard_checks_match_numbers_by_value_and_section():
+    from backend.report.check import hard_issues
+
+    report = (
+        "## 3. 业绩表现\n\n饼干 8,161.80。\n\n"
+        "## 2. 摘要\n\n备货 1,533，安全库存 1,839。\n\n"
+        "## 4. 库存情况\n\n可售 8.4 天，占比 51.7%。\n"
+    )
+    evidence = (
+        '{"rows":[{"amount": 8161.800000000001}],'
+        '"insights":[{"evidence":{"total_sold": 1533, "suggested": 1839}}]}'
+    )
+    issues = hard_issues(report, message="出一份2026年9月的采购月报", evidence=evidence)
+    assert not any(item["issue_type"] == "hallucination" for item in issues)
 
 
 def test_bound_context_records_a_model_call_without_explicit_ledger(db):

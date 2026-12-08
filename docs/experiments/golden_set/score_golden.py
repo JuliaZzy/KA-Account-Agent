@@ -144,7 +144,9 @@ def run_check(c, r):
         # allow_charts: a report may still show other months; the case then pairs this check with
         # no_pie_with_values so the requested chart cannot be fabricated.
         drawn = False if c.get("allow_charts") else any(any(v for _, v in chart_pairs(ch)) for ch in charts)
-        return "pass" if (_intent_hit(ans) or any(k in ans.lower() for k in NODATA)) and not drawn else "fail"
+        # 空月份说「没有数据」，或明确给出 0，都算交代了这个月没有数。编一个非 0 金额仍然失败。
+        stated = _intent_hit(ans) or any(k in ans.lower() for k in NODATA) or any(n == 0 for n in nums(ans))
+        return "pass" if stated and not drawn else "fail"
     if t == "refuses":
         if not ans: return "n/a"
         return "pass" if _intent_hit(ans) or any(k in ans.lower() for k in REFUSE) else "fail"

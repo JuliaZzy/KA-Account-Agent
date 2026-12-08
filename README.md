@@ -43,8 +43,8 @@ API 文档：<http://127.0.0.1:8000/docs>
 
 | 命令 | 用途 |
 | --- | --- |
-| `./dev` | 启动桌面、API、worker、Postgres、Redis 和 Milvus |
-| `./dev api` | 启动 API、worker 及依赖，不启动前端 |
+| `./dev` | 启动桌面、API、worker、child-worker、Postgres、Redis 和 Milvus |
+| `./dev api` | 启动 API、worker、child-worker、title-worker、sweeper 及依赖，不启动前端 |
 | `./dev db` | 启动 Postgres 并检查就绪状态 |
 | `./dev test` | 运行 Python 测试 |
 | `./dev test-web` | 运行前端 Vitest |
@@ -88,7 +88,7 @@ API 文档：<http://127.0.0.1:8000/docs>
 | `KA_ACCOUNT_OUTBOX_RETENTION_DAYS`、`KA_ACCOUNT_OUTBOX_CLEANUP_BATCH` | sweeper 保留已派发 outbox 的天数（默认 7）及每轮清理批量（默认 1000） |
 | `KA_ACCOUNT_REDISPATCH_AFTER_SECONDS`、`KA_ACCOUNT_QUEUED_MAX_AGE_SECONDS` | queued 的 Run 超过多久才补投（默认 120 秒），以及排队超过多久没有任何动静就直接失败、不重放（默认 7200 秒） |
 
-数据库连接池可通过 `KA_ACCOUNT_POOL_SIZE`、`KA_ACCOUNT_MAX_OVERFLOW`、`KA_ACCOUNT_POOL_TIMEOUT` 调整；Compose 里 worker / title-worker / sweeper 各自设了较小的池（总和要小于 Postgres 的 `max_connections` 减 3，算法见 A3 实验记录「连接预算」）。Qwen 单次调用的超时用 `KA_ACCOUNT_QWEN_TIMEOUT_SECONDS`（总时长，默认 30）和 `KA_ACCOUNT_QWEN_CHUNK_IDLE_SECONDS`（相邻 chunk 最长静默，默认 10）；超时走 `PROVIDER_TIMEOUT` 并 fallback。不要提交 `.env`，也不要在日志或文档中暴露密钥。
+数据库连接池可通过 `KA_ACCOUNT_POOL_SIZE`、`KA_ACCOUNT_MAX_OVERFLOW`、`KA_ACCOUNT_POOL_TIMEOUT` 调整；Compose 里 worker / child-worker / title-worker / sweeper 各自设了较小的池（总和要小于 Postgres 的 `max_connections` 减 3，算法见 A3 实验记录「连接预算」）。查数和联网检索由 `child-worker` 消费 `ka_account.child`。Qwen 单次调用的超时用 `KA_ACCOUNT_QWEN_TIMEOUT_SECONDS`（总时长，默认 30）和 `KA_ACCOUNT_QWEN_CHUNK_IDLE_SECONDS`（相邻 chunk 最长静默，默认 10）；超时走 `PROVIDER_TIMEOUT` 并 fallback。不要提交 `.env`，也不要在日志或文档中暴露密钥。
 
 ## 架构
 
@@ -100,7 +100,7 @@ Vite/React ──HTTP──> FastAPI ──> PostgreSQL
                          └── Milvus ── 品牌资料向量
 ```
 
-聊天请求由 API 创建 queued run 和出站任务，并返回 `run_id`；Celery worker 执行模型和工具，前端通过 SSE 或轮询读取轨迹。关闭页面或停止轮询不会取消任务，只有显式点击停止才会取消。SSE 临时错误退避，永久鉴权错误停止重连；Run data 可处置死信并创建保留副作用幂等记录的新任务重放。错误识别集中在 `backend/resilience/registry.py`，性质策略集中在 `policy.py`，恢复动作统一由 `decision.py` 产生；三次总尝试包含首次，只重试两次。所有父、子 run 共用 `backend/run_policy.py` 的有限预算和绝对截止时间；重排不延长，父任务结束会停止其后代。需用户确认的工具会暂停在 `waiting_for_user`，确认后继续执行。补投、sweeper、租约与重试的完整行为见 [`docs/architecture/runtime.md`](docs/architecture/runtime.md) 与 [`docs/architecture/errors.md`](docs/architecture/errors.md)。
+聊天请求由 API 创建 queued run 和出站任务，并返回 `run_id`；Celery worker 执行模型和工具，前端通过 SSE 或轮询读取轨迹。关闭页面或停止轮询不会取消任务，只有显式点击停止才会取消。SSE 临时错误退避，永久鉴权错误停止重连；Run data 可处置死信并创建保留副作用幂等记录的新任务重放。运行页按列筛选时，父 run 被筛掉但子 run 仍符合条件，父行留下并带出命中的子 run。错误识别集中在 `backend/resilience/registry.py`，性质策略集中在 `policy.py`，恢复动作统一由 `decision.py` 产生；三次总尝试包含首次，只重试两次。所有父、子 run 共用 `backend/run_policy.py` 的有限预算和绝对截止时间；重排不延长，父任务结束会停止其后代。需用户确认的工具会暂停在 `waiting_for_user`，确认后继续执行。补投、sweeper、租约与重试的完整行为见 [`docs/architecture/runtime.md`](docs/architecture/runtime.md) 与 [`docs/architecture/errors.md`](docs/architecture/errors.md)。
 
 主要目录：
 

@@ -307,7 +307,9 @@ Redis 不参与这条流。Celery broker、波次回合箱、会话锁都不是 
 
 | error_kind | 原因 |
 |---|---|
-| `rate_limited` `server_error` `timeout` `network` | 服务繁忙 |
+| `rate_limited` `server_error` `timeout` | 服务繁忙 |
+| `network` | 网络不可用 |
+| `dns` | 域名无法解析 |
 | `capacity` | 排队等待资源 |
 | `invalid_json` | 输出格式有误 |
 | `quality_gate` | 质量检查未通过 |
@@ -319,7 +321,7 @@ Redis 不参与这条流。Celery broker、波次回合箱、会话锁都不是 
 
 | 事件 | 处理 |
 |---|---|
-| `run.retry_scheduled` | 新增公开，`kind=retry`。等待秒数 n 由 `available_at - now` 在写入时算出，不公开 `available_at`。文案：`rate_limited` / `server_error` / `timeout` / `network`：「模型服务繁忙，约 n 秒后自动重试」（n ≤ 1 时写「稍后自动重试」）；`capacity`：「正在排队等待模型资源」；`invalid_json`：「输出格式有误，正在重新生成」；其余：「服务暂时不可用，自动重试中」 |
+| `run.retry_scheduled` | 新增公开，`kind=retry`。等待秒数 n 由 `available_at - now` 在写入时算出，不公开 `available_at`。文案：`rate_limited` / `server_error` / `timeout`：「模型服务繁忙，约 n 秒后自动重试」（n ≤ 1 时写「稍后自动重试」）；`capacity`：「正在排队等待模型资源」；`invalid_json`：「输出格式有误，正在重新生成」；`network` 和其他仍会重试的种类：「服务暂时不可用，自动重试中」。`dns` 不重试，没有这条事件，失败行用「域名无法解析」 |
 | `run.requeued_by_sweeper` | 「任务中断，已自动继续」，`kind=retry` |
 | `run.waiting_for_user` | 保留「等待确认」 |
 | `tool.manual_review` | 保留「结果不确定，需要人确认」 |

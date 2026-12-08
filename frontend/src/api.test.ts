@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, followRun, reconnectDelay } from "./api";
+import { ApiError, followRun, listRunsPage, reconnectDelay } from "./api";
 
 const json = (value: unknown) => new Response(JSON.stringify(value), {
   headers: { "Content-Type": "application/json" },
@@ -59,6 +59,18 @@ describe("任务事件重连", () => {
     expect(attempts).toHaveLength(2);
     expect(attempts[1] - attempts[0]).toBeGreaterThanOrEqual(5000);
     controller.abort(); await pending;
+  });
+
+  it("一页带上总条数", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      expect(url).toBe("/api/runs?limit=100&offset=100");
+      return new Response(JSON.stringify([{ id: "b0" }]), {
+        headers: { "Content-Type": "application/json", "X-Total-Count": "34012" },
+      });
+    }));
+    const page = await listRunsPage<{ id: string }>("user-1", 100);
+    expect(page.total).toBe(34012);
+    expect(page.rows.map((row) => row.id)).toEqual(["b0"]);
   });
 
   it("退避有上限，厂商指定的更长等待不被截短", () => {

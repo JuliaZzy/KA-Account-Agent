@@ -52,6 +52,19 @@ def test_mcp_tool_to_openai_schema():
     assert schema["function"]["name"] == "socialcrawl_request"
     assert schema["function"]["parameters"]["required"] == ["platform", "endpoint"]
 
+    # 当前 SDK 的字段是 input_schema。读不到时不能落成空 properties，否则调用不带 task。
+    current = SimpleNamespace(
+        name="socialcrawl_find",
+        description="find",
+        input_schema={
+            "type": "object",
+            "properties": {"task": {"type": "string"}, "platform": {"type": "string"}},
+            "required": ["task"],
+        },
+    )
+    found = mcp_tool_to_openai_schema(current)
+    assert set(found["function"]["parameters"]["properties"]) == {"task", "platform"}
+
 
 def test_mcp_validation_text_is_a_failed_call():
     text = (

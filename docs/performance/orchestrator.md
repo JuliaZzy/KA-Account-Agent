@@ -78,7 +78,7 @@ Redis 只做这一波的计数和暂存，**账本在 Postgres**：子 run 的 `
 只精修会话的 `tags` + `title`。不是代理，PLAN 不调度它。
 
 1. **入队时**：无标题则立刻用首条消息截断（附件则用文件名）写入 title，列表马上有字。
-2. **首条 chat 创建后立即**建 `run_type=open`，投递到独立队列 `ka_account.title`（`title-worker`，concurrency 2），与聊天并发。聊天 worker 只消费 `ka_account`，标题任务不占聊天座位；终态仅保留幂等补排。
+2. **首条 chat 创建后立即**建 `run_type=open`，投递到独立队列 `ka_account.title`（`title-worker`，concurrency 2），与聊天并发。聊天 worker 只消费 `ka_account`。查数和联网检索走 `ka_account.child`（`child-worker`）。等子任务结束的父任务以优先级 0 回到 `ka_account`，新请求是优先级 9；高优先级里最多先排 2 个恢复任务。标题任务不占聊天座位；终态仅保留幂等补排。
 3. **忙闲**：running 的顶层 chat ≥ 全局闸门 80% 时，title worker 带抖动重试，最多 3 次；仍忙则保留临时标题。
 4. **覆盖规则**：若用户已改掉临时标题，跳过模型覆盖。失败同样保留临时标题。
 5. **期限**：120 秒从标题任务创建计时，包含自身排队；并发提前启动不保证队列积压时不会超时。

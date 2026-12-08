@@ -33,6 +33,14 @@ class RunAlert(BaseModel):
     level: Literal["warning", "error"] = "warning"
 
 
+class RunNoticeCounts(BaseModel):
+    """左侧角标。只数最近 `window_hours` 小时内创建的父 run。"""
+
+    warnings: int
+    errors: int
+    window_hours: int
+
+
 class RunResponse(BaseModel):
     id: str
     org_id: str
@@ -262,6 +270,50 @@ class DeadLetterJob(BaseModel):
 class DisposeDeadLetterRequest(BaseModel):
     action: Literal["handled", "discarded", "review", "replayed"]
     note: str = Field(min_length=1, max_length=1000)
+
+
+class TimelineSummary(BaseModel):
+    runCount: int
+    spanCount: int
+    errorCount: int
+    durationMs: int | None = None
+
+
+class TimelineSpanModel(BaseModel):
+    id: str
+    parentId: str | None = None
+    depth: int
+    runId: str
+    kind: str
+    name: str
+    label: str | None = None
+    status: str
+    rawStatus: str
+    startedAt: datetime
+    endedAt: datetime | None = None
+    durationMs: int | None = None
+    approx: bool = False
+    errorCode: str | None = None
+    attrs: dict[str, Any] = Field(default_factory=dict)
+    hasDetail: bool = False
+
+
+class TimelineResponse(BaseModel):
+    rootRunId: str
+    requestedRunId: str
+    serverNow: datetime
+    truncated: bool
+    summary: TimelineSummary
+    spans: list[TimelineSpanModel]
+
+
+class SpanDetailResponse(BaseModel):
+    spanId: str
+    runId: str
+    kind: str
+    detail: dict[str, Any]
+    truncated: bool = False
+    bytes: int = 0
 
 
 class TraceResponse(BaseModel):

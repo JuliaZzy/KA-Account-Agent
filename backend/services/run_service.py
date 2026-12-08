@@ -6,12 +6,15 @@ writes the run, `run.created`, and the outbox row in one repository call.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
-from ..db import Database, InvalidRunTransition
+from ..db import Database, InvalidRunTransition, utcnow
 from ..repositories.run_repository import (
     RUN_TERMINAL_STATUSES,
     RunStatus,
+    count_agent_runs,
+    count_recent_run_notices,
     create_agent_run,
     failed_model_calls_under_runs,
     failed_steps_under_runs,
@@ -19,7 +22,9 @@ from ..repositories.run_repository import (
     find_run_by_idempotency_key,
     list_agent_runs,
     list_run_events,
+    load_span_parts,
     request_run_cancel,
+    run_family,
     run_trace,
     step_errors,
     tool_calls_under_runs,
@@ -28,6 +33,7 @@ from ..repositories.run_repository import (
 from .activity import PUBLIC_ACTIVITY_KEYS
 from .run_alerts import FAILED_EVENT_TYPES, annotate_failed_events, attach_run_alerts
 from .run_names import PRIVATE_PAYLOAD_KEYS, PUBLIC_RUN_EVENTS, RunType
+from .timeline import describe_span, present_detail, rows_to_spans
 
 
 class AppError(Exception):
@@ -230,10 +236,25 @@ def repair_run(
     return updated
 
 
+RUN_NOTICE_WINDOW = timedelta(hours=1)
+
+
+def count_run_notices(db: Database, org_id: str) -> dict[str, int]:
+    """最近一小时内创建的父 run。数字在库里一次算完，不把 run 正文拉出来。"""
+    counts = count_recent_run_notices(db, org_id, since=utcnow() - RUN_NOTICE_WINDOW)
+    return {**counts, "window_hours": int(RUN_NOTICE_WINDOW.total_seconds() // 3600)}
+
+
+def count_runs(
+    db: Database, org_id: str, *, user_id: str | None, status: str | None,
+) -> int:
+    return count_agent_runs(db, org_id, user_id=user_id, status=status)
+
+
 def list_runs(
-    db: Database, org_id: str, *, user_id: str | None, status: str | None, limit: int,
+    db: Database, org_id: str, *, user_id: str | None, status: str | None, limit: int, offset: int = 0,
 ) -> list[dict[str, Any]]:
-    runs = list_agent_runs(db, org_id, user_id=user_id, status=status, limit=limit)
+    runs = list_agent_runs(db, org_id, user_id=user_id, status=status, limit=limit, offset=offset)
     run_ids = [str(run["id"]) for run in runs]
     calls = tool_calls_under_runs(db, org_id, run_ids)
     steps = failed_steps_under_runs(db, org_id, run_ids)
@@ -250,6 +271,21 @@ def _bare_failed_step_id(event: dict[str, Any]) -> str:
         return ""
     step_id = payload.get("step_id")
     return step_id if isinstance(step_id, str) else ""
+
+
+def get_timeline(db: Database, org_id: str, run_id: str) -> dict[str, Any]:
+    family = run_family(db, org_id, run_id)
+    if family is None:
+        raise AppError(404, "RUN_NOT_FOUND", "Run not found")
+    return rows_to_spans(family)
+
+
+def get_span_detail(db: Database, org_id: str, run_id: str, span_id: str) -> dict[str, Any]:
+    parts = load_span_parts(db, org_id, run_id, span_id)
+    if parts is None:
+        raise AppError(404, "SPAN_NOT_FOUND", "Span not found")
+    presented = present_detail(describe_span(parts))
+    return {"spanId": span_id, "runId": run_id, "kind": parts["kind"], **presented}
 
 
 def get_trace(db: Database, org_id: str, run_id: str) -> dict[str, Any]:

@@ -44,10 +44,28 @@ def run_trace(db: Database, org_id: str, run_id: str) -> dict[str, Any] | None:
     return db.run_trace(org_id, run_id)
 
 
+def run_family(db: Database, org_id: str, run_id: str) -> dict[str, Any] | None:
+    return db.run_family(org_id, run_id)
+
+
+def load_span_parts(db: Database, org_id: str, run_id: str, span_id: str) -> dict[str, Any] | None:
+    return db.load_span_parts(org_id, run_id, span_id)
+
+
+def count_recent_run_notices(db: Database, org_id: str, *, since: datetime) -> dict[str, int]:
+    return db.count_recent_run_notices(org_id, since=since)
+
+
+def count_agent_runs(
+    db: Database, org_id: str, *, user_id: str | None, status: str | None,
+) -> int:
+    return db.count_agent_runs(org_id, user_id=user_id, status=status)
+
+
 def list_agent_runs(
-    db: Database, org_id: str, *, user_id: str | None, status: str | None, limit: int,
+    db: Database, org_id: str, *, user_id: str | None, status: str | None, limit: int, offset: int = 0,
 ) -> list[dict[str, Any]]:
-    return db.list_agent_runs(org_id, user_id=user_id, status=status, limit=limit)
+    return db.list_agent_runs(org_id, user_id=user_id, status=status, limit=limit, offset=offset)
 
 
 def tool_calls_under_runs(db: Database, org_id: str, run_ids: list[str]) -> list[dict[str, Any]]:

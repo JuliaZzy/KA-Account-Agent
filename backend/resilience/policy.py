@@ -46,6 +46,8 @@ POLICIES: dict[str, KindPolicy] = {
     "server_error": _vendor_outage(),
     "timeout": _vendor_outage(),
     "network": _vendor_outage(),
+    # 域名不存在再试也不会变。不要跟可重试的断连放在一起。
+    "dns": KindPolicy("none", None, False),
     "capacity": KindPolicy("infrastructure", GROUP_CAPACITY, False, base_seconds=5),
     "circuit_open": KindPolicy("none", GROUP_PROVIDER, False),
     "authentication": KindPolicy("none", GROUP_PROVIDER, False),

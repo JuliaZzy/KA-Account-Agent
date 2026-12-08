@@ -22,6 +22,12 @@ celery = Celery("ka_account", broker=celery_broker_url(), backend=celery_result_
 celery.conf.update(
     include=["backend.celery.tasks"],
     task_default_queue="ka_account",
+    # 0 先于 9。恢复中的父任务用 0，新的聊天用 9。子任务在另一条队列。
+    broker_transport_options={
+        "priority_steps": [0, 3, 6, 9],
+        "queue_order_strategy": "priority",
+        "sep": "\x06\x16",
+    },
     # OPEN refine is published to ka_account.title by the dispatcher.
     # One reserved task per child. A long model call should not sit on a prefetch.
     worker_prefetch_multiplier=1,

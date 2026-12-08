@@ -33,6 +33,7 @@ from .run import RunMixin
 from .session import SessionMixin
 from .support import ChatTurnBusy, InvalidRunTransition, _as_url, utcnow
 from .text2sql import Text2SqlMixin
+from .timeline import TimelineMixin
 
 
 class Database(
@@ -48,6 +49,7 @@ class Database(
     ReportMixin,
     MemoryMixin,
     Text2SqlMixin,
+    TimelineMixin,
 ):
     def __init__(self, target: str | None = None, engine: Engine | None = None):
         self.url = _as_url(target) if engine is None else str(engine.url)

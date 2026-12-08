@@ -38,6 +38,7 @@ class FakeLLM:
     json_replies: list[dict[str, Any]] = field(default_factory=list)
     tool_replies: list[AssistantTurn] = field(default_factory=list)
     text_reply: str = "Got it."
+    text_replies: list[str] = field(default_factory=list)
     calls: list[dict[str, Any]] = field(default_factory=list)
     fail_json: bool = False
     model: str = "fake"
@@ -68,7 +69,9 @@ class FakeLLM:
 
     def stream_text(self, *, system, messages, temperature=0.7, max_tokens=300):
         self.calls.append({"kind": "text", "system": system, "messages": messages})
-        for i, word in enumerate(self.text_reply.split(" ")):
+        # 测试夹具把文本调用转到这里。code.fix 的围栏回复按次取出，没有时才用 text_reply。
+        reply = self.text_replies.pop(0) if self.text_replies else self.text_reply
+        for i, word in enumerate(reply.split(" ")):
             yield (" " if i else "") + word
 
     def complete(self, *, system, messages, tools=None, temperature=0.0, max_tokens=900):
@@ -93,10 +96,24 @@ class FakeLLM:
         if tools is not None and self.tool_replies:
             turn = self.tool_replies.pop(0)
         else:
-            turn = AssistantTurn(content=self.text_reply)
+            content = self.text_replies.pop(0) if self.text_replies else self.text_reply
+            turn = AssistantTurn(content=content)
         if kwargs.get("stream"):
             return _stream_turn(turn)
         return _chat_response(turn)
+
+    def response(self, *, model, input, instructions=None, text=None, **kwargs):
+        del kwargs
+        fmt = (text or {}).get("format") or {}
+        messages = input if isinstance(input, list) else [{"role": "user", "content": input}]
+        if fmt.get("type") in {None, "text"} and self.text_replies:
+            body = self.text_replies.pop(0)
+            self.calls.append({"kind": "text", "system": instructions or "", "messages": messages, "model": model})
+            return SimpleNamespace(output_text=body)
+        name = fmt.get("name")
+        schema = {"name": name, "schema": fmt.get("schema")} if isinstance(name, str) else None
+        raw = self.complete_json(system=instructions or "", messages=messages, schema=schema)
+        return SimpleNamespace(output_text=json.dumps(raw, ensure_ascii=False))
 
 
 def _take_reply(replies: list[dict[str, Any]], key: str) -> dict[str, Any] | None:
@@ -160,9 +177,3 @@ def _stream_chunk(*, content: str | None = None, tool_call: dict[str, Any] | Non
     if usage is not None:
         chunk["usage"] = usage
     return chunk
-
-    def response(self, *, model, input, instructions=None, text=None, **kwargs):
-        del model, text, kwargs
-        messages = input if isinstance(input, list) else [{"role": "user", "content": input}]
-        raw = self.complete_json(system=instructions or "", messages=messages)
-        return SimpleNamespace(output_text=json.dumps(raw, ensure_ascii=False))

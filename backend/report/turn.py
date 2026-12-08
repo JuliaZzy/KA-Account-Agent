@@ -941,38 +941,51 @@ async def _draw_charts_async(
     used_chart_ids: set[str] = set()
     chart_failures: list[str] = []
     decisions: list[ChartDecision] = []
+    jobs = [
+        (section, item)
+        for section in planned if section.chart
+        for item in by_section.get(section.id) or []
+    ]
+
+    async def draw_one(section: SectionPlan, item: _Ask):
+        try:
+            drawn, fails, decision = await _chart_one_async(llm, message, section.id, item, trace=trace)
+            return section, item, drawn, fails, decision, None
+        except Exception as exc:
+            return section, item, None, None, None, exc
+
+    # 图与图没有依赖。gather 在同一个事件循环里并发，不另开线程，也不占额外 worker。
+    drawn_jobs = await asyncio.gather(*(draw_one(section, item) for section, item in jobs))
+    made_for: dict[str, list[dict[str, Any]]] = {}
+    for section, item, drawn, fails, decision, exc in drawn_jobs:
+        if exc is not None:
+            if classify(exc).name == "budget":
+                raise exc
+            _note_degraded(degraded, section.id, "report_charts", exc)
+            chart_failures.append(str(exc).split("\n", 1)[0][:200])
+            decisions.append(ChartDecision(
+                dataset_id=item.id, section_id=section.id, question=item.question,
+                role=chart_role(item.question, message), status="skipped",
+                period=decision_period(item.question, message), reason="degraded", note=CHART_GAP,
+            ))
+            continue
+        chart_failures.extend(fails or [])
+        if drawn:
+            fitted = fit_chart_axes(_assign_chart_ids(drawn[:1], used_chart_ids))
+            made_for.setdefault(section.id, []).extend(fitted)
+            first = fitted[0]
+            decisions.append(replace(
+                decision, status="drawn",
+                chart_id=str(first.get("id") or ""),
+                title=str(first.get("title") or ""),
+                reason="", note="",
+            ))
+        else:
+            decisions.append(decision)
     for section in planned:
         if not section.chart:
             continue
-        made: list[dict[str, Any]] = []
-        for item in by_section.get(section.id) or []:
-            try:
-                drawn, fails, decision = await _chart_one_async(llm, message, section.id, item, trace=trace)
-            except Exception as exc:
-                if classify(exc).name == "budget":
-                    raise
-                _note_degraded(degraded, section.id, "report_charts", exc)
-                chart_failures.append(str(exc).split("\n", 1)[0][:200])
-                role = chart_role(item.question, message)
-                period = decision_period(item.question, message)
-                decisions.append(ChartDecision(
-                    dataset_id=item.id, section_id=section.id, question=item.question,
-                    role=role, status="skipped", period=period, reason="degraded", note=CHART_GAP,
-                ))
-                continue
-            chart_failures.extend(fails)
-            if drawn:
-                fitted = fit_chart_axes(_assign_chart_ids(drawn[:1], used_chart_ids))
-                made.extend(fitted)
-                first = fitted[0]
-                decisions.append(replace(
-                    decision, status="drawn",
-                    chart_id=str(first.get("id") or ""),
-                    title=str(first.get("title") or ""),
-                    reason="", note="",
-                ))
-            else:
-                decisions.append(decision)
+        made = made_for.get(section.id, [])
         charts_for[section.id] = made
         charts.extend(made)
     return charts, charts_for, chart_failures, decisions
@@ -1934,9 +1947,34 @@ def _review_score(raw: Any) -> tuple[int | None, list[dict[str, int | str]]]:
 
 
 
+def _issue_key(item: dict[str, str]) -> str:
+    """同一条硬检查用数字本身认。改过一次仍在，就不要再送进下一轮改写。"""
+    description = str(item.get("description") or "")
+    match = re.search(r"数字\s+([0-9][0-9,]*(?:\.\d+)?)", description)
+    if match:
+        return "number:" + match.group(1).replace(",", "")
+    return "text:" + description.strip()
+
+
+def _review_view(report: str, titles: list[str] | None) -> str:
+    """终审只展开被改过的章节。没改的节留一句占位，避免打分模型把缺席当成没写。"""
+    if not titles:
+        return report
+    wanted = {title.strip() for title in titles if title.strip()}
+    parts: list[str] = []
+    for heading, title, body in split_report_sections(report):
+        if not title:
+            continue
+        if title in wanted:
+            parts.append(f"{heading}\n\n{body}".strip())
+        else:
+            parts.append(f"{heading}\n\n（本节这次没有改，不审。）")
+    return "\n\n".join(parts) or report
+
+
 async def _review_report_async(
     llm: Any, *, message: str, report: str, evidence: str, previous_issues: str = "（无）",
-    remembered: str = "", trace: _RunTrace | None = None,
+    remembered: str = "", trace: _RunTrace | None = None, focused: bool = False,
 ) -> tuple[int | None, list[dict[str, str]], list[dict[str, int | str]], str | None]:
     """和 _review_report 同一套打分。在已经跑着的事件循环里等模型。"""
     try:
@@ -1950,7 +1988,10 @@ async def _review_report_async(
                 evidence=evidence[:12000],
                 previous_issues=previous_issues or "（无）",
             ), remembered),
-            messages=[{"role": "user", "content": "找出问题并给这整份报告打分。"}],
+            messages=[{"role": "user", "content": (
+                "只审标出的章节。标成不审的章节保持原样，不要因为它没出现在正文里扣分。"
+                if focused else "找出问题并给这整份报告打分。"
+            )}],
             schema=review_schema(), temperature=0, trace=trace,
         )
     except Exception as err:
@@ -1973,26 +2014,37 @@ async def _review_rounds_async(
     report = apply_hard_fixes(report)
     if planned is not None:
         report = place_charts_in_sections(report, planned, charts_for or {})
+    blocked: set[str] = set()
     gates = hard_issues(report, message=message, evidence=evidence)
     if gates:
+        # 硬检查只改写一次。同一条再出现就留在 blocked，不再进后面的改写。
         report = await _revise_report_async(
             llm, message=message, report=report, score=0, chapters=[], issues=gates,
             evidence=evidence, remembered=remembered, trace=trace,
         ) or report
         report = apply_hard_fixes(report)
+        blocked = {_issue_key(item) for item in gates}
+        blocked.update(_issue_key(item) for item in hard_issues(report, message=message, evidence=evidence))
     score: int | None = None
     error: str | None = None
     previous = "（无）"
+    focus: list[str] | None = None
+
+    def open_issues(found: list[dict[str, str]]) -> list[dict[str, str]]:
+        return [item for item in found if _issue_key(item) not in blocked]
+
     for round_index in range(1, MAX_REVIEW_ROUNDS + 1):
         score, issues, chapters, error = await _review_report_async(
-            llm, message=message, report=report, evidence=evidence,
+            llm, message=message, report=_review_view(report, focus), evidence=evidence,
             previous_issues=previous, remembered=remembered,
-            trace=trace,
+            trace=trace, focused=focus is not None,
         )
+        issues = open_issues(issues)
         if score is not None and issues and score >= PASS_SCORE:
             score = PASS_SCORE - 1
         if error or score is None or score >= PASS_SCORE or not issues:
             return report, score, error
+        focus = [str(item.get("section") or "") for item in issues if item.get("section")]
         revised = await _revise_report_async(
             llm, message=message, report=report, score=score, chapters=chapters, issues=issues,
             evidence=evidence, remembered=remembered,
@@ -2005,9 +2057,9 @@ async def _review_rounds_async(
         if round_index == MAX_REVIEW_ROUNDS:
             break
     score, issues, _, error = await _review_report_async(
-        llm, message=message, report=report, evidence=evidence,
+        llm, message=message, report=_review_view(report, focus), evidence=evidence,
         previous_issues=previous, remembered=remembered,
-        trace=trace,
+        trace=trace, focused=focus is not None,
     )
     if score is not None and issues and score >= PASS_SCORE:
         score = PASS_SCORE - 1

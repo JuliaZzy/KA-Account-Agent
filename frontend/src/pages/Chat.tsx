@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { Link } from "react-router-dom";
 
 import { ActivityTimeline } from "../ActivityTimeline";
 import { ApiError, api, cancelRun, createChatRun, followRun, getRunEvents, postJson, resumeRun, withUser, type AgentRun, type RunEvent } from "../api";
@@ -747,19 +748,20 @@ function ChatDesk() {
     if (!chatId || !current?.confirmToken || isChatBusy(chatId)) return;
     patchFlight(chatId, { busy: true, error: null });
     try {
-      const result = await postJson<{ state: string; message?: string; draft?: Draft | null }>(
+      const result = await postJson<{ state: string; message?: string; draft?: Draft | null; po_id?: string }>(
         withUser(`/api/sessions/${chatId}/confirm`, userId),
         { token: current.confirmToken },
       );
-      const textOut = result.state === "submitted" || result.state === "changed"
+      const placed = result.state === "submitted" || (result.state === "done" && Boolean(result.po_id));
+      const textOut = placed || result.state === "changed"
         ? (result.message ?? "")
         : `Confirm: ${result.state}.`;
       const next: Snap = {
         ...current,
         turns: [...current.turns, { role: "assistant", text: textOut }],
-        stage: result.state === "submitted" ? "submitted" : result.state === "changed" ? "gathering" : current.stage,
-        draft: result.state === "submitted" || result.state === "changed" ? (result.draft ?? null) : current.draft,
-        gaps: result.state === "submitted" || result.state === "changed" ? [] : current.gaps,
+        stage: placed ? "submitted" : result.state === "changed" ? "gathering" : current.stage,
+        draft: placed || result.state === "changed" ? (result.draft ?? null) : current.draft,
+        gaps: placed || result.state === "changed" ? [] : current.gaps,
         confirmToken: null,
       };
       commitSnap(chatId, next);
@@ -982,6 +984,9 @@ function ChatDesk() {
               <div className="bubble">
                 <div className="bubble-meta">
                   <span className="bubble-who">{turn.role === "assistant" ? "KA Account" : (userName || "You")}</span>
+                  {turn.role === "assistant" && turn.runId && (
+                    <Link className="run-jump" to={`/run-data?run_id=${encodeURIComponent(turn.runId)}&view=timeline`}>时间线</Link>
+                  )}
                 </div>
                 {hasTimeline(turn.activity) && turn.activity && (
                   <ActivityTimeline timeline={turn.activity} />
@@ -1032,6 +1037,9 @@ function ChatDesk() {
               <div className="bubble">
                 <div className="bubble-meta">
                   <span className="bubble-who">KA Account</span>
+                  {flight.runId && (
+                    <Link className="run-jump" to={`/run-data?run_id=${encodeURIComponent(flight.runId)}&view=timeline`}>时间线</Link>
+                  )}
                 </div>
                 {(hasTimeline(traceSteps) || flight.queue) && (
                   <ActivityTimeline timeline={traceSteps} queue={flight.queue} />

@@ -1467,6 +1467,36 @@ pre {
     max-height: 70vh;
   }
 }
+.timeline-page { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.timeline-head, .timeline-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.timeline-note { color: #7a4e00; }
+.timeline-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; min-height: 360px; }
+.timeline-tree { outline: none; }
+.timeline-ruler { position: relative; height: 22px; margin-left: 42%; }
+.timeline-ruler span { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--muted); }
+.timeline-row { display: grid; grid-template-columns: 42% minmax(0, 1fr); gap: 8px; align-items: center; min-height: 28px; cursor: pointer; }
+.timeline-row.on { background: var(--surface); }
+.timeline-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.timeline-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timeline-kind { font-size: 16px; }
+.timeline-twist { width: 16px; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.timeline-dur { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.timeline-fail { color: #93000a; font-weight: 700; }
+.timeline-focus { border: 0; background: transparent; color: var(--primary); cursor: pointer; }
+.timeline-track { position: relative; height: 14px; background: transparent; }
+.timeline-bar { position: absolute; top: 2px; height: 10px; border-radius: 999px; background: var(--primary); }
+.timeline-bar.error { background: #93000a; }
+.timeline-bar.approx { background: transparent; border: 1px dashed var(--primary); }
+.timeline-bar.live { background: repeating-linear-gradient(90deg, var(--primary), var(--primary) 6px, transparent 6px, transparent 9px); }
+.timeline-detail { border-left: 1px solid var(--outline, #d5dbd6); padding-left: 12px; overflow: auto; }
+.timeline-json { white-space: pre-wrap; word-break: break-word; font-size: 12px; }
+.run-jump { margin-left: 8px; color: var(--primary); font-size: 12px; }
+@media (max-width: 900px) {
+  .timeline-body { grid-template-columns: 1fr; }
+  .timeline-row { grid-template-columns: 1fr; }
+  .timeline-ruler { margin-left: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .result-dock,
   .chat-layout.result-anim .thread-col { transition: none; }

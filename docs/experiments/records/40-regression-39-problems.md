@@ -177,6 +177,31 @@ a2-r2 只有 500 条，标题排队中位数 50.75 秒（历史 A2 同口径 57.
 
 **解决方案：** 并发保持 2，这是当前基准，不改回 3。标题仍是一开始就执行，不改回最后再跑。`scripts/check_invariants.sh` 检查 `compose.yaml` 里 title-worker 的 `--concurrency` 必须正好是 2。没有新增 `DEADLINE_EXCEEDED` / `QUEUE_EXPIRED`，也没有把已经写上标题的 run 改判成功。取消路径里 `_cancelled` 已经会写 `model.failed`，用量记为 unknown，这次没有再改估算。
 
+## 问题 8：月报三次 JSON 没解析过，重试成功后仍写进最终回复
+
+`org-w12` 的 `plan-02` 第 2 次，导出在 `docs/experiments/exports/full-20261202-clean/org-w12-pre-raw/plan-02-2.json`。问句是「出一份2026年9月的采购月报」。父任务 `run_4814891f92ff42218d4007637618e545` 是 `succeeded`，月报子任务 `run_4adf81d3c9dd46de919c3d60fc4bf13e` 也写出了正文和图表。这三次不影响任务成败，优先级低于 P1 到 P7。
+
+三次都是 `deepseek-flash` 的 `model.failed` / `INVALID_JSON`，下一次同类调用成功。
+
+| 事件 | 步骤 | 输出 |
+|---|---|---|
+| `evt_a06d38ad1ad246488f8d3ed2a32be994` | `code.fix` | `Extra data`。一段完整 JSON 后面是英文自言自语（`Wait, the schema requires fixed_code…`），再重复一遍 JSON |
+| `evt_5b54d2c77e1246418a38ac90de6218d1` | `code.fix` | `Extra data`。一行 JSON 后面又包了一段 ` ```json ` 围栏，围栏只在整段都被包住时才会剥掉 |
+| `evt_08db73666c284f638385ffc9c60ef4e8` | `report.write` | `Invalid control character`。字符串值里有原始换行 |
+
+当时的解析只剥整段围栏再 `json.loads`，多出来的文字和字符串里的换行都会整段作废。
+
+最终回复里的「代码没有跑通」来自 `backend/codefix/fix.py` 的 `format_failures`。解析失败被记成步骤失败，经报告 `warnings` 进了父任务作答材料。重试已经成功，这句仍留在回复里。
+
+两次 `code.fix` 修的都是 `NameError: name 'pd' is not defined`。片段禁止 `import`。子进程里虽然装了 pandas，但 `exec` 把预置名字放进另一份 locals，`analyze()` 只在定义时的 globals 里找 `pd`，所以每次月报都先必败一次，再多一次修复调用。
+
+**解决方案：** 已改。不改变记录 39 的通过率读数。`org-w12` 的 `plan-02` 没有拿真实模型重跑，所以还没有「`INVALID_JSON` 为 0 或全部 `recovered`」的新轨迹。
+
+1. `parse_model_json` 先整段 `json.loads`。失败后再用 `JSONDecoder(strict=False).raw_decode`，取第一个必填字段齐全的对象。截断的 JSON 仍然报错，走原来的重试。被放宽收进来的那一次在 `model.completed` 上记 `json_extra_data_tolerated`。
+2. `code.fix` 不再把代码塞进 JSON，只取第一个代码块。DeepSeek 的 chat 在没有 tools、带了 schema 时加上 `response_format={"type": "json_object"}`。报告提示要求只输出一个 JSON 对象，不要其他文字。
+3. 解析失败且后面还有重试时，`model.failed` 带 `will_retry`，活动流不把它画成步骤失败；下一次成功标 `recovered`。只有重试耗尽才进失败材料。「没有跑通」只在代码跑完仍失败时出现。
+4. 沙箱用同一份字典当 `exec` 的 globals，预置 `pd`、`pandas`、`np`、`numpy`、`math`、`statistics`、`json`、`collections`、`re`、`datetime`。写代码和修复提示列出这些名字，并写明不要 `import`。
+
 ## 不计入功能失败
 
 这些回复符合题目要求。记录 39 当时硬检查没过，是因为 `docs/experiments/golden_set/score_golden.py` 的词表没覆盖实际说法。`NODATA` 有「未查到」，没有「未查询到」。
@@ -208,7 +233,9 @@ a2-r2 只有 500 条，标题排队中位数 50.75 秒（历史 A2 同口径 57.
 3. **作答提示已经按材料压缩。** 没做的只是计划 JSON：schema 仍要求 `company_mentions` 和 `refers_to_current`，因为 `tests/test_auth_gate.py` 要求模型必须交这两个字段。解析器对缺省仍会补空列表和 false。问候变慢里计划输出那一段，这次没有变短。
 4. **连接日志和重试一次已经做了。** 没做的是熔断范围：标题调用仍计入 Qwen 熔断。先看 `network_phase` 的日志，再决定要不要把标题从熔断计数里拿出去。
 
-没有重跑的部分：A 关（B2 查数、恢复间隙、d-w3、A3）、B 关（核心聊天、开发集、B2 采购/合同/报表）、C 关（留出集）。本文前面的通过数和 P50 仍是记录 39。
+5. **已经做了，低于 P1 到 P7。** 月报那三次 `INVALID_JSON` 按问题 8 改完：解析放过多余内容和字符串里的换行，`code.fix` 改成代码块，解析重试成功不再进最终回复，沙箱预置 `pd` / `np`。`org-w12` 的 `plan-02` 没有重跑。
+
+没有重跑的部分：A 关（B2 查数、恢复间隙、d-w3、A3）、B 关（核心聊天、开发集、B2 采购/合同/报表）、C 关（留出集），以及问题 8 的 `plan-02`。本文前面的通过数和 P50 仍是记录 39。
 
 不变量 I-1 到 I-7 的业务规则没有改。P1 改的是 outbox 座位计数。别名是 `brands` 上的真实列，不进查数视图。
 
@@ -225,8 +252,9 @@ a2-r2 只有 500 条，标题排队中位数 50.75 秒（历史 A2 同口径 57.
 | 词表 | 三条意图正则，旧词表保留 | `docs/experiments/golden_set/score_golden.py` |
 | L1 | 作答提示拆成基础规则加条件块：截断、空月、图表、跨品牌、草稿。问候没有这些材料时只用短规则。固定规则仍在系统提示前面，本轮材料在用户消息里 | `backend/orchestrator/prompt.py`、`backend/orchestrator/parent.py` |
 | L2 | `model.failed` 写入 `network_phase`（connect / tls / read）和异常类链。connect 和 TLS 先重试一次，再计入熔断 | `backend/llm/calls.py` |
+| 问题 8 | 解析放过多余 JSON 和字符串内换行，并记 `json_extra_data_tolerated`。`code.fix` 只取代码块。解析重试带 `will_retry`，成功后标 `recovered`，不进作答。沙箱同一份 globals 预置 `pd` / `np` | `backend/llm/parse.py`、`backend/llm/calls.py`、`backend/llm/json_check.py`、`backend/services/activity.py`、`backend/codefix/fix.py`、`backend/codefix/prompt.py`、`backend/report/wizard.py`、`backend/report/prompt.py` |
 
-单测：`tests/test_regression_40.py` 覆盖 5 个父任务一起恢复后的座位、15 个中文别名、头金额放大、单行同单位转长表。鉴权、图表角色、查数元数据、迁移与模型一致，这些相关测试已通过。`scripts/check_invariants.sh` 已通过。
+单测：`tests/test_regression_40.py` 覆盖 5 个父任务一起恢复后的座位、15 个中文别名、头金额放大、单行同单位转长表。鉴权、图表角色、查数元数据、迁移与模型一致，这些相关测试已通过。`scripts/check_invariants.sh` 已通过。问题 8 的夹具在 `tests/test_json_tolerance.py`：自言自语、重复围栏、字符串里的原始换行都能解析，截断的 JSON 仍然失败；`will_retry` 的 `model.failed` 不进活动流。沙箱能直接用 `pd` / `np`，`code.fix` 用围栏回复修完再跑。相关的解析、活动和月报测试已通过。不变量 I-1 到 I-7 这次也没有改。
 
 泛化题在 `docs/experiments/golden_set/golden_variants_40.jsonl`（依云中文名、另一种头金额求和、各品类箱数柱状图、本月和上月销售额）。没有并进开发集和留出集的题号。
 

@@ -101,12 +101,14 @@ TOOL_STARTED_DISPLAY: dict[str, str] = {
     for name, spec in TOOL_LABELS.items()
 }
 
-_BUSY = frozenset({"rate_limited", "server_error", "timeout", "network"})
+# 断连和域名解析不要写成「模型服务繁忙」，那个句子只留给厂商 429 和超时。
+_BUSY = frozenset({"rate_limited", "server_error", "timeout"})
 _FAILURE_REASONS = {
     "rate_limited": "服务繁忙",
     "server_error": "服务繁忙",
     "timeout": "服务繁忙",
-    "network": "服务繁忙",
+    "network": "网络不可用",
+    "dns": "域名无法解析",
     "capacity": "排队等待资源",
     "invalid_json": "输出格式有误",
     "quality_gate": "质量检查未通过",
@@ -187,6 +189,9 @@ def _model_activity(
         return None
     label = _model_label(payload)
     if label is None:
+        return None
+    if event_type == "model.failed" and payload.get("will_retry"):
+        # 解析失败但还会再问。活动条上不记成步骤失败，避免写进最终回复。
         return None
     if event_type == "model.failed":
         status, text = "failed", _failure(label.noun, _text(payload.get("error_kind")))

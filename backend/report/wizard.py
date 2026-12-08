@@ -1,7 +1,7 @@
 """在子进程里跑模型写的一小段分析代码，收回它算出的洞察。
 
-算术由这段代码决定。进程只提供行和预先装好的名字（pd、math、statistics、json、
-collections、re、datetime），禁止片段自己 import，也禁止私有名字，超时就停。
+算术由这段代码决定。进程只提供行和预先装好的名字（pd、pandas、np、numpy、
+math、statistics、json、collections、re、datetime），禁止片段自己 import，也禁止私有名字，超时就停。
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ _TIMEOUT = 5
 _RUNNER = r"""
 import json, sys
 import math, statistics, collections, re, datetime
+import numpy as np
 import pandas as pd
 data = json.loads(sys.stdin.read() or "{}")
 safe = {
@@ -46,7 +47,7 @@ namespace = {
     "insights": [],
     "math": math, "statistics": statistics, "json": json,
     "collections": collections, "re": re, "datetime": datetime,
-    "pd": pd, "pandas": pd,
+    "pd": pd, "pandas": pd, "np": np, "numpy": np,
 }
 try:
     exec(data.get("code") or "", namespace)

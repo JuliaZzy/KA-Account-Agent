@@ -1,11 +1,11 @@
-"""Chat sessions. Confirm tokens are burned here, before an order is created."""
+"""会话。确认令牌的消费不在这里单独提交，和建单在同一个事务里。"""
 
 from __future__ import annotations
 
 import copy
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from .. import orm
 from .support import _history_ids, _row_dict, utcnow
@@ -111,17 +111,18 @@ class SessionMixin:
                     s.delete(po)
             s.delete(row)
 
-    def burn_confirm_token(self, token: str) -> str | None:
-        """Atomically consume a confirm token. Returns the session id, or None when the
-        token was already used — two clicks landing together see one UPDATE match and one
-        match nothing. Done BEFORE the order is created, never after."""
-        ts = utcnow()
+    def cancel_confirm_token(self, session_id: str, token: str) -> bool:
+        """草稿已经变了，清掉还没被用掉的令牌。已经提交的会话不动。"""
         with self.tx() as s:
-            r = s.execute(
-                update(orm.ChatSession).where(orm.ChatSession.confirm_token == token)
-                .values(confirm_token=None, confirmed_at=ts, updated_at=ts).returning(orm.ChatSession.id)
-            ).first()
-            return r[0] if r else None
+            row = s.get(orm.ChatSession, session_id, with_for_update=True)
+            if row is None or row.confirm_token != token or row.stage == "submitted":
+                return False
+            row.stage = "gathering"
+            row.confirm_token = None
+            row.confirm_hash = None
+            row.confirm_expires_at = None
+            row.updated_at = utcnow()
+            return True
 
     def session_by_token(self, token: str) -> dict[str, Any] | None:
         with self.tx() as s:

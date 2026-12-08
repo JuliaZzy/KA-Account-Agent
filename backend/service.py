@@ -72,12 +72,20 @@ async def _confirm(db: Database, session_id: str, token: str) -> dict[str, Any]:
         raise KeyError("session not found")
     bundle = load_bundle(db, session["partnership_id"], session.get("user_id"))
     result = await confirm_order(db, bundle, session, token)
-    if result["state"] == "submitted":
-        msg = f"Done — placed as {result['po_number']} ({result['currency']} {result['total']:.2f}). The brand will review it next."
-        if result["advisories"]:
+    if result.get("po_number") and result["state"] in ("submitted", "done"):
+        total = result.get("total")
+        amount = f" ({result['currency']} {total:.2f})" if total is not None else ""
+        msg = f"Done — placed as {result['po_number']}{amount}. The brand will review it next."
+        if result.get("advisories"):
             msg += " It needs their approval because: " + "; ".join(result["advisories"])
-        history = [*(session.get("history") or []), {"role": "user", "content": "(confirm)"}, {"role": "assistant", "content": msg}]
-        record_history(db, session, history)
+        # 重试只把已有订单交回去，不再写一遍对话。
+        if result["state"] == "submitted":
+            history = [
+                *(session.get("history") or []),
+                {"role": "user", "content": "(confirm)"},
+                {"role": "assistant", "content": msg},
+            ]
+            record_history(db, session, history)
         result["message"] = msg
     elif result["state"] == "changed":
         result["message"] = "The order moved since you last saw it (a price or rule changed), so I didn't place it. Here's the current draft — please check it again."

@@ -30,7 +30,7 @@ class ChatSession(Base):
     # Messages before this index are already in `summary`. The transcript stays whole.
     folded_through: Mapped[int] = mapped_column(Integer, default=0)
     summary: Mapped[str | None] = mapped_column(Text)
-    # The burn (`UPDATE … WHERE confirm_token = ?`) is the idempotency guarantee; index it.
+    # 确认进行中时令牌在这里。提交后清掉，对应关系留在订单的 confirm_token 上。
     confirm_token: Mapped[str | None] = mapped_column(String(64), index=True)
     confirm_hash: Mapped[str | None] = mapped_column(String(64))
     confirm_expires_at: Mapped[datetime | None] = mapped_column(TimestampCol)

@@ -10,7 +10,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Integer, and_, cast, func, literal, or_, select, text, update
+from sqlalchemy import Integer, and_, case, cast, func, literal, or_, select, text, union, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -185,6 +185,26 @@ def _has_display(body: dict[str, Any]) -> bool:
     return isinstance(body.get("display"), str) and bool(body["display"].strip())
 
 
+def _tool_call_is_alert():
+    """和列表里的工具告警同一套条件：失败状态、error_json、ok 为假，或结果文本以 MCP error 开头。"""
+    data = orm.ToolCall.result_json["data"]
+    object_text = func.nullif(func.btrim(func.coalesce(data["text"].astext, "")), "")
+    string_text = case(
+        (func.jsonb_typeof(data) == "string", func.nullif(func.btrim(func.coalesce(data.astext, "")), "")),
+        else_=None,
+    )
+    shown = func.lower(func.coalesce(object_text, string_text, ""))
+    code = func.btrim(func.coalesce(orm.ToolCall.error_json["code"].astext, ""))
+    message = func.btrim(func.coalesce(orm.ToolCall.error_json["message"].astext, ""))
+    return or_(
+        orm.ToolCall.status == "failed",
+        code != "",
+        message != "",
+        orm.ToolCall.result_json.contains({"ok": False}),
+        shown.like("mcp error%"),
+    )
+
+
 def _parent_span_id(run: Any, body: dict[str, Any]) -> str | None:
     """调用方已经放了 parent 就用它。否则用这趟 run 被派发时的 task_id。"""
     given = body.get("parent_span_id")
@@ -297,6 +317,20 @@ class RunMixin:
         if to_status not in ALLOWED_RUN_TRANSITIONS.get(source, frozenset()):
             raise InvalidRunTransition(source, to_status)
         who = actor_id or lease_owner or run.lease_owner or run.user_id
+        yielded_at = None
+        seat_wait = None
+        if source == RunStatus.WAITING_FOR_TASKS and to_status == RunStatus.QUEUED:
+            yielded_at = s.scalar(
+                select(orm.RunEvent.created_at)
+                .where(
+                    orm.RunEvent.run_id == run.id,
+                    orm.RunEvent.event_type == StepEvent.RUN_WAITING_FOR_TASKS,
+                )
+                .order_by(orm.RunEvent.sequence.desc())
+                .limit(1)
+            )
+        if source == RunStatus.QUEUED and to_status == RunStatus.RUNNING and run.queued_at is not None:
+            seat_wait = (now - run.queued_at).total_seconds()
         self._apply_status_fields(run, to_status, now, lease_owner=lease_owner, lease_expires_at=lease_expires_at, output=output, error=error)
         run.status = to_status
         run.updated_at = now
@@ -307,6 +341,11 @@ class RunMixin:
             "actor_id": who,
         }
         event_payload.update(payload)
+        # since_yield：让出 worker 到子任务结束、父任务重新入队。seat_wait：入队到再次跑起来。
+        if yielded_at is not None:
+            event_payload["since_yield_seconds"] = round((now - yielded_at).total_seconds(), 3)
+        if seat_wait is not None:
+            event_payload["seat_wait_seconds"] = round(seat_wait, 3)
         self._append_event(s, run.id, RUN_TRANSITION_EVENTS[(source, to_status)], event_payload, now)
         self._append_audit(s, run, event_payload, now, who)
         if to_status in (RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED):
@@ -318,7 +357,9 @@ class RunMixin:
             self._stop_owned_runs(s, run.id, now)
         if source in (RunStatus.WAITING_FOR_USER, RunStatus.WAITING_FOR_TASKS) and to_status == RunStatus.QUEUED:
             # 插入前会作废这个 run 上还没结束的执行消息，避免和唯一索引冲突。
-            self._add_execute_outbox(s, run, now, reason="superseded_by_resume")
+            # 等子任务的父任务进恢复优先级。等用户确认的不插队。
+            lane = "resume" if source == RunStatus.WAITING_FOR_TASKS else None
+            self._add_execute_outbox(s, run, now, reason="superseded_by_resume", lane=lane)
             s.flush()
 
     def _stop_owned_runs(self, s: Session, owner_id: str, now: datetime) -> None:
@@ -1511,16 +1552,21 @@ class RunMixin:
     def _add_execute_outbox(
         self, s: Session, run: orm.AgentRun, now: datetime, *,
         available_at: datetime | None = None, reason: str = "superseded_by_new_execute",
+        lane: str | None = None,
     ) -> None:
         """为本次投递单独创建发布预算，执行错误仍保留在 run。
 
         先作废这个 run 上还没结束的执行消息。唯一索引不允许同时有两条 pending 或 dispatched。
+        lane=resume 时发布器把这条排到聊天队列的高优先级。
         """
         self._fail_live_execute(s, run.id, reason)
+        payload = self._execute_payload(run)
+        if lane:
+            payload["lane"] = lane
         s.add(orm.OutboxJob(
             id=f"obx_{uuid.uuid4().hex}",
             job_type="execute_run",
-            payload_json=self._execute_payload(run),
+            payload_json=payload,
             status=OutboxStatus.PENDING,
             next_attempt_at=available_at if available_at is not None else now,
             created_at=now,
@@ -1806,18 +1852,87 @@ class RunMixin:
                 "dead_letters": self._payload_rows(s, orm.DeadLetterJob, run_id),
             }
 
+    def count_agent_runs(
+        self, org_id: str, *, user_id: str | None, status: str | None,
+    ) -> int:
+        """和 `list_agent_runs` 同一套筛选下的行数，给列表翻页用。"""
+        with self.tx() as s:
+            query = select(func.count()).select_from(orm.AgentRun).where(orm.AgentRun.org_id == org_id)
+            if user_id:
+                query = query.where(orm.AgentRun.user_id == user_id)
+            if status:
+                query = query.where(orm.AgentRun.status == status)
+            return int(s.scalar(query) or 0)
+
     def list_agent_runs(
-        self, org_id: str, *, user_id: str | None, status: str | None, limit: int,
+        self, org_id: str, *, user_id: str | None, status: str | None, limit: int, offset: int = 0,
     ) -> list[dict[str, Any]]:
-        """Newest runs for this distributor. `user_id` and `status` narrow the same org."""
+        """本经销商的 run，按创建时间从新到旧。`offset` 跳过前面的页。"""
         with self.tx() as s:
             query = select(orm.AgentRun).where(orm.AgentRun.org_id == org_id)
             if user_id:
                 query = query.where(orm.AgentRun.user_id == user_id)
             if status:
                 query = query.where(orm.AgentRun.status == status)
-            query = query.order_by(orm.AgentRun.created_at.desc(), orm.AgentRun.id.desc()).limit(limit)
+            query = (
+                query.order_by(orm.AgentRun.created_at.desc(), orm.AgentRun.id.desc())
+                .limit(limit)
+                .offset(offset)
+            )
             return [_row_dict(row) for row in s.scalars(query)]
+
+    def count_recent_run_notices(self, org_id: str, *, since: datetime) -> dict[str, int]:
+        """最近一段时间内创建的父 run，各最多计一次警告、一次报错。
+
+        口径和列表告警一致：父 run 自己失败或带 error_json 算报错；它或子 run 上的
+        工具、step、模型调用失败算警告。子 run 自己的失败状态不另计。
+        """
+        parents = (
+            select(orm.AgentRun.id)
+            .where(
+                orm.AgentRun.org_id == org_id,
+                orm.AgentRun.owner_run_id.is_(None),
+                orm.AgentRun.created_at >= since,
+            )
+            .cte("notice_parents")
+        )
+        family = (
+            select(
+                orm.AgentRun.id.label("run_id"),
+                func.coalesce(orm.AgentRun.owner_run_id, orm.AgentRun.id).label("parent_id"),
+            )
+            .where(
+                orm.AgentRun.org_id == org_id,
+                or_(
+                    orm.AgentRun.id.in_(select(parents.c.id)),
+                    orm.AgentRun.owner_run_id.in_(select(parents.c.id)),
+                ),
+            )
+            .cte("notice_family")
+        )
+        warned = union(
+            select(family.c.parent_id).select_from(
+                family.join(orm.ToolCall, orm.ToolCall.run_id == family.c.run_id),
+            ).where(_tool_call_is_alert()),
+            select(family.c.parent_id).select_from(
+                family.join(orm.AgentStep, orm.AgentStep.run_id == family.c.run_id),
+            ).where(orm.AgentStep.status == StepStatus.FAILED),
+            select(family.c.parent_id).select_from(
+                family.join(orm.ModelCall, orm.ModelCall.run_id == family.c.run_id),
+            ).where(orm.ModelCall.status == StepStatus.FAILED),
+        ).subquery()
+        code = func.btrim(func.coalesce(orm.AgentRun.error_json["code"].astext, ""))
+        message = func.btrim(func.coalesce(orm.AgentRun.error_json["message"].astext, ""))
+        is_error = or_(orm.AgentRun.status == RunStatus.FAILED, code != "", message != "")
+        is_warning = orm.AgentRun.id.in_(select(warned.c.parent_id))
+        with self.tx() as s:
+            row = s.execute(
+                select(
+                    func.coalesce(func.sum(case((is_error, 1), else_=0)), 0),
+                    func.coalesce(func.sum(case((is_warning, 1), else_=0)), 0),
+                ).where(orm.AgentRun.id.in_(select(parents.c.id)))
+            ).one()
+        return {"warnings": int(row[1]), "errors": int(row[0])}
 
     def tool_calls_under_runs(self, org_id: str, run_ids: list[str]) -> list[dict[str, Any]]:
         """Tool rows on these runs and on runs they own. The list uses them for alerts."""

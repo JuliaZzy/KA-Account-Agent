@@ -274,6 +274,16 @@ describe("desk formatters", () => {
     ]);
     const byId = (row: { id: string }, query: string) => row.id.includes(query);
     expect(visibleRunTree(rows, new Set(), "child", byId).map((item) => item.row.id)).toEqual(["parent", "child"]);
+    const onlyChild = (row: { id: string }) => row.id === "child";
+    expect(visibleRunTree(rows, new Set(), "", always, onlyChild).map((item) => [item.row.id, item.childCount])).toEqual([
+      ["parent", 0],
+      ["child", 0],
+    ]);
+    const onlyParent = (row: { id: string }) => row.id !== "child";
+    expect(visibleRunTree(rows, new Set(["parent"]), "", always, onlyParent).map((item) => [item.row.id, item.childCount])).toEqual([
+      ["parent", 0],
+      ["other", 0],
+    ]);
   });
 
   it("counts warnings and errors on parent runs", () => {

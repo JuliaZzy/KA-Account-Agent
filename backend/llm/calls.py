@@ -45,7 +45,7 @@ from ..services.run_execution import check_run_control
 from ..services.run_names import EntryErrorCode, StepEvent, StepStatus
 from .client import VENDORS, client_for
 from .json_check import repair_json_async
-from .parse import parse_json_loose
+from .parse import parse_model_json, take_json_tolerance
 from .routing import (
     ROUTING_POLICY_VERSION,
     RouteDecision,
@@ -355,6 +355,9 @@ async def _call_deepseek(
         if tools:
             kwargs["tools"] = tools
             kwargs["tool_choice"] = tool_choice or "auto"
+        elif schema is not None:
+            # 聊天补全只认 json_object。提示里已经有 json 示例；这里挡住正文后面的说明。
+            kwargs["response_format"] = {"type": "json_object"}
         if reasoning_effort:
             kwargs["reasoning_effort"] = reasoning_effort
         if stream:
@@ -855,7 +858,21 @@ async def _invoke(
     return _Transport(response=response, client=client, tool_alias=alias)
 
 
-def _interpret(expect: Expect, raw: Any, alias: dict[str, str] | None = None) -> tuple[Any, str]:
+def _schema_required(schema: dict[str, Any] | None) -> set[str] | None:
+    if not isinstance(schema, dict):
+        return None
+    node = schema.get("schema") if isinstance(schema.get("schema"), dict) else schema
+    required = node.get("required") if isinstance(node, dict) else None
+    if not isinstance(required, list):
+        return None
+    keys = {item for item in required if isinstance(item, str)}
+    return keys or None
+
+
+def _interpret(
+    expect: Expect, raw: Any, alias: dict[str, str] | None = None,
+    schema: dict[str, Any] | None = None,
+) -> tuple[Any, str]:
     alias = alias or {}
     """解释三种不同格式的返回值，最终返回（结构化结果，原始文本）"""
     # 工具调用改写（po.draft -> po_draft)
@@ -908,7 +925,7 @@ def _interpret(expect: Expect, raw: Any, alias: dict[str, str] | None = None) ->
         return raw, json.dumps(raw, ensure_ascii=False)
     text = str(raw.output_text or "") if hasattr(raw, "output_text") else _message_text(raw)
     try:
-        parsed = parse_json_loose(text)
+        parsed = parse_model_json(text, _schema_required(schema))
     except json.JSONDecodeError as err:
         raise ModelOutputError("model did not return valid JSON", raw=text) from err
     if not isinstance(parsed, dict):
@@ -1153,6 +1170,11 @@ def _fail(
     payload["error"] = error_json["code"]
     payload["error_json"] = error_json
     payload["error_kind"] = classify(error).name
+    if isinstance(error, ModelOutputError):
+        from .json_check import repair_will_retry
+
+        if repair_will_retry():
+            payload["will_retry"] = True
     phase, chain = _network_detail(cause or error)
     if phase is not None:
         payload["network_phase"] = phase
@@ -1386,7 +1408,9 @@ async def _call_model_once_open(
 
     # 解释返回值
     try:
-        body, text = _interpret(expect, carried.response, getattr(carried, "tool_alias", None))
+        body, text = _interpret(
+            expect, carried.response, getattr(carried, "tool_alias", None), schema=schema,
+        )
         reasoning = _extract_reasoning(carried.response)
     except Exception as exc:
         if isinstance(exc, ModelOutputError):
@@ -1423,6 +1447,10 @@ async def _call_model_once_open(
         usage_source=source, latency_ms=int((time.perf_counter() - started) * 1000),
         status=StepStatus.SUCCEEDED, error=None,
     )
+    from .json_check import take_repair_recovered
+
+    tolerated = take_json_tolerance()
+    recovered = take_repair_recovered()
     if ledger is not None:
         completed: dict[str, Any] = {
             "purpose": purpose,
@@ -1440,6 +1468,10 @@ async def _call_model_once_open(
         }
         if call_id:
             completed["model_call_id"] = call_id
+        if tolerated:
+            completed["json_extra_data_tolerated"] = True
+        if recovered:
+            completed["recovered"] = True
         _note(ledger, StepEvent.MODEL_COMPLETED, completed)
         log.info(
             "model.completed trace_id=%s run_id=%s model=%s usage_source=%s",
@@ -1645,6 +1677,21 @@ def _note_exhausted_call(db: Any | None, run_id: str | None, exc: JsonRepairExha
     if db is None or not run_id or not hasattr(db, "fail_latest_model_call"):
         return
     db.fail_latest_model_call(run_id, {"code": exc.code, "message": str(exc)})
+
+
+async def deepseek_text_async(
+    *, client: Any | None = None, system: str, messages: list[dict[str, Any]],
+    temperature: float = 0,
+    db: Any | None = None, run_id: str | None = None, step_id: str | None = None,
+    purpose: str | None = None,
+) -> str:
+    """已经在事件循环里时，向 DeepSeek 要一段文字。不打开 JSON 模式。"""
+    text = _unwrap(await call_model_async(
+        DEEPSEEK_FLASH, brand="deepseek", kind="chat_completion", expect="text", temperature=temperature,
+        reasoning_effort="none", system=system, messages=messages, client=client,
+        db=db, run_id=run_id, step_id=step_id, purpose=purpose,
+    ))
+    return text or ""
 
 
 async def qwen_text_async(

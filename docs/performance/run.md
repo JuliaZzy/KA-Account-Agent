@@ -8,7 +8,7 @@
 4. 聊天回合的拆分和回复详情，见 [orchestrator.md](orchestrator.md)。
 5. 叙述版时间线见 [chat-flow.md](chat-flow.md)。`parent_run_id` 只表示重跑，不是调度边。
 6. **模型与确定性代码分层**（编排理解，执行与裁决由代码或人工完成）：模型负责理解、抽取和叙述；价格、规则、SQL、副作用入库和可复算数字不由模型拍板。业务数据按表、列和外键存放。
-   - **采购（`backend/po/`）**：模型填写的槽位固定（产品说法、箱数、折扣意图等）。目录解析、行价、MOQ、订单总额、`rules.py` 商业规则评估、以及 `check.py` 的 `ready` 闸门，全部由确定性代码完成；语义 SKU 回退（`resolver.py`）只能从目录里选真实 SKU。聊天里的 `po.draft` 只改会话草稿；**页面 `confirm_order` + `burn_confirm_token` 之后**的 `submit.py` 建单路径不再调模型，并把规则快照写入提交记录。
+   - **采购（`backend/po/`）**：模型填写的槽位固定（产品说法、箱数、折扣意图等）。目录解析、行价、MOQ、订单总额、`rules.py` 商业规则评估、以及 `check.py` 的 `ready` 闸门，全部由确定性代码完成；语义 SKU 回退（`resolver.py`）只能从目录里选真实 SKU。聊天里的 `po.draft` 只改会话草稿；页面确认时，消费令牌、写入订单及明细、关联会话在同一事务里，建单路径不再调模型，并把规则快照写入提交记录。同一确认请求重试返回已有订单。
    - **业务查询 Text2SQL（`backend/text2sql/`）**：模型产 SQL；`sql_validator.py` 解析后只放行单条只读 `SELECT`/`UNION`，拒绝写操作与越权构造，并封顶 `LIMIT`/`OFFSET`。语句只在已滤到当前合作关系的视图/表元数据上执行，且在**总是回滚**的事务里跑，结果不上墙。模型负责自然语言答案，不充当执行引擎。
    - **报表（`backend/report/`）**：整洁销售表导入（`spreadsheet.py`）靠列名词汇与 `coerce_numeric` 映射，**不经模型落数**；事实进 draft，人在报表页确认后才入 live。叙述草稿走 `report.draft`，确认前不写库。指标 SQL（`metrics.py`/`charts.py`）、正文数字证据（`analyze.py` 发现项与风险标记）、起草前确定性检查（`check.py`），以及模型生成的短分析片段（`wizard.py`：AST 禁导入、受限 builtins、`python -I` 子进程、超时），把可引用数字锁在代码侧。保存叙述报告走用户编辑后的 `confirm_report`。
    - **合同（`backend/contract/`）**：`contract.read` 只做阅读与抽取，**浮窗确认前不入库**；`confirm.py` 合并用户在面板改过的条款后写入，供采购定价与折扣规则引用。

@@ -19,13 +19,15 @@ from ...resilience import to_error_json
 from ...resilience.attempts import MAX_ATTEMPTS
 from ...resilience.decision import RecoveryContext, decide
 from ...run_policy import expired
-from ...services.run_names import OutboxStatus, RunStatus, StepEvent
+from ...services.run_names import OutboxStatus, RunStatus, RunType, StepEvent
 from .. import orm
 from ..outcome import Outcome, over_duration_outcome
 from .support import _row_dict, utcnow
 
 # 执行失败共三次总尝试：首次加两次重排，发布预算另计。
 EXECUTION_MAX_ATTEMPTS = MAX_ATTEMPTS
+# 从创建算起超过这段时间就不再重试。排队加上重试会把整份月报拖住。
+RETRY_WALL = timedelta(seconds=45)
 # 进程丢失使用独立的持久化计数，避免有毒任务反复杀死 worker。
 WORKER_LOST_MAX_ATTEMPTS = MAX_ATTEMPTS
 
@@ -274,6 +276,16 @@ class QueueMixin:
                 self._write_terminal(
                     s, run, over_duration_outcome(run.cancel_requested_at is not None), now,
                 )
+                return "dead_letter"
+            if (
+                run.run_type in (RunType.DATA, RunType.TOOL)
+                and run.created_at is not None
+                and now - run.created_at >= RETRY_WALL
+            ):
+                error = {**error, "reason": "retry_wall"}
+                self._write_terminal(s, run, Outcome(
+                    kind="failed", error=error, reason="retry_wall", dead_letter=True,
+                ), now)
                 return "dead_letter"
             if not spend_attempt:
                 if error.get("kind") == "capacity" and run.capacity_wait_since is None:

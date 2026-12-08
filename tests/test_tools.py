@@ -196,6 +196,7 @@ def _open_bytes(raw: bytes):
         ("http-500", "server_error"),
         ("http-503", "server_error"),
         ("refused", "network"),
+        ("dns", "dns"),
         ("connect-timeout", "timeout"),
         ("read-timeout", "timeout"),
         ("html", "bad_response"),
@@ -204,6 +205,7 @@ def _open_bytes(raw: bytes):
 )
 def test_web_search_declares_a_kind_for_each_transport_failure(monkeypatch, raised, kind):
     import io
+    import socket
     import urllib.error
     from email.message import Message
 
@@ -231,6 +233,8 @@ def test_web_search_declares_a_kind_for_each_transport_failure(monkeypatch, rais
             raise urllib.error.HTTPError(
                 "http://web-search:3210/search", 503, "Down", hdrs=None, fp=io.BytesIO(b"down"),
             )
+        if raised == "dns":
+            raise urllib.error.URLError(socket.gaierror(socket.EAI_NONAME, "Name or service not known"))
         if raised == "refused":
             raise urllib.error.URLError(ConnectionRefusedError("refused"))
         if raised == "connect-timeout":

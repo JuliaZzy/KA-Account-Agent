@@ -22,6 +22,7 @@ _PROVIDER_CODES = {
     "server_error": "PROVIDER_SERVER_ERROR",
     "timeout": "PROVIDER_TIMEOUT",
     "network": "PROVIDER_NETWORK",
+    "dns": "DNS_UNRESOLVED",
     "bad_request": "PROVIDER_BAD_REQUEST",
     "authentication": "PROVIDER_AUTHENTICATION",
     "quota": "PROVIDER_QUOTA",
