@@ -163,11 +163,14 @@ def fetch_metric_results(
             False, sql, [], 0, err or "metrics SQL rejected", "validation", tables,
         )))
         return rows
-    rows.append(("m2", question, run_statement(
+    totals = run_statement(
         db, sql, question=question,
         partnership_id=partnership_id, brand_id=brand_id, distributor_id=distributor_id,
         session_id=session_id, tables=tables, run_id=run_id,
-    )))
+    )
+    amount = "total_amount" if uses_purchase_orders(message) else "confirmed_sales"
+    totals.column_roles = {"period": "dimension:time", amount: "measure:amount"}
+    rows.append(("m2", question, totals))
     return rows
 
 

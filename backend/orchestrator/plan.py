@@ -82,6 +82,8 @@ class PlanDraft:
     # 模型只抽取，不判断权限。缺字段按空处理，旧回复仍能解析。
     company_mentions: list[str] = field(default_factory=list)
     refers_to_current: bool = False
+    # 清单里没有的操作。有可执行任务时丢掉，避免拒绝把草稿也取消。
+    declined: dict[str, str] | None = None
 
 
 @dataclass
@@ -117,8 +119,25 @@ def plan_schema() -> dict[str, Any]:
                 }},
                 "company_mentions": {"type": "array", "items": {"type": "string"}},
                 "refers_to_current": {"type": "boolean"},
+                "declined": {
+                    "anyOf": [
+                        {"type": "null"},
+                        {
+                            "type": "object",
+                            "additionalProperties": False,
+                            "properties": {
+                                "action": {"type": "string"},
+                                "reason": {
+                                    "type": "string",
+                                    "enum": ["not_supported", "need_user_confirm"],
+                                },
+                            },
+                            "required": ["action", "reason"],
+                        },
+                    ],
+                },
             },
-            "required": ["tasks", "company_mentions", "refers_to_current"],
+            "required": ["tasks", "company_mentions", "refers_to_current", "declined"],
         },
     }
 
@@ -146,6 +165,117 @@ def company_mentions_from(raw: Any) -> list[str]:
 
 def refers_to_current_from(raw: Any) -> bool:
     return isinstance(raw, dict) and raw.get("refers_to_current") is True
+
+
+_DECLINE_REASONS = frozenset({"not_supported", "need_user_confirm", "need_file"})
+# 只看用户原话。计划模型会把「查条款」改写成「解析上传」，那句话不能当成用户要交文件。
+_UPLOAD_ASK = re.compile(
+    r"上传|请附上|附上文件|附上合同|附上协议|附件|导入合同|导入协议|解析.{0,8}(?:合同|协议|文件|附件)"
+)
+_FILE_PARSE_ACTION = re.compile(r"上传|解析|附件|合同文件|协议文件")
+
+
+def declined_from(raw: Any) -> dict[str, str] | None:
+    """计划里的拒绝。理由不在枚举里、或动作为空，就当没有拒绝。"""
+    if not isinstance(raw, dict):
+        return None
+    body = raw.get("declined")
+    if not isinstance(body, dict):
+        return None
+    action = body.get("action")
+    reason = body.get("reason")
+    if not isinstance(action, str) or not isinstance(reason, str):
+        return None
+    action = " ".join(action.split())
+    reason = reason.strip()
+    if not action or reason not in _DECLINE_REASONS:
+        return None
+    if len(action) > 32:
+        action = action[:32].rstrip()
+    return {"action": action, "reason": reason}
+
+
+def user_asked_to_upload(message: str) -> bool:
+    """用户这句是在交文件。计划任务里的「解析上传」不算。"""
+    return bool(_UPLOAD_ASK.search(message or ""))
+
+
+def route_missing_contract_file(
+    tasks: list[PlanTask],
+    message: str,
+    attachments: list[str],
+    planner_declined: dict[str, str] | None,
+) -> tuple[list[PlanTask], dict[str, str] | None] | None:
+    """没有附件时，合同解析不能直接跑。
+
+    用户说了要上传：拿掉解析任务，留下请他们附上文件的事实，不改去查数。
+    用户没说上传：这条解析是计划走错了，改成查已有条款。
+    返回 None 表示计划不用改。
+    """
+    if attachments:
+        return None
+    upload = user_asked_to_upload(message)
+    contract_ids = {task.id for task in tasks if task.kind == "agent" and task.name == "contract"}
+    pretended = bool(planner_declined and _FILE_PARSE_ACTION.search(planner_declined.get("action") or ""))
+    if not contract_ids and not (upload or (not tasks and pretended)):
+        return None
+    if upload:
+        kept = [
+            replace(task, depends_on=[dep for dep in task.depends_on if dep not in contract_ids])
+            for task in tasks
+            if task.id not in contract_ids
+        ]
+        return kept, {"action": "上传合同", "reason": "need_file"}
+    if contract_ids:
+        rewritten: list[PlanTask] = []
+        for task in tasks:
+            if task.id not in contract_ids:
+                rewritten.append(task)
+                continue
+            rewritten.append(PlanTask(
+                id=task.id, kind="agent", name="data",
+                input={"question": (message or "")[:500]},
+                depends_on=list(task.depends_on),
+                title=task.title or "查询合同条款",
+            ))
+        return rewritten, None
+    return [PlanTask(
+        id="contract_terms", kind="agent", name="data",
+        input={"question": (message or "")[:500]},
+        title="查询合同条款",
+    )], None
+
+
+def declined_fact(declined: dict[str, str]) -> str:
+    """交给回答模型的系统事实。话由代码写，不由计划模型写。"""
+    action = declined["action"]
+    if declined["reason"] == "need_file":
+        return (
+            "【系统事实】用户要上传合同，但这一轮没有附件。未解析、未入库。"
+            "请他们附上合同文件。不要改去查已有条款。"
+        )
+    if declined["reason"] == "need_user_confirm":
+        return (
+            f"【系统事实】用户请求的操作：{action}。"
+            "本助手不能代为确认或提交，需要用户在页面上自己确认后才会执行。未执行任何修改。"
+        )
+    return f"【系统事实】用户请求的操作：{action}。本助手没有该操作，未执行任何修改。"
+
+
+def declined_result(declined: dict[str, str]) -> dict[str, Any]:
+    """放进这一轮结果。没有 error，回答不能把它说成工具失败。"""
+    return {
+        "id": "declined",
+        "name": "system",
+        "ok": True,
+        "status": "declined",
+        "payload": {
+            "system_fact": declined_fact(declined),
+            "action": declined["action"],
+            "reason": declined["reason"],
+            "executed": False,
+        },
+    }
 
 
 def tool_name_for(task: PlanTask) -> str:
@@ -611,7 +741,10 @@ async def make_plan(
     db: Database | None = None,
     run_id: str | None = None,
     memory: str | None = None,
-    checkpoint: Callable[[list[PlanTask], list[dict[str, Any]], str | None], dict[str, Any]] | None = None,
+    checkpoint: Callable[
+        [list[PlanTask], list[dict[str, Any]], str | None, dict[str, str] | None],
+        dict[str, Any],
+    ] | None = None,
 ) -> PlanDraft:
     """生成本轮计划：修复一次、简化一次、再修复一次，合计最多四轮。
 
@@ -621,7 +754,7 @@ async def make_plan(
     user = (
         f"=== 未完成采购单 ===\n{'有' if open_po else '无'}\n\n"
         f"=== 附件 ===\n{', '.join(attachments) or '（无）'}\n\n"
-        f"=== 最近对话 ===\n{_history_block(history, folded_through)}\n\n"
+        f"=== 最近对话 ===\n{_history_block(history, folded_through, db=db, run_id=run_id)}\n\n"
         f"=== 消息 ===\n{message[:2000] or '（无文字）'}"
     )
     step_id = None
@@ -691,10 +824,15 @@ async def make_plan(
     note: str | None = None
     mentions = company_mentions_from(parsed)
     refers = refers_to_current_from(parsed)
+    declined: dict[str, str] | None = None
     if caught is None and not unusable and parsed is not None:
         tasks, notes, rejected = executable_tasks(parsed)
         tasks = scheduled(tasks)
         tasks = _normalize_data_contract(tasks, message)
+        routed = route_missing_contract_file(tasks, message, attachments, declined_from(parsed))
+        if routed is not None:
+            tasks, declined = routed
+            tasks = _normalize_data_contract(tasks, message)
         dropped = _present_drops(notes)
         problem = graph_error(tasks)
         if problem is not None:
@@ -702,6 +840,9 @@ async def make_plan(
             unusable = True
             tasks = []
             rejected = []
+            declined = None
+        elif declined is None and not tasks:
+            declined = declined_from(parsed)
     elif caught is None and parsed is None:
         code = code or "invalid_json"
         unusable = True
@@ -709,6 +850,7 @@ async def make_plan(
         note = PLAN_UNUSABLE_NOTE
         tasks = []
         rejected = []
+        declined = None
         if db is not None and run_id:
             db.record_plan_failure(run_id, {
                 "code": code,
@@ -728,13 +870,15 @@ async def make_plan(
             body["repairs"] = repairs
         body["company_mentions"] = mentions
         body["refers_to_current"] = refers
+        if declined:
+            body["declined"] = declined
         issue_body = [
             {"code": issue.code, "message": issue.message, "task_id": issue.task_id}
             for issue in issues
         ]
         saved = None
         if checkpoint is not None and caught is None:
-            saved = checkpoint(tasks, rejected, note)
+            saved = checkpoint(tasks, rejected, note, declined)
         failed = caught is not None or unusable
         db.finish_step(
             step_id,
@@ -752,14 +896,17 @@ async def make_plan(
         raise caught
     return PlanDraft(
         tasks=tasks, rejected=rejected, unusable=unusable, note=note,
-        company_mentions=mentions, refers_to_current=refers,
+        company_mentions=mentions, refers_to_current=refers, declined=declined,
     )
 
 
-def _history_block(history: list[dict[str, Any]], folded_through: int = 0) -> str:
+def _history_block(
+    history: list[dict[str, Any]], folded_through: int = 0, *,
+    db: Database | None = None, run_id: str | None = None,
+) -> str:
     """Turns still outside the summary. Folded lines stay in the summary, not here."""
     lines: list[str] = []
-    for message in prompt_turns(history, folded_through):
+    for message in prompt_turns(history, folded_through, db=db, run_id=run_id):
         if not isinstance(message, dict):
             continue
         role = message.get("role")

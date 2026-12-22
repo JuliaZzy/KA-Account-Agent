@@ -35,6 +35,17 @@ def good(c):
         if t in ("no_chart_or_empty", "no_pie_with_values"): r["chart"] = None
         if t == "plan_kinds":
             r["plan"] = [{"id": str(i), "agent": {"data_query": "data_query", "tool": "fx_tool", "report": "report"}[x], "depends_on": []} for i, x in enumerate(k["required"])]
+        if t == "report_chapters":
+            # 五节都在，正文里不放金额类大数，取数表为空也不会被判成编造。
+            period = c.get("input") or "2026年9月"
+            r["report_body"] = (
+                f"## 关键指标\n\n{period}\n没有数据\n\n"
+                "## 摘要\n\n没有数据\n\n"
+                "## 业绩表现\n\n没有数据\n\n"
+                "## 库存情况\n\n没有数据\n\n"
+                "## 下一周期计划\n\n没有数据\n"
+            )
+            r["report_evidence"] = "{\"tables\": []}"
         if t == "contract_extraction":
             g = k["expected"]
             r["contract_extraction"] = {"contract": {kk: (v[0] if isinstance(v, list) else v) for kk, v in g["contract"].items()},
@@ -70,3 +81,26 @@ for name, rows in (("good", G), ("bad", B)):
     print(f"=== {name} ===\n" + "\n".join(out.splitlines()[-12:] if name == "good" else [l for l in out.splitlines() if l.startswith("FAILED") or "mismatch" in l or l.startswith("   -")]))
 exp_fail = sorted(wrong)
 print("\nexpected to fail:", exp_fail)
+
+
+def _check_prose():
+    # 正文数字对不上取数表时，硬检查要失败，且不靠 judge。
+    from report_eval import NARRATIVE_RUBRIC, run_prose_check
+    bad_body = (
+        "## 关键指标\n\n2026年9月采购金额 12,000.00，环比上升。因促销增长。\n\n"
+        "## 摘要\n\n同上\n\n## 业绩表现\n\n同上\n\n## 库存情况\n\n同上\n\n## 下一周期计划\n\n同上\n"
+    )
+    row = {
+        "_input": "出一份2026年9月的采购月报",
+        "report_body": bad_body,
+        "report_evidence": "{\"tables\": [{\"amount\": 100}]}",
+    }
+    status, why = run_prose_check({"type": "report_numbers"}, row)
+    assert status == "fail" and any("12,000.00" in line for line in why), (status, why)
+    ok, _ = run_prose_check({"type": "report_numbers"}, {**row, "report_evidence": "{\"tables\": [{\"amount\": 12000}]}"})
+    assert ok == "pass", ok
+    assert len(NARRATIVE_RUBRIC) == 3
+    print("report prose checks: ok")
+
+
+_check_prose()

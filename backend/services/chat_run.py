@@ -402,6 +402,8 @@ def _apply_desk_payload(
         extra["report_draft"] = True
         extra["report_pending_id"] = payload.get("report_pending_id")
         extra["report_body"] = payload.get("text") or ""
+        if isinstance(payload.get("evidence_lines"), str) and payload["evidence_lines"].strip():
+            extra["evidence_lines"] = payload["evidence_lines"]
         if isinstance(payload.get("title"), str) and payload["title"].strip():
             extra["report_title"] = payload["title"].strip()
         if payload.get("charts"):

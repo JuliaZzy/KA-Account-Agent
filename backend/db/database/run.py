@@ -416,6 +416,8 @@ class RunMixin:
             run.output_json = output
             run.ended_at = now
             run.capacity_wait_since = None
+            # 排队时写下的 NO_RUN_SEAT 不是这次的结果。留下会让已成功的 run 看起来失败。
+            run.error_json = None
         elif to_status == RunStatus.FAILED:
             run.error_json = error
             run.ended_at = now
@@ -1193,9 +1195,10 @@ class RunMixin:
                 return False
             if run.capacity_wait_since is None:
                 run.capacity_wait_since = now
+            seat_error = {"kind": "infrastructure", "code": "NO_RUN_SEAT", "message": "no running seat"}
             self._transition(
-                s, run, RunStatus.QUEUED, {"kind": "capacity"}, now,
-                error={"kind": "infrastructure", "code": "NO_RUN_SEAT", "message": "no running seat"},
+                s, run, RunStatus.QUEUED, {"kind": "capacity", "error": seat_error}, now,
+                error=seat_error,
             )
             boxes = list(s.scalars(
                 select(orm.OutboxJob)

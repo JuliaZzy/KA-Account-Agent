@@ -399,6 +399,9 @@ async def _call_deepseek(
 def _qwen_schema(schema: dict[str, Any] | None) -> dict[str, Any] | None:
     if not schema:
         return None
+    # strict json_schema 校验失败时，调用方改要 json_object，再由代码对字段。
+    if schema.get("type") == "json_object":
+        return {"type": "json_object"}
     body = schema.get("schema") if isinstance(schema.get("schema"), dict) else schema
     return {
         "type": "json_schema",
@@ -410,9 +413,31 @@ def _qwen_schema(schema: dict[str, Any] | None) -> dict[str, Any] | None:
     }
 
 
+_call_timeout_cap: contextvars.ContextVar[float | None] = contextvars.ContextVar(
+    "ka_call_timeout_cap", default=None,
+)
+
+
+@contextlib.contextmanager
+def bound_call_timeout(seconds: float):
+    """这次调用的厂商超时不超过 seconds。折叠用它把单次调用限制在剩余截止时间内。"""
+    token = _call_timeout_cap.set(seconds)
+    try:
+        yield
+    finally:
+        _call_timeout_cap.reset(token)
+
+
+def _capped_timeout(default: float) -> float:
+    cap = _call_timeout_cap.get()
+    if cap is None:
+        return default
+    return min(default, max(cap, 0.01))
+
+
 def qwen_total_timeout_seconds() -> float:
     """Ceiling for one Qwen call, first byte to last chunk. Normal calls take 2-6s."""
-    return _env_seconds("KA_ACCOUNT_QWEN_TIMEOUT_SECONDS", 30.0)
+    return _capped_timeout(_env_seconds("KA_ACCOUNT_QWEN_TIMEOUT_SECONDS", 30.0))
 
 
 def qwen_chunk_idle_seconds() -> float:
@@ -422,7 +447,7 @@ def qwen_chunk_idle_seconds() -> float:
 
 def deepseek_total_timeout_seconds() -> float:
     """Ceiling for one DeepSeek call. B1 saw a 30.2s extract with the SDK at 7200s."""
-    return _env_seconds("KA_ACCOUNT_DEEPSEEK_TIMEOUT_SECONDS", 30.0)
+    return _capped_timeout(_env_seconds("KA_ACCOUNT_DEEPSEEK_TIMEOUT_SECONDS", 30.0))
 
 
 def deepseek_chunk_idle_seconds() -> float:
@@ -910,11 +935,17 @@ def _interpret(
         turn = AssistantTurn(content=message.content, tool_calls=calls)
         return turn, message.content or ""
 
-    # 文本类型：非 string 返回 string
+    # 文本类型：非 string 返回 string。SDK 的回复对象也能迭代，但迭代出来的是字段，不是正文。
     if expect == "text":
         if isinstance(raw, str):
             return raw.strip(), raw.strip()
-        if hasattr(raw, "__iter__") and not isinstance(raw, (dict, list, tuple)):
+        if hasattr(raw, "output_text"):
+            text = str(raw.output_text or "").strip()
+            return text, text
+        if hasattr(raw, "choices") or isinstance(raw, dict):
+            text = _message_text(raw).strip()
+            return text, text
+        if hasattr(raw, "__iter__"):
             text = "".join(str(part) for part in raw).strip()
             return text, text
         text = _message_text(raw).strip()
@@ -966,7 +997,12 @@ def _budget(
             call_id=call_id, activity_key=activity_key,
         )
     over_calls = spend["max_model_calls"] is not None and spend["model_calls"] >= spend["max_model_calls"]
-    over_tokens = spend["max_tokens"] is not None and spend["total_tokens"] >= spend["max_tokens"]
+    # 折叠只跳过这一条 run 的 token 熔断。调用次数和组织日额度仍然拒绝。
+    over_tokens = (
+        purpose != "memory.fold"
+        and spend["max_tokens"] is not None
+        and spend["total_tokens"] >= spend["max_tokens"]
+    )
     over_org = org_budget(db, spend["org_id"], run_id) == "over"
     if over_calls or over_tokens or over_org:
         scope = "org" if over_org else "run"
@@ -997,11 +1033,16 @@ def _budget(
 
 
 def _ledger_payload(ledger: _Ledger, payload: dict[str, Any]) -> dict[str, Any]:
+    from .context import activity_sections
+
     body = dict(payload)
     if ledger.call_id:
         body.setdefault("call_id", ledger.call_id)
     if ledger.activity_key:
         body.setdefault("activity_key", ledger.activity_key)
+    titles = activity_sections()
+    if titles and "sections" not in body:
+        body["sections"] = list(titles)
     return body
 
 

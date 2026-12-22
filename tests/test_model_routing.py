@@ -171,6 +171,7 @@ def test_named_purposes_receive_a_compatible_route():
         ("report", "deepseek-flash"),
         ("report.write", "deepseek-flash"),
         ("report.review", "qwen3.7-flash"),
+        ("report.revise", "deepseek-flash"),
         ("report.optional", "deepseek-flash"),
         ("contract.extract", "deepseek-flash"),
         ("code.fix", "deepseek-flash"),
@@ -366,6 +367,10 @@ def test_report_route_allows_a_full_report_worth_of_calls():
     assert review is not None and review.max_model_calls == 10
     assert review.primary.model == "qwen3.7-flash"
     assert review.fallbacks[0].model == "deepseek-flash"
+    revise = policy_for("report.revise")
+    assert revise is not None and revise.primary.model == "deepseek-flash"
+    assert revise.fallbacks[0].model == "qwen3.7-flash"
+    assert revise.max_model_calls == 6
     assert optional is not None and optional.max_model_calls == 14
 
 

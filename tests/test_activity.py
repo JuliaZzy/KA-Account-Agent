@@ -54,6 +54,41 @@ def test_schema_name_wins_and_section_falls_through_to_purpose():
         now=NOW, run_id="run", parent_span_id=None,
     )
     assert section is not None and section["label"] == "正在撰写月报"
+
+    revise = build_activity(
+        "model.started",
+        {
+            "call_id": "c4",
+            "activity_key": "report_revise",
+            "purpose": "report.revise",
+            "sections": ["关键指标", "业绩表现"],
+        },
+        now=NOW, run_id="run", parent_span_id=None,
+    )
+    assert revise is not None and revise["label"] == "正在修改关键指标、业绩表现章节"
+    revised = build_activity(
+        "model.completed",
+        {
+            "call_id": "c4",
+            "activity_key": "report_revise",
+            "purpose": "report.revise",
+            "sections": ["关键指标", "业绩表现"],
+        },
+        now=NOW, run_id="run", parent_span_id=None,
+    )
+    assert revised is not None and revised["label"] == "已修改关键指标、业绩表现章节"
+    bare = build_activity(
+        "model.started",
+        {"call_id": "c5", "activity_key": "report_revise", "purpose": "report.revise"},
+        now=NOW, run_id="run", parent_span_id=None,
+    )
+    assert bare is not None and bare["label"] == "正在修改月报"
+    review = build_activity(
+        "model.started",
+        {"call_id": "c6", "activity_key": "report_review", "purpose": "report.review"},
+        now=NOW, run_id="run", parent_span_id=None,
+    )
+    assert review is not None and review["label"] == "正在审阅月报"
     assert build_activity(
         "model.started",
         {"call_id": "c3", "activity_key": "memory.fold", "purpose": "memory.fold"},
@@ -106,6 +141,19 @@ def test_query_label_clips_the_object_and_drops_sql():
         now=NOW, run_id="run", parent_span_id=f"tool:{REPORT_TASK}",
     )
     assert skipped is not None and skipped["label"] == "正在查询"
+
+
+def test_capacity_retry_says_it_is_waiting_for_a_seat():
+    activity = build_activity(
+        "run.retry_scheduled",
+        {
+            "kind": "capacity",
+            "error": {"kind": "infrastructure", "code": "NO_RUN_SEAT", "message": "no running seat"},
+        },
+        now=NOW, run_id="run_child", parent_span_id=None,
+    )
+    assert activity is not None
+    assert activity["label"] == "正在排队等待模型资源"
 
 
 def test_retry_sentence_uses_seconds_without_publishing_available_at():

@@ -23,6 +23,8 @@ class CallContext:
 
 
 _CALL_CONTEXT: ContextVar[CallContext | None] = ContextVar("llm_call_context", default=None)
+# 改写月报时带上章节名，让 model.started 的活动文案能写成「正在修改某章节」。
+_ACTIVITY_SECTIONS: ContextVar[tuple[str, ...] | None] = ContextVar("llm_activity_sections", default=None)
 
 
 def current_call_context() -> CallContext:
@@ -56,6 +58,25 @@ def bind_call_context(
         yield current_call_context()
     finally:
         reset_call_context(token)
+
+
+@contextmanager
+def bind_activity_sections(titles: list[str]) -> Iterator[None]:
+    """这次模型调用的活动条使用这些章节名。内层 bind_call_context 不会清掉它。"""
+    cleaned: list[str] = []
+    for title in titles:
+        text = str(title or "").strip()
+        if text and text not in cleaned:
+            cleaned.append(text)
+    token = _ACTIVITY_SECTIONS.set(tuple(cleaned))
+    try:
+        yield
+    finally:
+        _ACTIVITY_SECTIONS.reset(token)
+
+
+def activity_sections() -> tuple[str, ...]:
+    return _ACTIVITY_SECTIONS.get() or ()
 
 
 def fill_call_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:

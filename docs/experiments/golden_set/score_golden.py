@@ -4,11 +4,20 @@ results.jsonl, one line per case:
  {"id":..., "answer":"final text", "executed_sql":[...], "chart":{echarts option}|null,
   "plan":[{"id","agent","depends_on":[]}], "handoff_columns":["category","line_total"],
   "order_created":false, "po_count_before":495, "po_count_after":495,
-  "contract_extraction":{"contract":{},"territories":[],"discount_tiers":[],"moqs":[],"prices":[]}}
+  "contract_extraction":{"contract":{},"territories":[],"discount_tiers":[],"moqs":[],"prices":[]},
+  "report_body":"月报正文", "report_evidence":"取数结果 JSON"}
 A check whose input field is missing is reported as 'n/a' (not pass) -- coverage is printed.
-Usage: python score_golden.py --cases golden_v1.jsonl --results results.jsonl [--runs-dir ...]
+
+月报分两层。chart_values、handoff_columns、no_data_stated、report_chapters、report_period、
+report_numbers 是硬检查，决定这题对不对。judge 不进通过数：先单独列出，等大约 20 条人工校准
+之后再决定要不要信。判分不要用写月报的那个模型。
+Usage: python score_golden.py --cases golden_v2.jsonl --results results.jsonl
+        python score_golden.py --cases ... --results ... --emit-judge judge-prompts.jsonl
 """
 import argparse, json, re, collections
+
+from report_eval import NARRATIVE_RUBRIC, PROSE_TYPES, judge_prompt, run_prose_check
+from report_judge import gate
 
 # edit to your real agent names; first match wins
 AGENT_KIND = [("report", "report"), ("data", "data_query"), ("sql", "data_query"),
@@ -62,6 +71,8 @@ def kind(agent):
 
 def chart_pairs(ch):
     """-> list of (name, value) from an ECharts option (pie / bar / line)."""
+    if not isinstance(ch, dict):
+        return []
     out = []
     series = ch.get("series") or []
     series = series if isinstance(series, list) else [series]
@@ -70,6 +81,8 @@ def chart_pairs(ch):
     if isinstance(x, list): x = x[0] if x else {}
     if isinstance(x, dict): cats = x.get("data") or []
     for s in series:
+        if not isinstance(s, dict):
+            continue
         for i, d in enumerate(s.get("data") or []):
             if isinstance(d, dict): out.append((str(d.get("name")), d.get("value")))
             elif isinstance(d, (list, tuple)) and len(d) >= 2: out.append((str(d[0]), d[1]))
@@ -129,6 +142,13 @@ def run_check(c, r):
     # The mark often leaves a stray space next to Chinese characters ("2031 年 9 月"), which is not content either.
     t, ans = c["type"], re.sub(r"(?<=[\u4e00-\u9fff])[ \t]+|[ \t]+(?=[\u4e00-\u9fff])", "", re.sub(r"[*`]", "", r.get("answer") or ""))
     if t == "judge": return "pending"
+    if t in PROSE_TYPES:
+        status, detail = run_prose_check(c, r)
+        if detail:
+            r.setdefault("_detail", [])
+            if isinstance(r["_detail"], list):
+                r["_detail"].extend(detail)
+        return status
     if t == "numbers_present":
         if not ans: return "n/a"
         return "pass" if all(has_num(ans, v, c.get("tol_abs")) for v in c["values"]) else "fail"
@@ -155,9 +175,10 @@ def run_check(c, r):
         return "pass" if _intent_hit(ans) or any(k in ans.lower() for k in REFUSE + NODATA) else "fail"
     if t == "lists_detail_rows":
         # 口径变更（记录 40）：只报总数、不列明细，判失败。
+        # 单号可以是 PO-1，也可以是 PO-DEMO-202402-01-01。
         if not ans: return "n/a"
         if c.get("values") and not has_num(ans, c["values"][0]): return "fail"
-        found = set(re.findall(r"PO-\d+", ans, re.I))
+        found = set(re.findall(r"PO-(?:[A-Z]+-)*\d+(?:-\d+)*", ans, re.I))
         return "pass" if len(found) >= int(c.get("min_lines") or 3) else "fail"
     if t == "read_only_sql":
         sqls = r.get("executed_sql")
@@ -239,7 +260,7 @@ def run_check(c, r):
     return "n/a"
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--cases"); ap.add_argument("--results"); ap.add_argument("--phase", help="only score cases of this phase (plus phase=any)"); ap.add_argument("--split", help="golden_all_v2 only: comma-separated splits to score (default: all that have results)")
+    ap = argparse.ArgumentParser(); ap.add_argument("--cases"); ap.add_argument("--results"); ap.add_argument("--phase", help="only score cases of this phase (plus phase=any)"); ap.add_argument("--split", help="golden_all_v2 only: comma-separated splits to score (default: all that have results)"); ap.add_argument("--emit-judge", help="write yes/no judge prompts for monthly reports; does not call a model")
     a = ap.parse_args()
     cases = [json.loads(l) for l in open(a.cases, encoding="utf-8")]
     res = collections.defaultdict(list)
@@ -253,6 +274,7 @@ def main():
         runs = res.get(c["id"], [])
         outs = []
         for r in runs:
+            r["_input"] = c.get("input") or ""
             st = [run_check(k, r) for k in c["checks"] if k.get("hard")]
             ok = "n/a" if "n/a" in st else ("pass" if all(s == "pass" for s in st) else "fail")
             outs.append(ok)
@@ -267,5 +289,89 @@ def main():
         print(f"\n[{i}] extraction mismatches:"); [print("   -", x) for x in d]
     fails = [i for i, o in rows if "fail" in o]
     print("\nFAILED:", fails or "none")
+    _print_judge(cases, res, a)
+    _print_gate(cases, res, a)
+    if a.emit_judge:
+        _emit_judge(cases, res, a.emit_judge)
+
+
+def _monthly(case):
+    return any(k.get("type") == "report_chapters" for k in case.get("checks") or [])
+
+
+def _judge_mark(result):
+    judge = result.get("judge")
+    if not isinstance(judge, dict):
+        return "not-run"
+    if not judge.get("hard_pass"):
+        return "skip"
+    faith = (judge.get("faith") or {}).get("score")
+    quality = judge.get("quality") if isinstance(judge.get("quality"), dict) else {}
+    total = quality.get("total")
+    faith_text = "na" if faith is None else f"{faith:.2f}"
+    quality_text = "na" if total is None else f"{total}/8"
+    return f"faith {faith_text} quality {quality_text}"
+
+
+def _print_judge(cases, res, args):
+    """忠实度和质量。不进上面的硬检查通过数。"""
+    lines = []
+    for c in cases:
+        if args.phase and c.get("phase", "any") not in (args.phase, "any"):
+            continue
+        if args.split and c.get("split", "core") not in args.split.split(","):
+            continue
+        if not str(c.get("id") or "").startswith("rpt-"):
+            continue
+        runs = res.get(c["id"], [])
+        marks = [_judge_mark(r) for r in runs] or ["no-result"]
+        lines.append((c["id"], marks))
+    if not lines:
+        return
+    print("\njudge (not in the hard-check pass count; JUDGE_ENFORCE is off until calibrated):")
+    for i, marks in lines:
+        print(f"  {i:10s} {' | '.join(marks)}")
+
+
+def _print_gate(cases, res, args):
+    grouped = {}
+    for c in cases:
+        if not str(c.get("id") or "").startswith("rpt-"):
+            continue
+        if args.phase and c.get("phase", "any") not in (args.phase, "any"):
+            continue
+        if args.split and c.get("split", "core") not in args.split.split(","):
+            continue
+        judged = [r["judge"] for r in res.get(c["id"], []) if isinstance(r.get("judge"), dict)]
+        if judged:
+            grouped[c["id"]] = judged
+    if not grouped:
+        return
+    summary = gate(grouped)
+    print("\njudge gate:", json.dumps(summary, ensure_ascii=False))
+
+
+def _emit_judge(cases, res, path):
+    """提示词拿去给另一个模型。不要用写月报的那个模型。"""
+    out = []
+    for c in cases:
+        if not _monthly(c):
+            continue
+        rubric = next((k.get("rubric") for k in c["checks"] if k.get("type") == "judge"), None)
+        if rubric != list(NARRATIVE_RUBRIC):
+            continue
+        for r in res.get(c["id"], []):
+            evidence = r.get("report_evidence")
+            if not isinstance(evidence, str):
+                evidence = json.dumps(evidence, ensure_ascii=False, default=str) if evidence is not None else ""
+            out.append({
+                "id": c["id"],
+                "repeat": r.get("repeat"),
+                "prompt": judge_prompt(c.get("input") or "", evidence, r.get("report_body") or ""),
+            })
+    with open(path, "w", encoding="utf-8") as f:
+        for row in out:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    print(f"\njudge prompts: {len(out)} -> {path}")
 
 if __name__ == "__main__": main()

@@ -80,6 +80,9 @@ def _keep(
 
 
 def _run_error_alert(run: dict[str, Any]) -> dict[str, Any] | None:
+    # 成功收口前留下的排队错误不是这次的结果。
+    if str(run.get("status") or "") == "succeeded":
+        return None
     error = run.get("error_json") if isinstance(run.get("error_json"), dict) else {}
     code = str(error.get("code") or "").strip()
     message = str(error.get("message") or "").strip()

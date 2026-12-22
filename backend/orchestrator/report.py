@@ -224,6 +224,7 @@ async def _done(
         "degraded": draft.degraded,
         "report_pending_id": f"rp_{uuid.uuid4().hex[:12]}",
         "data_query": draft.data_query,
+        "evidence_lines": draft.evidence_lines,
     }
     result = {
         "id": payload.get("task_id"),
@@ -360,10 +361,9 @@ def _take_draft(items: Any) -> ReportDraft | None:
 
 
 def _remembered(db: Database, session: dict[str, Any]) -> str:
-    return prompt_context(
-        standing_block(db, session["partnership_id"], actor_id(db, session["id"])),
-        summary_block(session.get("summary")),
-    )
+    user_id = actor_id(db, session["id"])
+    standing = standing_block(db, session["partnership_id"], user_id) if user_id else ""
+    return prompt_context(standing, summary_block(session.get("summary")))
 
 
 def _trace(db: Database, run_id: str, step_id: str):

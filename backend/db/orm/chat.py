@@ -27,9 +27,13 @@ class ChatSession(Base):
     stage: Mapped[str] = mapped_column(String(16), default="gathering")
     slots: Mapped[dict[str, Any]] = mapped_column(JSONCol, default=dict)
     history: Mapped[list[dict[str, Any]]] = mapped_column(JSONCol, default=list)
-    # Messages before this index are already in `summary`. The transcript stays whole.
+    # 此下标之前的消息已经在 summary 里。原文仍整段保留。
     folded_through: Mapped[int] = mapped_column(Integer, default=0)
     summary: Mapped[str | None] = mapped_column(Text)
+    # 连续没被成功清零的折叠尝试次数。列名仍是 failures，下一次改表时再改名。
+    fold_failures: Mapped[int] = mapped_column(Integer, default=0)
+    # 此时间之前不再入队折叠。进行中的折叠也会占一段，避免同一段前缀排两次。
+    fold_not_before: Mapped[datetime | None] = mapped_column(TimestampCol)
     # 确认进行中时令牌在这里。提交后清掉，对应关系留在订单的 confirm_token 上。
     confirm_token: Mapped[str | None] = mapped_column(String(64), index=True)
     confirm_hash: Mapped[str | None] = mapped_column(String(64))

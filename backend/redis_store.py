@@ -88,14 +88,16 @@ def _fx_key(base: str, target: str) -> str:
 
 
 @contextmanager
-def hold_session(session_id: str) -> Iterator[None]:
+def hold_session(session_id: str, *, wait_seconds: float | None = None) -> Iterator[None]:
     """Block until this chat is free, then keep the lock while the caller runs.
 
     A confirm and a generation both write one session row. The lock lives in
     Redis so a second API process waits too, without holding a database
-    connection for the whole model call.
+    connection for the whole model call. The default wait is 90 seconds.
+    A failed-turn write passes a few seconds and gives up instead of stalling
+    the worker's cleanup.
     """
-    token = _acquire(session_id)
+    token = _acquire(session_id, wait_seconds)
     stop = threading.Event()
     beater = threading.Thread(
         target=_beat, args=(session_id, token, stop), name="session-lock", daemon=True,
@@ -109,10 +111,10 @@ def hold_session(session_id: str) -> Iterator[None]:
         _release(session_id, token)
 
 
-def _acquire(session_id: str) -> str:
+def _acquire(session_id: str, wait_seconds: float | None = None) -> str:
     token = uuid.uuid4().hex
     key = _lock_key(session_id)
-    deadline = time.monotonic() + _ACQUIRE_WAIT_S
+    deadline = time.monotonic() + (_ACQUIRE_WAIT_S if wait_seconds is None else wait_seconds)
     while True:
         if client().set(key, token, nx=True, px=LOCK_TTL_MS):
             return token

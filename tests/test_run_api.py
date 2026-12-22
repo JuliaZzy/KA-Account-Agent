@@ -117,6 +117,23 @@ def test_same_process_reclaim_keeps_the_first_lease_from_finishing(make_db):
     assert db.find_agent_run_by_id(run["id"])["status"] == "succeeded"
 
 
+def test_success_clears_the_seat_error(make_db):
+    db = _db(make_db, "clear-seat-error")
+    run, _created = db.create_agent_run("org-1", "user-1", "data", "clear-seat", {"message": "hi"})
+    assert db.claim_chat_turn(run["id"], "worker", utcnow() + timedelta(minutes=5)) is not None
+    assert db.park_for_capacity(run["id"], lease_owner="worker") is True
+    parked = db.find_agent_run_by_id(run["id"])
+    assert parked["status"] == "queued"
+    assert parked["error_json"]["code"] == "NO_RUN_SEAT"
+    assert db.claim_chat_turn(run["id"], "worker-2", utcnow() + timedelta(minutes=5)) is not None
+    assert finalize_run(
+        db, run["id"], Outcome(kind="succeeded", output={"ok": True}), lease_owner="worker-2",
+    ) is True
+    done = db.find_agent_run_by_id(run["id"])
+    assert done["status"] == "succeeded"
+    assert done["error_json"] is None
+
+
 def test_finalize_run_row_rejects_a_different_lease_owner(make_db):
     db = _db(make_db, "finalize-lease")
     run, _created = db.create_agent_run("org-1", "user-1", "chat", "finalize-lease", {"message": "hi"})

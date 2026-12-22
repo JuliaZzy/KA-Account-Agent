@@ -103,9 +103,12 @@ Redis 只做这一波的计数和暂存，**账本在 Postgres**：子 run 的 `
     }
   ],
   "company_mentions": ["string"],
-  "refers_to_current": false
+  "refers_to_current": false,
+  "declined": null
 }
 ```
+
+`declined` 在没有拒绝时为 `null`。用户要的操作不在上面的清单里时，`tasks` 为空，并写成 `{"action": "删除采购单", "reason": "not_supported"}` 或 `need_user_confirm`。代码把它变成一条系统事实交给作答，不由计划模型写拒绝话。有可执行任务时丢掉 `declined`。
 
 `company_mentions` 是原文里的公司、品牌、经销商名。`refers_to_current` 表示用户在说当前页面上的品牌（我们、这个品牌）。这两个字段只抽取。放不放行由下一节的代码决定，模型不要因为权限少排任务。
 
@@ -117,7 +120,7 @@ Redis 只做这一波的计数和暂存，**账本在 Postgres**：子 run 的 `
 - 只有下一步要用上一步的结果时才填 `depends_on`。translate 的正文、send_email 的 body **运行时从上一波填**，PLAN 的 `input` 里不要编占位句。
 - 写报表只排 `report`，不要为同一份草稿再排 `data`。report 自己要查数时，由那个子 run 再入队。
 - 会话里已有未完成的采购单时，计划里最多保留一个 `po`。
-- 寒暄、澄清、或这一轮什么都不用跑：`tasks` 为空数组。空计划**不**进工具循环。鉴权放行后直接 ANSWER。
+- 寒暄、澄清、缺单号或缺附件：`tasks` 为空，`declined` 为 null。清单里没有的写操作填 `declined`，同样不进工具循环。鉴权放行后直接 ANSWER。
 - 不要编造 SKU、价格、日期、国家。`input` 只放用户说过的。
 
 编排 system 提示在 `backend/orchestrator/prompt.py` 的 `plan_system()`（内含 `all_schemas()` 的 tool JSON）；schema 在 `plan_schema()`。聊天路径走官方 `qwen_json`（`qwen3.7-flash`），不走官方 DeepSeek。

@@ -47,6 +47,17 @@ def test_mcp_text_on_a_succeeded_call_is_a_warning():
     assert alert["tool_name"] == "socialcrawl_find"
 
 
+def test_a_succeeded_run_does_not_keep_a_seat_error_as_an_alert():
+    run = {
+        "id": "run-query",
+        "status": "succeeded",
+        "error_json": {"code": "NO_RUN_SEAT", "message": "no running seat"},
+    }
+    listed = attach_run_alerts([run], [])
+    assert listed[0]["status"] == "succeeded"
+    assert listed[0]["alerts"] == []
+
+
 def test_run_error_json_is_its_own_alert():
     run = {
         "id": "run-failed",

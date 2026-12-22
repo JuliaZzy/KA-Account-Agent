@@ -42,8 +42,8 @@ _REPAIR_HINT = (
     "包含 action、tables、sql、score 四个字段，不要附加说明。"
 )
 _OVERSIZED_HINT = (
-    "结果超过 200 行，已截断（共 {n} 行）。不要用 WHERE/HAVING 把超限的数据丢掉。"
-    "请保留全部分组改为聚合，或用 ORDER BY ... LIMIT N 取前 N 行，并在回答里写明总行数。"
+    "结果超过系统上限，已截断（共 {n} 行）。这个数是去掉上限后的总行数，不要用 WHERE/HAVING 把行丢掉。"
+    "用户要合计、计数、平均或占比时，改写成聚合后再查。用户要的是明细时，不要改写，下一轮直接 finish。"
 )
 _EMPTY_REWRITE = (
     "改写后结果为空，但上一次查到了数据。改写不能把数据全部滤掉。"
@@ -74,6 +74,8 @@ class QueryResult:
     full_rows: list[dict[str, Any]] | None = field(default=None, repr=False, compare=False)
     stop_reason: str = ""
     trace: list[dict[str, Any]] = field(default_factory=list)
+    # 取数层标明的列角色。图表只认这份标注，不在画图时再猜列名。
+    column_roles: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -358,7 +360,8 @@ async def answer_question_async(
         return QueryResult(False, None, [], 0, "empty question", "generation", [])
     trace = _RunTrace(db=db, run_id=run_id, step_id=step_id)
     person = await asyncio.to_thread(actor_id, db, session_id)
-    context = prompt_context(standing_block(db, partnership_id, person), summary_block(summary))
+    standing = standing_block(db, partnership_id, person) if person else ""
+    context = prompt_context(standing, summary_block(summary))
     observations: list[dict[str, Any]] = []
     inspected: list[str] = []
     latest: QueryResult | None = None
@@ -509,6 +512,61 @@ async def answer_question_async(
     return _done(latest, stop_reason, observations)
 
 
+_CATEGORY = ("category", "品类", "分类")
+_PRODUCT = ("product_name", "product_sku", "sku", "产品名称", "产品")
+_STATUS = ("status", "状态")
+_TIME = frozenset({"period", "date", "month", "year", "quarter", "week", "day", "时间", "期间", "月份"})
+_AMOUNT = ("amount", "total", "revenue", "price", "sales", "金额", "额")
+_COUNT = ("qty", "quantity", "case", "boxes", "count", "箱")
+_RATIO = ("share", "ratio", "pct", "percent", "占比")
+_PERIOD = re.compile(r"^(?:20\d{2})(?:-(?:0[1-9]|1[0-2])(?:-\d{2})?)?$")
+
+
+def label_column_roles(columns: list[str], rows: list[dict[str, Any]]) -> dict[str, str]:
+    """按列名和单元格给查询结果标角色。图表没有这份标注就不会画。"""
+    roles: dict[str, str] = {}
+    text_columns: list[str] = []
+    for name in columns:
+        folded = name.casefold()
+        if folded == "id" or folded.endswith("_id"):
+            continue
+        role = _column_role(name, [row.get(name) for row in rows if isinstance(row, dict)])
+        if role == "text":
+            text_columns.append(name)
+            continue
+        if role:
+            roles[name] = role
+    if len(text_columns) == 1:
+        roles[text_columns[0]] = "dimension:category"
+    return roles
+
+
+def _column_role(name: str, values: list[Any]) -> str | None:
+    folded = name.casefold()
+    present = [value for value in values if value is not None]
+    tokens = set(folded.replace("-", "_").split("_"))
+    if tokens & _TIME or (present and all(isinstance(value, str) and _PERIOD.match(value.strip()) for value in present)):
+        return "dimension:time"
+    if any(marker in folded or marker in name for marker in _CATEGORY):
+        return "dimension:category"
+    if any(marker in folded or marker in name for marker in _PRODUCT):
+        return "dimension:product"
+    if any(marker in folded or marker in name for marker in _STATUS):
+        return "dimension:status"
+    numeric = [value for value in present if isinstance(value, (int, float)) and not isinstance(value, bool)]
+    if present and len(numeric) == len(present):
+        if any(marker in folded or marker in name for marker in _RATIO):
+            return "measure:ratio"
+        if any(marker in folded or marker in name for marker in _COUNT):
+            return "measure:count"
+        if any(marker in folded or marker in name for marker in _AMOUNT):
+            return "measure:amount"
+        return None
+    if present:
+        return "text"
+    return None
+
+
 def run_statement(
     db: Database, sql: str, *, question: str,
     partnership_id: str, brand_id: str, distributor_id: str, session_id: str | None = None,
@@ -542,6 +600,7 @@ def run_statement(
         error_type=error_type if not ok else None, tables=list(tables or []), log_id=log_id,
         truncated=truncated,
         columns=columns,
+        column_roles=label_column_roles(columns, rows) if ok else {},
     )
 
 

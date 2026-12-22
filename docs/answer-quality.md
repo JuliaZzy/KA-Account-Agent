@@ -22,7 +22,7 @@
 
 网页搜索把 query 原样发给本机 Open-WebSearch（百度 + 必应），不做关键词拆解，也不做相关度乘时间的过滤。见 `backend/tools/web_search.py`。
 
-报表里的图是模型写出的 ECharts `echarts_option`，前端渲染。同一份月报的几张图在正在跑这份报表的那个 worker 上用 `asyncio.gather` 一起等模型回包：不另开线程，也不再占一个 Celery worker。一张失败只缺那一张。子进程执行的是 `analyze(datasets)`，用来算洞察，不画图。见 `backend/report/turn.py`、`backend/report/wizard.py`。
+报表里的图：模型只选出图型和列（`category_col`、`value_col`），ECharts `option` 由代码按这些列的真实行填上，前端再渲染。查询结果没有列角色，或选出的列角色不合法，这张图就不画。同一份月报的几张图在正在跑这份报表的那个 worker 上用 `asyncio.gather` 一起等模型回包：不另开线程，也不再占一个 Celery worker。一张失败只缺那一张。子进程执行的是 `analyze(datasets)`，用来算洞察，不画图。见 `backend/report/charts.py`、`backend/report/turn.py`、`backend/report/wizard.py`。
 
 ## 排队、并发与模型重试机制（面试表述）
 

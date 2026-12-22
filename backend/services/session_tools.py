@@ -228,6 +228,7 @@ def _data_query(db, llm, session, text, bundle):
             "charts": charts,
             "row_count": result.row_count,
             "columns": result.columns,
+            "column_roles": dict(result.column_roles or {}),
             "missing_columns": result.missing_columns,
             "truncated": result.truncated,
             "rows_handle": result.log_id,
@@ -259,10 +260,9 @@ def _brand_search(db, llm, session, text, bundle):
         del context 
         asked = _asked(args, text)
         folded = int(session.get("folded_through") or 0)
-        remembered = prompt_context(
-            standing_block(db, session["partnership_id"], session.get("user_id")),
-            summary_block(session.get("summary")),
-        )
+        user_id = session.get("user_id")
+        standing = standing_block(db, session["partnership_id"], user_id) if user_id else ""
+        remembered = prompt_context(standing, summary_block(session.get("summary")))
         query = await _search_query(llm, asked, list(session.get("history") or []), remembered, folded)
         try:
             # 检索的 brand_id 同样只取当前会话，不取模型参数。

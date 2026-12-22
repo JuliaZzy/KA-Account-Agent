@@ -117,19 +117,20 @@ def test_model_failure_leaves_the_stream_open_and_fails_on_the_worker(db):
 
 
 def test_a_long_chat_folds_after_the_worker_saves(db, monkeypatch):
+    import asyncio
+
     from backend import memory
 
-    ran: list = []
-
-    async def spy_fold(*args, **kwargs):
-        ran.append(1)
-        return await memory_fold(*args, **kwargs)
-
-    memory_fold = memory.fold_session_async
-    monkeypatch.setattr(memory, "fold_session_async", spy_fold)
+    queued: list = []
+    monkeypatch.setattr(memory, "enqueue_fold", lambda session_id, run_id, failures=None: queued.append((session_id, run_id)))
 
     llm = FakeLLM(
-        json_replies=[{"tasks": []}, {"summary": "They ship on Tuesdays"}],
+        json_replies=[{"tasks": []}, {"summary": "\n".join([
+            "【已定】They ship on Tuesdays",
+            "【偏好与约束】无",
+            "【待办与未决】无",
+            "【对象】无",
+        ])}],
         text_reply="Noted.",
     )
     db.upsert_user("u-a", "dist-1", "Ada")
@@ -141,11 +142,36 @@ def test_a_long_chat_folds_after_the_worker_saves(db, monkeypatch):
     assert resp.status_code == 202
     run_id = _of(events(resp), "run")["run_id"]
     assert work_chat(db, llm, run_id) is True
-    assert ran == [1]
+    assert db.find_agent_run("dist-1", run_id)["status"] == "succeeded"
     saved = db.session(sid)
-    assert len(saved["history"]) == 3 and saved["folded_through"] == 1
-    assert saved["summary"] == "They ship on Tuesdays"
+    assert len(saved["history"]) == 3 and saved["folded_through"] == 0 and not saved.get("summary")
+    assert queued == [(sid, run_id)]
+    asyncio.run(memory.fold_session_async(db, llm, sid, run_id))
+    saved = db.session(sid)
+    assert saved["folded_through"] == 1 and saved["summary"].startswith("【已定】They ship on Tuesdays")
     assert [m for m in db.memories("ps-1") if m.source == "chat"] == []
+
+
+def test_a_fold_broker_error_still_saves_the_reply(db, monkeypatch):
+    from backend import memory
+
+    def boom(session_id, run_id, failures=None):
+        del session_id, run_id, failures
+        raise RuntimeError("broker down")
+
+    monkeypatch.setattr(memory, "enqueue_fold", boom)
+    llm = FakeLLM(json_replies=[{"tasks": []}], text_reply="Noted.")
+    db.upsert_user("u-a", "dist-1", "Ada")
+    c = TestClient(create_app(db=db, llm=llm))
+    sid = c.post("/api/sessions", json={"partnership_id": "ps-1", "user_id": "u-a"}).json()["id"]
+    db.update_session(sid, history=[{"role": "user", "content": "Q" * 8000}], title="already open", tags=["chat"])
+    resp = c.post(f"/api/sessions/{sid}/message", params={"user_id": "u-a"}, json={"message": "and one more"})
+    run_id = _of(events(resp), "run")["run_id"]
+    assert work_chat(db, llm, run_id) is True
+    assert db.find_agent_run("dist-1", run_id)["status"] == "succeeded"
+    saved = db.session(sid)
+    assert len(saved["history"]) == 3 and saved["folded_through"] == 0
+    assert saved["fold_failures"] == 1
 
 
 def test_empty_message_is_rejected(db):

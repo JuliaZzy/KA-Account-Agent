@@ -16,15 +16,74 @@ from backend.orchestrator.parent import (
 from backend.orchestrator.plan import (
     _accept,
     _normalize_data_contract,
+    declined_fact,
+    declined_from,
     graph_error,
     parse_tasks,
     plan_schema,
+    route_missing_contract_file,
     scheduled,
 )
 from backend.repositories.run_repository import latest_checkpoint
 from backend.service import handle_message, new_session
 from backend.services.chat_run import execute_chat, work_chat
 from backend.services.run_worker import work_once
+
+
+def test_declined_keeps_a_known_reason_and_writes_the_fact():
+    assert declined_from({"declined": None}) is None
+    assert declined_from({"declined": {"action": "删除采购单", "reason": "maybe"}}) is None
+    kept = declined_from({"declined": {"action": " 删除采购单 ", "reason": "not_supported"}})
+    assert kept == {"action": "删除采购单", "reason": "not_supported"}
+    assert "本助手没有该操作，未执行任何修改" in declined_fact(kept)
+    confirm = declined_from({"declined": {"action": "提交采购单", "reason": "need_user_confirm"}})
+    assert confirm is not None
+    assert "未执行任何修改" in declined_fact(confirm)
+    assert "自己确认" in declined_fact(confirm)
+
+
+def test_a_missing_upload_asks_for_the_file_and_does_not_query():
+    tasks = parse_tasks({"tasks": [
+        {"id": "c", "kind": "agent", "name": "contract", "input": {"question": "请解析上传的合同"}, "depends_on": []},
+    ]})
+    routed = route_missing_contract_file(tasks, "帮我上传这份合同", [], None)
+    assert routed is not None
+    kept, declined = routed
+    assert kept == []
+    assert declined == {"action": "上传合同", "reason": "need_file"}
+    fact = declined_fact(declined)
+    assert "没有附件" in fact and "请他们附上合同文件" in fact and "不要改去查已有条款" in fact
+
+    still = route_missing_contract_file(tasks, "帮我上传这份合同", ["agreement.pdf"], None)
+    assert still is None
+
+
+def test_a_terms_question_without_a_file_is_read_from_stored_data():
+    tasks = parse_tasks({"tasks": [
+        {"id": "c", "kind": "agent", "name": "contract", "input": {"question": "请解析上传的合同"}, "depends_on": []},
+    ]})
+    message = "如果我们没完成年度销售目标，独家权会被取消吗？"
+    routed = route_missing_contract_file(tasks, message, [], None)
+    assert routed is not None
+    kept, declined = routed
+    assert declined is None
+    assert [task.name for task in kept] == ["data"]
+    assert kept[0].id == "c"
+    assert kept[0].input["question"] == message
+
+    empty = route_missing_contract_file(
+        [], message, [], {"action": "解析上传的合同", "reason": "need_user_confirm"},
+    )
+    assert empty is not None
+    queried, dropped = empty
+    assert dropped is None and queried[0].name == "data" and queried[0].input["question"] == message
+
+    delete = route_missing_contract_file(
+        [], "把采购单删掉", [], {"action": "删除采购单", "reason": "not_supported"},
+    )
+    assert delete is None
+    clause = route_missing_contract_file(tasks, "解析一下第7.3条的独家权", [], None)
+    assert clause is not None and clause[1] is None and clause[0][0].name == "data"
 
 
 def test_unknown_agent_is_dropped_and_a_dangling_dependency_is_rejected():
@@ -110,6 +169,24 @@ def test_empty_named_month_opens_the_chat_with_no_data():
     assert line == "2026年10月没有数据。"
     assert ensure_empty_period_opening("月报已生成，请在右侧查看。", line).startswith(line)
     assert ensure_empty_period_opening("2026年10月没有数据。右侧是近半年。", line).startswith(line)
+
+
+def test_a_partial_detail_table_gets_the_total_and_a_sort_offer():
+    from backend.orchestrator.parent import append_detail_preview, detail_preview_lines
+
+    rows = [{"po": f"PO-{index}"} for index in range(200)]
+    partial = {
+        "ok": True,
+        "payload": {"ok": True, "rows": rows, "columns": ["po"], "row_count": 201, "truncated": True},
+    }
+    note = "一共 201 行，这里是前 50 行。如果您有想优先查看的数据，可以告诉我排序要求。"
+    assert detail_preview_lines([partial]) == [note]
+    assert append_detail_preview("前几行如下。", [partial]).endswith(note)
+    assert append_detail_preview(f"前几行如下。\n\n{note}", [partial]).count(note) == 1
+    complete = {"ok": True, "payload": {"ok": True, "rows": rows[:8], "row_count": 8, "truncated": False}}
+    assert detail_preview_lines([complete]) == []
+    failed = {"ok": False, "payload": {"ok": False, "rows": rows, "row_count": 201}}
+    assert detail_preview_lines([failed]) == []
     assert empty_named_period_line("出一份2026年9月的采购月报", [{
         "id": "r", "payload": {"named_period": "2026-09", "named_period_empty": False},
     }]) is None

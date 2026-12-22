@@ -5,8 +5,9 @@ does not contain secrets or prompt text; runtime decisions are written to Run
 events by ``llm.calls`` so they remain visible in the existing trace.
 
 Cheap short text uses official ``qwen3.7-flash``. Structured JSON, tools, vision,
-and longer report prose use official ``deepseek-flash``. Report review and revise
-are the exception: they take Qwen first. There is no campus path.
+and longer report prose use official ``deepseek-flash``. Report scoring stays on
+Qwen first. Rewrites (``report.revise``) use DeepSeek, same as the section writer.
+There is no campus path.
 """
 
 from __future__ import annotations
@@ -123,7 +124,7 @@ ROUTES: dict[str, RoutePolicy] = {
         quality_gate="non_empty_answer",
         fallback_on=(KIND_PROVIDER, KIND_CAPACITY),
     ),
-    "memory.fold": _cheap_text("memory.fold"),
+    "memory.fold": _cheap_text("memory.fold", max_tokens=4500),
     "contract.select": _cheap_text("contract.select"),
     "contract.reflect": _cheap_text("contract.reflect"),
     "run.answer": RoutePolicy(
@@ -143,9 +144,10 @@ ROUTES: dict[str, RoutePolicy] = {
     # 24 次、12000 token 盖住首遍十几节再加两遍补读，仍低于 contract run 的 96 / 192000。
     "contract.extract": _structured("contract.extract", max_tokens=12_000, max_model_calls=24),
     # Catch-all if a report call forgets a graded purpose. Graded caps are per purpose, not a
-    # shared 24. Writes ~7, review ~6 for two rounds, optional (plan/charts/wizards) ~4–8.
+    # shared 24. Writes ~7, scores ~3, rewrites ~3, optional (plan/charts/wizards) ~4–8.
     "report": _structured("report", max_tokens=24_000, max_model_calls=26),
     "report.write": _structured("report.write", max_tokens=16_000, max_model_calls=14),
+    # 只打分。改写走 report.revise，不和这次的 10 次额度混在一起。
     "report.review": RoutePolicy(
         task="report.review",
         primary=QWEN_FLASH,
@@ -155,6 +157,8 @@ ROUTES: dict[str, RoutePolicy] = {
         quality_gate="response_parsed",
         fallback_on=(KIND_PROVIDER, KIND_CAPACITY),
     ),
+    # 硬检查一次，再加上最多两轮改写。输出是整节正文，额度跟撰写对齐。
+    "report.revise": _structured("report.revise", max_tokens=16_000, max_model_calls=6),
     "report.optional": _structured("report.optional", max_tokens=12_000, max_model_calls=14),
     "code.fix": _structured("code.fix", max_model_calls=9),
     "data.react": RoutePolicy(

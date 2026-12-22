@@ -130,29 +130,20 @@ def _cap_numbers(sql: str) -> str:
 
 
 def system_row_cap(raw: str, sanitized: str) -> int | None:
-    """The row cap the system imposed on this statement, or None when the author's LIMIT stood.
-
-    `LIMIT 5` written by the model is the question's answer, not a truncation. A LIMIT the
-    validator appended (none written) or lowered (above ROW_LIMIT) is: hitting it means the
-    result may be cut short, and callers should say so instead of reporting a row count.
-    """
+    """系统加上或顶到上限的 LIMIT。作者写的更小 LIMIT 是答案本身，不是截断。"""
     final = _LIMIT_RE.findall(sanitized)
     if not final:
         return None
     written = _LIMIT_RE.findall(raw or "")
-    if not written or int(written[-1]) > ROW_LIMIT:
+    # 等于系统上限的 LIMIT 也是天花板。前 N 名那种更小的 LIMIT 留下。
+    if not written or int(written[-1]) >= ROW_LIMIT:
         return int(final[-1])
     return None
 
 
 def unlimited_statement(raw: str, sanitized: str) -> str | None:
-    """Remove only a validator-added top-level LIMIT for an exact truncation count.
-
-    An explicit LIMIT is part of the user's request and is therefore retained. The caller uses
-    the returned statement only inside a bounded COUNT wrapper after the original query hit the
-    system-added cap.
-    """
-    if system_row_cap(raw, sanitized) is None or _LIMIT_RE.search(raw or ""):
+    """去掉顶层的系统上限，用来数真实总行数。作者写的更小 LIMIT 保留。"""
+    if system_row_cap(raw, sanitized) is None:
         return None
     try:
         tree = sqlglot.parse_one(sanitized, read="postgres")

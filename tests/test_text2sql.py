@@ -542,7 +542,7 @@ def test_only_a_system_applied_limit_counts_as_a_cap():
         ("SELECT id FROM products", 200),
         ("SELECT id FROM products LIMIT 99999", 200),
         ("SELECT id FROM products LIMIT 5", None),
-        ("SELECT id FROM products LIMIT 200", None),
+        ("SELECT id FROM products LIMIT 200", 200),
     ]:
         ok, _, clean = validate(sql)
         assert ok and system_row_cap(sql, clean) == cap, sql
@@ -554,6 +554,8 @@ def test_a_statement_that_hits_the_system_cap_is_flagged_truncated(db):
     )
     capped = run_statement(db, "SELECT n FROM generate_series(1, 500) AS n", **ask)
     assert capped.ok and capped.row_count == 500 and capped.truncated is True
+    ceiling = run_statement(db, "SELECT n FROM generate_series(1, 201) AS n LIMIT 200", **ask)
+    assert ceiling.ok and ceiling.row_count == 201 and ceiling.truncated is True
     # The author wrote this LIMIT, so 5 rows is the answer rather than a cut-off result.
     asked_for = run_statement(db, "SELECT n FROM generate_series(1, 500) AS n LIMIT 5", **ask)
     assert asked_for.ok and asked_for.row_count == 5 and asked_for.truncated is False

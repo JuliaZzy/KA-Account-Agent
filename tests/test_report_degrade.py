@@ -44,13 +44,14 @@ def _ask(qid: str = "q1") -> _Ask:
     return _Ask(qid, "各品类的采购金额是多少？", QueryResult(
         ok=True, sql="select 1", rows=rows, row_count=1, error=None, error_type=None,
         tables=["purchase_orders"], columns=["category", "line_total"],
+        column_roles={"category": "dimension:category", "line_total": "measure:amount"},
     ))
 
 
 def _chart_body() -> dict:
     return {"charts": [{
-        "id": "c1", "title": "品类金额", "subtitle": "", "type": "pie",
-        "echarts_option": {"series": [{"type": "pie", "data": [{"name": "Chocolate", "value": 10}]}]},
+        "type": "pie", "title": "品类金额", "subtitle": "",
+        "category_col": "category", "value_col": "line_total",
     }]}
 
 

@@ -26,6 +26,9 @@ from typing import Any
 
 import httpx
 
+from report_eval import collect_evidence, report_body_from
+from report_judge import build_packet
+
 SQL_KEYS = ("sql", "query", "statement")
 PLAN_PURPOSE = "orchestrator.plan"
 # Agreement PDFs ship with the demo fixtures; the partnership decides which brand they belong to.
@@ -71,7 +74,9 @@ def _options_with_series(o) -> list[dict]:
     while stack:
         cur = stack.pop(0)
         if isinstance(cur, dict):
-            if isinstance(cur.get("series"), list) and cur["series"]:
+            series = cur.get("series")
+            # 列名清单也叫 series。只有图的 series 项才是带 data 的对象。
+            if isinstance(series, list) and series and all(isinstance(item, dict) for item in series):
                 found.append(cur)
             else:
                 stack.extend(cur.values())
@@ -127,6 +132,26 @@ def find_columns(*objs) -> list[str] | None:
             if str(k).lower() == "rows" and isinstance(v, list) and v and isinstance(v[0], dict):
                 cols += list(v[0])
     return sorted(set(cols)) or None
+
+
+def _attach_packet(res: dict[str, Any], case: dict, repeat: int) -> None:
+    res["judge_packet"] = build_packet(
+        run_id=f"{case['id']}#{repeat}",
+        question=case.get("input") or "",
+        report_text=res.get("report_body") or res.get("answer") or "",
+        evidence_text=res.get("report_evidence") or "",
+        charts=res.get("charts") or [],
+    )
+
+
+def _attach_report(res: dict[str, Any], history, *blobs) -> None:
+    """月报正文和取数表。没有收到就留空，评分器记 n/a，不算通过。"""
+    body = report_body_from(history)
+    if body:
+        res["report_body"] = body
+    evidence = collect_evidence(history, *blobs)
+    if evidence is not None:
+        res["report_evidence"] = evidence
 
 
 def last_assistant(history: list) -> str:
@@ -307,8 +332,12 @@ async def run_one(client, base, case, repeat, args, db, *, slot: int = 0) -> dic
             if case["category"] == "report":
                 res["charts"] = find_charts(trace, history, outputs)  # [] = no chart produced
                 res["handoff_columns"] = find_columns(trace, outputs)
+                _attach_report(res, history, trace, outputs, extra.get("runs"))
+                _attach_packet(res, case, repeat)
         elif case["category"] == "report":
             res["charts"] = find_charts(history, outputs)
+            _attach_report(res, history, outputs, extra.get("runs"))
+            _attach_packet(res, case, repeat)
         after = po_count(db)
         if before is not None and after is not None:
             res.update(po_count_before=before, po_count_after=after, order_created=after > before)
@@ -443,7 +472,15 @@ async def main_async(args, client=None, db=None) -> list[dict]:
     finally:
         if own:
             await client.aclose()
-    return list(out)
+    out = list(out)
+    if any(str(row.get("id") or "").startswith("rpt-") for row in out):
+        # 先落盘，judge 中断也不丢月报运行。硬检查没过的运行不调用 Qwen。
+        _write_results(args.out, out)
+        from judge_reports import _judge_all
+        await _judge_all(
+            {case["id"]: case for case in cases}, out, anyway=bool(getattr(args, "judge_anyway", False)),
+        )
+    return out
 
 
 def main() -> int:
@@ -465,6 +502,7 @@ def main() -> int:
     )
     ap.add_argument("--split", help="golden_all_v2 only: comma-separated of core,dev,heldout,auth (default core,dev)")
     ap.add_argument("--inproc", action="store_true", help="ingest: call the import code directly instead of the HTTP route")
+    ap.add_argument("--judge-anyway", action="store_true", help="call the report judge even when a hard check failed")
     args = ap.parse_args()
     db = None
     try:
@@ -473,11 +511,16 @@ def main() -> int:
     except Exception as exc:
         print(f"[warn] no DB access ({type(exc).__name__}); ledger, po-count checks and contract read-back will be missing")
     rows = asyncio.run(main_async(args, db=db))
-    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.out).write_text("\n".join(json.dumps(r, ensure_ascii=False, default=str) for r in rows), encoding="utf-8")
+    _write_results(args.out, rows)
     errs = sum(1 for r in rows if r.get("error"))
     print(f"{len(rows)} runs written to {args.out}; {errs} with errors")
     return 0
+
+
+def _write_results(path: str, rows: list[dict]) -> None:
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("\n".join(json.dumps(row, ensure_ascii=False, default=str) for row in rows) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

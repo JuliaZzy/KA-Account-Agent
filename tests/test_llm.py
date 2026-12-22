@@ -11,6 +11,7 @@ from backend.llm.calls import (
     QWEN_PLAN,
     ModelBudgetExceeded,
     ModelCapacityExceeded,
+    _interpret,
     call_model_async,
     qwen_json_async,
     qwen_text_async,
@@ -334,6 +335,7 @@ def test_qwen_json_sends_schema_and_turns_thinking_off(monkeypatch):
     assert posted["model"] == "qwen3.7-flash"
     assert posted["extra_body"] == {"enable_thinking": False}
     assert posted["response_format"]["type"] == "json_schema"
+    assert posted["response_format"]["json_schema"]["strict"] is True
     assert posted["response_format"]["json_schema"]["name"] == "orchestrator_plan"
 
 
@@ -485,6 +487,44 @@ def test_the_closing_answer_is_not_stopped_by_the_run_budget(db):
     assert client.calls == 2
 
 
+def test_a_fold_skips_the_run_token_cap_but_not_calls_or_the_org(db, monkeypatch):
+    run, step = _open(db, "fold-over-tokens", max_tokens=10)
+    client = _VendorStub({"prompt_tokens": 20, "completion_tokens": 1})
+    qwen_json(
+        system="once", messages=[{"role": "user", "content": "hi"}],
+        client=client, db=db, run_id=run["id"], step_id=step["id"], purpose="probe",
+    )
+    qwen_json(
+        system="fold", messages=[{"role": "user", "content": "hi"}],
+        client=client, db=db, run_id=run["id"], step_id=step["id"], purpose="memory.fold",
+    )
+    assert client.calls == 2
+    usage = db.list_usage_records(run["id"])
+    assert len(usage) == 2 and {row["run_id"] for row in usage} == {run["id"]}
+    with pytest.raises(ModelBudgetExceeded):
+        qwen_json(
+            system="again", messages=[{"role": "user", "content": "hi"}],
+            client=client, db=db, run_id=run["id"], step_id=step["id"], purpose="probe",
+        )
+    capped, capped_step = _open(db, "fold-over-calls", max_model_calls=1)
+    qwen_json(
+        system="once", messages=[{"role": "user", "content": "hi"}],
+        client=client, db=db, run_id=capped["id"], step_id=capped_step["id"], purpose="probe",
+    )
+    with pytest.raises(ModelBudgetExceeded):
+        qwen_json(
+            system="fold", messages=[{"role": "user", "content": "hi"}],
+            client=client, db=db, run_id=capped["id"], step_id=capped_step["id"], purpose="memory.fold",
+        )
+    org_run, org_step = _open(db, "fold-org")
+    monkeypatch.setenv("KA_ACCOUNT_ORG_DAILY_TOKENS", "1")
+    with pytest.raises(ModelBudgetExceeded):
+        qwen_json(
+            system="fold", messages=[{"role": "user", "content": "hi"}],
+            client=client, db=db, run_id=org_run["id"], step_id=org_step["id"], purpose="memory.fold",
+        )
+
+
 def test_an_org_over_its_daily_tokens_does_not_call(db, monkeypatch):
     run, step = _open(db, "org-daily")
     client = _VendorStub({"prompt_tokens": 4, "completion_tokens": 1})
@@ -557,3 +597,23 @@ def test_a_run_over_its_token_budget_does_not_call(db):
             client=client, db=db, run_id=run["id"], step_id=step["id"], purpose="probe",
         )
     assert client.calls == 1
+
+
+def test_text_reply_reads_the_message_not_the_sdk_fields():
+    class _Message:
+        content = "采购金额 100。"
+
+    class _Choice:
+        message = _Message()
+
+    class _Reply:
+        def __init__(self):
+            self.choices = [_Choice()]
+
+        def __iter__(self):
+            yield ("id", "x")
+            yield ("choices", self.choices)
+
+    body, text = _interpret("text", _Reply())
+    assert body == "采购金额 100。"
+    assert text == body

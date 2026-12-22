@@ -152,6 +152,7 @@ def test_failed_web_search_builds_queue_steps_waits_and_tool():
     waits = [span for span in own if span["kind"] == "wait"]
     assert [span["id"] for span in waits] == ["wait:s1:1", "wait:s1:2"]
     assert waits[0]["errorCode"] == "PROVIDER_NETWORK"
+    assert waits[0]["status"] == "error"
     assert waits[0]["parentId"] == "run:s1"
 
 
@@ -348,6 +349,38 @@ def test_siblings_are_time_ordered_and_depth_is_preorder():
     assert early["depth"] == 1
     assert early["parentId"] == "run:chat"
     assert body["spans"][0]["depth"] == 0
+
+
+def test_error_code_marks_a_succeeded_run_and_a_retry():
+    body = rows_to_spans(family(
+        root_run_id="chat",
+        requested_run_id="q1",
+        runs=[
+            run("chat", "chat", created=0, queued=0, started=1, ended=40),
+            run("q1", "data", owner="chat", status="succeeded", task_id="q1", tool_name="data.query",
+                created=2, queued=2, started=3, ended=30, error_code="NO_RUN_SEAT"),
+        ],
+        events=[
+            event("q1", 2, "run.started", at(3)),
+            event("q1", 4, "run.retry_scheduled", at(8), error_code="NO_RUN_SEAT", kind="capacity", activity={
+                "span_id": "retry:q1:1", "label": "服务暂时不可用，自动重试中",
+            }),
+            event("q1", 6, "run.started", at(12)),
+            event("q1", 8, "run.retry_scheduled", at(16), kind="capacity", activity={
+                "span_id": "retry:q1:2", "label": "服务暂时不可用，自动重试中",
+            }),
+            event("q1", 10, "run.started", at(20)),
+        ],
+    ))
+    query = next(span for span in body["spans"] if span["id"] == "run:q1")
+    waits = [span for span in body["spans"] if span["kind"] == "wait"]
+    assert query["status"] == "ok"
+    assert query["errorCode"] is None
+    assert query["rawStatus"] == "succeeded"
+    assert [span["name"] for span in waits] == ["正在排队等待模型资源", "正在排队等待模型资源"]
+    assert [span["errorCode"] for span in waits] == ["NO_RUN_SEAT", "NO_RUN_SEAT"]
+    assert [span["status"] for span in waits] == ["error", "error"]
+    assert body["summary"]["errorCount"] == 2
 
 
 def test_secret_keys_are_exact_and_large_bodies_are_marked_truncated():

@@ -46,7 +46,7 @@ def load_bundle(db: Database, partnership_id: str, user_id: str | None = None) -
     settings = db.settings(p.brand_id)
     # Long-term memory rides in the same context slot as the brand's standing context:
     # awareness for the model, never an input to the code-check. One person's notes only.
-    memories = recall(db, partnership_id, user_id=user_id)
+    memories = recall(db, partnership_id, user_id=user_id) if (user_id or "").strip() else []
     if memories:
         settings = settings.model_copy(update={"operating_context": with_memory(settings.operating_context, memories)})
     return Bundle(partnership=p, settings=settings, catalog=Catalog(db.products(p.brand_id)), rules=db.rules(p.brand_id))

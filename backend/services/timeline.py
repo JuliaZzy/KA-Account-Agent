@@ -11,8 +11,10 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-# 结束时间为空时一律 running。其余按原始状态归成 ok / error，未知值保持 ok。
+# 有错误码就标成 error，哪怕原始状态是 succeeded 或 retry。
+# 没结束、也没有错误码，才是 running。其余未知状态保持 ok。
 _ERROR_STATES = frozenset({"failed", "error", "timeout", "cancelled", "canceled", "dead"})
+_CAPACITY_CODE = "NO_RUN_SEAT"
 
 _RUN_TYPE_NAMES = {
     "chat": "对话",
@@ -221,16 +223,19 @@ def _run_span(
     run_id = str(run["id"])
     owner = run.get("owner_run_id")
     parent = f"run:{owner}" if isinstance(owner, str) and owner in run_ids else None
+    raw = str(run.get("status") or "")
+    # 成功之后库里可能还留着排队时的错误码。终态已经是成功，不再拿它标失败。
+    error_code = None if raw == "succeeded" else _text(run.get("error_code"))
     return _span(
         span_id=f"run:{run_id}",
         parent_id=parent,
         run_id=run_id,
         kind="run",
         name=_run_name(run, events_by_run),
-        raw=str(run.get("status") or ""),
+        raw=raw,
         start=_at(run.get("created_at")),
         end=_at(run.get("ended_at")),
-        error_code=_text(run.get("error_code")),
+        error_code=error_code,
         has_detail=True,
     )
 
@@ -313,6 +318,8 @@ def _wait_spans(run_id: str, events: list[dict[str, Any]]) -> list[dict[str, Any
         end = _at(later[0]["created_at"]) if later else None
         number = _retry_number(retry, index)
         label = _text((retry.get("activity") or {}).get("label")) or "等待重试"
+        if _text(retry.get("kind")) == "capacity":
+            label = "正在排队等待模型资源"
         spans.append(_span(
             span_id=f"wait:{run_id}:{number}",
             parent_id=f"run:{run_id}",
@@ -322,7 +329,7 @@ def _wait_spans(run_id: str, events: list[dict[str, Any]]) -> list[dict[str, Any
             raw="retry",
             start=_at(retry["created_at"]),
             end=end,
-            error_code=_recovery_code(events, retry["sequence"]),
+            error_code=_retry_error_code(events, retry),
             has_detail=True,
         ))
     return spans
@@ -586,6 +593,19 @@ def _activity_labels(events: list[dict[str, Any]], prefix: str) -> dict[str, str
     return found
 
 
+def _retry_error_code(events: list[dict[str, Any]], retry: dict[str, Any]) -> str | None:
+    """重试条自己的错误码优先。没有时用它前面的恢复决定。没座位的旧事件只有 kind。"""
+    own = _text(retry.get("error_code"))
+    if own:
+        return own
+    prior = _recovery_code(events, int(retry["sequence"]))
+    if prior:
+        return prior
+    if _text(retry.get("kind")) == "capacity":
+        return _CAPACITY_CODE
+    return None
+
+
 def _recovery_code(events: list[dict[str, Any]], sequence: int) -> str | None:
     prior = [
         event for event in events
@@ -646,7 +666,13 @@ def _span(
     if start is None:
         start = datetime(1970, 1, 1, tzinfo=UTC)
         approx = True
-    status = "running" if end is None else ("error" if _is_error(raw) else "ok")
+    # 错误码优先于 retry 这类原始状态。succeeded 的错误码在组装 run span 时已经丢掉。
+    if error_code or (end is not None and _is_error(raw)):
+        status = "error"
+    elif end is None:
+        status = "running"
+    else:
+        status = "ok"
     return {
         "id": span_id,
         "parentId": parent_id,
@@ -691,6 +717,7 @@ def _event(item: dict[str, Any]) -> dict[str, Any]:
         "model_call_id": _text(item.get("model_call_id")),
         "projected_from": item.get("projected_from"),
         "error_code": _text(item.get("error_code")),
+        "kind": _text(item.get("kind")),
         "decision": item.get("decision"),
         "reason": item.get("reason"),
         "reason_detail": item.get("reason_detail"),

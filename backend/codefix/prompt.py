@@ -33,7 +33,7 @@ CODE_FIX_PROMPT = """## 角色
 2. 使用「列字典」格式定义数据：`data = {{"col1": [...], "col2": [...]}}`
 3. 创建 DataFrame 后立即转换数值列。
 4. kind 是 sql 时，代码块里是一条还能执行的 SELECT。结果里有产品时，名称和 SKU 都留在 SELECT 里。
-5. kind 是 chart 时，代码块里是完整 JSON，形如 {{"charts": [...]}}。每张图都有 id、title、subtitle、type、echarts_option，echarts_option 里要有 series。
+5. kind 是 chart 时不再修。图表由列绑定生成，失败就丢掉，不在这里改 JSON。
 6. kind 是 code 时，代码块里是完整 Python。保留函数 analyze(datasets)。
 7. 报错里没指出的数字不要新编。接着改上一次全文，不要退回已经失败的那一版。
 

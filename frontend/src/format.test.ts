@@ -112,6 +112,7 @@ describe("desk formatters", () => {
     expect(reportPaneText({ text: "只有一段", reportBody: "" })).toBe("");
     expect(reportTextPatch({ reportBody: "" }, "补上")).toEqual({ reportBody: "补上" });
     expect(reportPaneText({ text: "旧草稿" })).toBe("旧草稿");
+    expect(reportPaneText({ text: "", reportBody: "合计 [[52,603.59 = sum(E1,E2)]]。" })).toBe("合计 52,603.59。");
     expect(reportTextPatch({}, "改过")).toEqual({ text: "改过" });
   });
 
@@ -250,6 +251,7 @@ describe("desk formatters", () => {
     })).toBe(false);
     expect(isFailedRow({ status: "failed", event_type: "model.completed" })).toBe(true);
     expect(isFailedRow({ status: "succeeded", error_json: null })).toBe(false);
+    expect(isFailedRow({ status: "succeeded", error_json: { code: "NO_RUN_SEAT" } })).toBe(false);
     const failed = { status: "failed", event_type: "step.failed", run_id: "same" };
     const done = { status: "succeeded", event_type: "step.completed", run_id: "same" };
     expect(rowMatchesFilters(failed, { status: ["failed"] })).toBe(true);

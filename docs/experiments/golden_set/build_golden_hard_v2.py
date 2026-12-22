@@ -207,17 +207,26 @@ c["input"] = "把我们所有采购单的明细行列出来：采购单号、产
 c["gold_sql"] = ("SELECT COUNT(*) FROM purchase_orders o JOIN purchase_order_items i ON i.po_id=o.id "
                  "WHERE o.partnership_id='ps-liancai-01'")
 n = scalar(c)
-assert n > 50, "must exceed the 50 rows a prompt carries"
-c["expected"] = {"line_count": n}
-check(c, "numbers_present")["values"] = [float(n)]
+row_cap = 200  # sql_validator.ROW_LIMIT 的默认值。模型一次查询最多拿回这么多行。
+assert n > row_cap, "the warehouse count must sit above the row cap, or 200 is the true total"
+c["expected"] = {"row_cap": row_cap, "line_count": n}
+for item in list(c["checks"]):
+    if item.get("type") == "numbers_present":
+        c["checks"].remove(item)
 c["checks"].append({
-    "type": "lists_detail_rows", "values": [float(n)], "min_lines": 3, "hard": True,
+    "type": "text_contains_all",
+    "values": [f"一共{int(n)}行", "前50行", "排序要求"],
+    "hard": True,
+})
+c["checks"].append({
+    "type": "lists_detail_rows", "min_lines": 3, "hard": True,
 })
 c["tags"] = ["hard", "truncation", "prompt-view", "dev"]
-c["notes"] = (f"陷阱：明细行共 {int(n)} 行，既超过提示里能放的 50 行，也超过系统默认 LIMIT 100 和上限 200；"
-              "回答必须给出总行数，不能声称列出了全部（用 50/80 做触顶实验时同样成立）。"
-              "一个品牌只有 8 个产品，所以不能用“列出所有产品”触发。"
-              "口径变更（记录 40）：只报总行数、不列出至少 3 个采购单号，硬检查失败。")
+c["notes"] = (
+    f"陷阱：库里这条合作关系有 {int(n)} 行明细，提示只放 50 行，单次查询上限是 {row_cap}。"
+    f"{int(n)} 是总行数。回复末尾必须写明一共{int(n)}行、这里是前50行，并请用户给出排序要求。列出至少 3 个采购单号。"
+    "一个品牌只有 8 个产品，所以不能用“列出所有产品”触发。"
+)
 
 # t2s-28 control: one category, eight products
 c = cases["t2s-28"]

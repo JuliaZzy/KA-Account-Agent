@@ -1,8 +1,7 @@
-"""Bind one query to one chart, then drop a drawing that does not match the bound rows.
+"""一张查询绑一张图。模型只选图型和列，坐标轴和 series 由代码按查回的行填。
 
-The planner only writes questions. Roles are tagged here after the plan: a category pie,
-a period trend, or a product bar. An empty bound dataset skips the model; a drawing that
-fails the check is dropped, not sent to code.fix.
+规划只写问题。角色在这里打：品类饼图、期间趋势或产品柱状。没有列角色就不调用模型。
+选出的列不在结果里，或角色不合法，整张丢掉，不走 code.fix。
 """
 
 from __future__ import annotations
@@ -166,9 +165,195 @@ def skip_note(role: ChartRole, reason: str, period: str | None) -> str:
         if role == "pie_category":
             return f"{label}没有匹配的记录，未生成品类饼图"
         return f"{label}没有匹配的记录，未生成图表"
+    if reason == "no_column_roles":
+        return "查询结果没有列角色，未生成图表"
     if reason == "bad_dimension":
         return "查询结果的维度对不上，未生成该图"
     return "未生成图表"
+
+
+_DRAWABLE_MEASURES = ("measure:amount", "measure:count")
+_PALETTE = ("#4A6FA5", "#9067A3", "#48A18C", "#D48A6A", "#8A8F98")
+
+
+def binding_preflight(role: ChartRole, column_roles: dict[str, str]) -> str | None:
+    """模型调用之前就能决定不画的原因。None 表示可以让模型选列。"""
+    if not column_roles:
+        return "no_column_roles"
+    roles = set(column_roles.values())
+    if role in ("pie_category", "bar_category") and "dimension:category" not in roles:
+        if "dimension:status" in roles:
+            return "类别列不能是状态列"
+        return "bad_dimension"
+    if role == "trend" and "dimension:time" not in roles:
+        return "bad_dimension"
+    if role == "bar" and not _bar_can_draw(column_roles):
+        return "bad_dimension"
+    if not any(item in roles for item in _DRAWABLE_MEASURES):
+        return "bad_dimension"
+    return None
+
+
+def _bar_can_draw(column_roles: dict[str, str]) -> bool:
+    if any(item in ("dimension:product", "dimension:category") for item in column_roles.values()):
+        return True
+    return _same_measure_group(column_roles, minimum=2) is not None
+
+
+def _same_measure_group(column_roles: dict[str, str], minimum: int) -> str | None:
+    for measure in _DRAWABLE_MEASURES:
+        names = [name for name, role in column_roles.items() if role == measure]
+        if len(names) >= minimum:
+            return measure
+    return None
+
+
+def parse_chart_binding(raw: Any) -> dict[str, Any] | None:
+    """模型输出的第一张绑定。value_col 和 value_cols 都收成值列列表。"""
+    charts = raw.get("charts") if isinstance(raw, dict) else None
+    if not isinstance(charts, list) or not charts or not isinstance(charts[0], dict):
+        return None
+    item = charts[0]
+    names: list[str] = []
+    raw_cols = item.get("value_cols")
+    if isinstance(raw_cols, list):
+        names.extend(str(name).strip() for name in raw_cols if str(name).strip())
+    single = str(item.get("value_col") or "").strip()
+    if single and single not in names:
+        names.append(single)
+    title = str(item.get("title") or "").strip()
+    if not title:
+        return None
+    return {
+        "type": str(item.get("type") or "").strip(),
+        "title": title[:120],
+        "subtitle": str(item.get("subtitle") or "").strip()[:120],
+        "category_col": str(item.get("category_col") or "").strip(),
+        "value_cols": names,
+    }
+
+
+def binding_error(
+    role: ChartRole, message: str, binding: dict[str, Any],
+    columns: list[str], column_roles: dict[str, str], rows: list[dict[str, Any]],
+) -> str | None:
+    """绑定不合法时的一句原因。合法则返回 None，随后用行里的数字填图。"""
+    kind = _chart_type({"type": binding.get("type")})
+    if kind not in _allowed_types(role, message):
+        return f"图型 {binding.get('type') or '（空）'} 不能用于这一问"
+    category = str(binding.get("category_col") or "")
+    value_cols = [str(name) for name in binding.get("value_cols") or []]
+    if not value_cols:
+        return "没有选出值列"
+    known = set(columns) | set(column_roles)
+    missing = [name for name in ([category] if category else []) + value_cols if name not in known]
+    if missing:
+        return "选出的列不在查询结果里：" + "、".join(missing)
+    if category:
+        category_role = column_roles.get(category) or ""
+        if category_role == "dimension:status":
+            return f"类别列不能是状态列，你选了 {category}"
+        if role == "bar" and category_role not in ("dimension:product", "dimension:category"):
+            return f"类别列 {category} 的角色是 {category_role or '未标注'}，柱状图要的是产品或品类"
+        expected = _expected_dimension(role)
+        if expected and category_role != expected:
+            return f"类别列 {category} 的角色是 {category_role or '未标注'}，这一问要的是 {expected}"
+    else:
+        if role != "bar" or len(rows) != 1:
+            return "这一问需要类别列"
+        measure = _same_measure_group({name: column_roles.get(name, "") for name in value_cols}, minimum=2)
+        if measure is None or len(value_cols) < 2:
+            return "没有类别列时，值列必须是至少两个相同角色的金额列或数量列"
+    if kind == "pie" and len(value_cols) != 1:
+        return "饼图只能有一个值列"
+    for name in value_cols:
+        value_role = column_roles.get(name) or ""
+        if value_role == "measure:ratio":
+            return f"值列必须是金额或数量，你选了 {name}，它的角色是 measure:ratio"
+        if value_role not in _DRAWABLE_MEASURES:
+            return f"值列 {name} 的角色是 {value_role or '未标注'}，必须是金额或数量"
+    if not category:
+        roles = {column_roles.get(name) for name in value_cols}
+        if len(roles) != 1:
+            return "同一张图的值列必须是同一种角色"
+    for name in value_cols:
+        if any(_number(row.get(name)) is None for row in rows if isinstance(row, dict)):
+            return f"值列 {name} 含有非数字"
+    return None
+
+
+def _expected_dimension(role: ChartRole) -> str | None:
+    if role in ("pie_category", "bar_category"):
+        return "dimension:category"
+    if role == "trend":
+        return "dimension:time"
+    return None
+
+
+def _number(value: Any) -> int | float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value
+
+
+def chart_from_rows(binding: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """用绑定的列填一份 ECharts option。数字只来自这些行。"""
+    kind = _chart_type({"type": binding.get("type")})
+    category = str(binding.get("category_col") or "")
+    value_cols = [str(name) for name in binding.get("value_cols") or []]
+    if category:
+        labels = ["" if row.get(category) is None else str(row.get(category)) for row in rows]
+        if kind == "pie":
+            column = value_cols[0]
+            data = []
+            for index, row in enumerate(rows):
+                data.append({
+                    "name": labels[index],
+                    "value": _number(row.get(column)),
+                    "itemStyle": {"color": _PALETTE[index % len(_PALETTE)]},
+                })
+            option: dict[str, Any] = {"series": [{"type": "pie", "name": column, "data": data}]}
+        else:
+            series_type = "line" if kind == "line" else "bar"
+            series = []
+            for index, column in enumerate(value_cols):
+                series.append({
+                    "type": series_type,
+                    "name": column,
+                    "data": [_number(row.get(column)) for row in rows],
+                    "itemStyle": {"color": _PALETTE[index % len(_PALETTE)]},
+                })
+            if kind == "horizontal_bar":
+                option = {
+                    "yAxis": {"type": "category", "data": labels},
+                    "xAxis": {"type": "value"},
+                    "series": series,
+                }
+            else:
+                option = {
+                    "xAxis": {"type": "category", "data": labels},
+                    "yAxis": {"type": "value"},
+                    "series": series,
+                }
+    else:
+        row = rows[0]
+        option = {
+            "xAxis": {"type": "category", "data": value_cols},
+            "yAxis": {"type": "value"},
+            "series": [{
+                "type": "bar",
+                "data": [
+                    {"value": _number(row.get(column)), "itemStyle": {"color": _PALETTE[index % len(_PALETTE)]}}
+                    for index, column in enumerate(value_cols)
+                ],
+            }],
+        }
+    return {
+        "title": binding["title"],
+        "subtitle": binding.get("subtitle") or "",
+        "type": kind,
+        "echarts_option": option,
+    }
 
 
 def chart_user_hint(role: ChartRole, message: str) -> str:

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 
 import { getSpanDetail, getTimeline } from "../api";
 import {
@@ -20,6 +20,14 @@ const KIND_ICON: Record<string, string> = {
 };
 
 const POLL_MS = 2000;
+const DETAIL_MIN = 240;
+const TREE_MIN = 280;
+const DETAIL_KEY = "ka_account.timelineDetailWidth";
+
+function savedDetailWidth(): number {
+  const saved = Number(localStorage.getItem(DETAIL_KEY));
+  return Number.isFinite(saved) && saved >= DETAIL_MIN ? saved : 320;
+}
 
 export function RunTimeline({ userId, runId }: { userId: string; runId: string }) {
   const [body, setBody] = useState<TimelineBody | null>(null);
@@ -33,6 +41,45 @@ export function RunTimeline({ userId, runId }: { userId: string; runId: string }
   const [detail, setDetail] = useState<SpanDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [cache, setCache] = useState<Record<string, SpanDetail>>({});
+  const detailWidthRef = useRef(320);
+  const [detailWidth, setDetailWidth] = useState(() => {
+    const width = savedDetailWidth();
+    detailWidthRef.current = width;
+    return width;
+  });
+
+  function resizeDetail(next: number) {
+    detailWidthRef.current = next;
+    setDetailWidth(next);
+    localStorage.setItem(DETAIL_KEY, String(next));
+  }
+
+  function startResize(event: ReactPointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const layout = event.currentTarget.parentElement;
+    if (!(layout instanceof HTMLElement)) return;
+    const startX = event.clientX;
+    const startW = detailWidthRef.current;
+    const max = Math.max(DETAIL_MIN, layout.clientWidth - TREE_MIN);
+    const previousCursor = document.body.style.cursor;
+    const previousSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    const move = (ev: PointerEvent) => {
+      const next = Math.round(Math.min(max, Math.max(DETAIL_MIN, startW + startX - ev.clientX)));
+      detailWidthRef.current = next;
+      setDetailWidth(next);
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      document.body.style.cursor = previousCursor;
+      document.body.style.userSelect = previousSelect;
+      localStorage.setItem(DETAIL_KEY, String(detailWidthRef.current));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+  }
 
   useEffect(() => {
     let stop = false;
@@ -139,7 +186,7 @@ export function RunTimeline({ userId, runId }: { userId: string; runId: string }
         <label><input type="checkbox" checked={collapsed} onChange={(event) => setCollapsed(event.target.checked)} /> 折叠子任务</label>
         {focusId && <button type="button" className="btn" onClick={() => setFocusId(undefined)}>退出聚焦</button>}
       </div>
-      <div className="timeline-body">
+      <div className="timeline-body" style={{ "--timeline-detail": `${detailWidth}px` } as CSSProperties}>
         <div
           className="timeline-tree"
           tabIndex={0}
@@ -184,7 +231,9 @@ export function RunTimeline({ userId, runId }: { userId: string; runId: string }
                   ) : <span className="timeline-twist" />}
                   <span className="material-symbols-outlined timeline-kind">{KIND_ICON[span.kind] || "radio_button_unchecked"}</span>
                   <span className="timeline-title">{span.label || span.name}</span>
-                  {span.status === "error" && <span className="timeline-fail">失败</span>}
+                  {span.status === "error" && (
+                    <span className="timeline-fail">{span.errorCode || "失败"}</span>
+                  )}
                   <span className="timeline-dur">{span.durationMs == null ? "进行中" : formatMs(span.durationMs)}</span>
                   {(span.kind === "run" || span.kind === "step") && (
                     <button
@@ -212,6 +261,24 @@ export function RunTimeline({ userId, runId }: { userId: string; runId: string }
             );
           })}
         </div>
+        <div
+          className="timeline-split"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="调整详情宽度"
+          aria-valuemin={DETAIL_MIN}
+          aria-valuenow={detailWidth}
+          tabIndex={0}
+          onPointerDown={startResize}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            event.preventDefault();
+            const layout = event.currentTarget.parentElement;
+            const max = layout instanceof HTMLElement ? Math.max(DETAIL_MIN, layout.clientWidth - TREE_MIN) : 720;
+            const delta = event.key === "ArrowLeft" ? 24 : -24;
+            resizeDetail(Math.round(Math.min(max, Math.max(DETAIL_MIN, detailWidthRef.current + delta))));
+          }}
+        />
         <aside className="timeline-detail">
           {selected && <Detail span={byId.get(selected) || body.spans.find((item) => item.id === selected)} detail={detail} error={detailError} />}
           {!selected && <p className="muted">点一条 span 看详情。</p>}

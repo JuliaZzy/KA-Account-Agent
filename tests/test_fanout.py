@@ -77,7 +77,9 @@ def test_one_reply_covers_contract_and_data(db, monkeypatch):
             {"id": "d", "kind": "agent", "name": "data", "input": {"question": "order total"}, "depends_on": []},
         ]},
     ], text_reply="合同还没有文件。总额 1000。")
-    events = list(service.handle_message(db, llm, sid, "查一下订单总额，顺便看看合同"))
+    events = list(service.handle_message(
+        db, llm, sid, "查一下订单总额，顺便看看合同", attachments=["agreement.pdf"],
+    ))
     assert work_chat(db, llm, events[0]["run_id"]) is True
     history = db.session(sid)["history"]
     assert [message["role"] for message in history] == ["user", "assistant"]
@@ -89,6 +91,35 @@ def test_one_reply_covers_contract_and_data(db, monkeypatch):
     assert {row["run_type"] for row in db.find_runs_by_parent(parent["id"])} == {"open"}
     assert all(child["owner_run_id"] == parent["id"] for child in children)
     assert all(child["parent_run_id"] is None for child in children)
+
+
+def test_a_declined_delete_is_a_fact_and_runs_nothing(db):
+    import json
+
+    from backend.orchestrator.gather import load_state
+
+    db.upsert_user("u-a", "dist-1", "Ada")
+    sid = db.create_session("sess-del", "ps-1", "u-a")["id"]
+    db.update_session(sid, title="delete", tags=[])
+    llm = FakeLLM(
+        json_replies=[{
+            "tasks": [],
+            "company_mentions": [],
+            "refers_to_current": False,
+            "declined": {"action": "删除采购单", "reason": "not_supported"},
+        }],
+        text_reply="我没有执行这个操作。请在采购单页面自己处理。",
+    )
+    events = list(service.handle_message(db, llm, sid, "把采购单删掉"))
+    run_id = events[0]["run_id"]
+    assert work_chat(db, llm, run_id) is True
+    assert db.find_runs_by_owner(run_id) == []
+    shown = json.dumps(llm.calls, ensure_ascii=False)
+    assert "本助手没有该操作，未执行任何修改" in shown
+    assert "没有材料就按用户的话短答" not in shown
+    assert "材料里没有失败记录" in shown
+    state = load_state(db.latest_checkpoint(run_id)) or {}
+    assert state.get("declined") == {"action": "删除采购单", "reason": "not_supported"}
 
 
 def test_empty_plan_answers_without_child_runs(db):
@@ -129,7 +160,7 @@ def test_same_wave_is_two_child_runs(db, monkeypatch):
             {"id": "d", "kind": "agent", "name": "data", "input": {"question": "order total"}, "depends_on": []},
         ],
     }], text_reply="查完了。")
-    events = list(service.handle_message(db, llm, sid, "总额和合同"))
+    events = list(service.handle_message(db, llm, sid, "总额和合同", attachments=["agreement.pdf"]))
     parent_id = events[0]["run_id"]
     execute = execute_chat(db, llm)
     assert work_once(db, "w1", execute, run_id=parent_id) is True

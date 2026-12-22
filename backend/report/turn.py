@@ -6,7 +6,7 @@ Planner：参照已有目录，针对每一个 section 规划问题和检索，�
 关键指标用固定 SQL 取合同目标和期间合计。其余问题走 text2sql 的 ReAct：同一个问题里看表、跑 SQL、给上一次成功查询打分，SQL 最多 3 次。80 分只用来留下已经满意的旧结果，不换问题重查。
 业绩和库存两节画图。下一周期计划的网页检索和取数同一波派发。
 查回的行交给一次模型调用写出四个独立的 analyze 函数，失败只修那一个，再交给撰写。四节正文在报表 worker 里同时写，摘要和问题与风险仍等正文。
-出图按查询绑定：规划之后由代码给问题打 pie_category / trend / bar，一组结果最多一张图。模型直接写 ECharts option，不经 code agent。空结果跳过模型；画出来对不上绑定行的丢掉，不走 code.fix。
+出图按查询绑定：规划之后由代码给问题打 pie_category / trend / bar，一组结果最多一张图。模型只选出图型和列，ECharts option 由代码按这些列的真实行填上。没有列角色、或选出的列角色不合法，就不画，也不走 code.fix。
 出图和洞察在报表 worker 里同时打模型，不另开子 Run。
 代码根据已经查出的行标风险；有标记才写问题与风险，没有就整节不写，不再补查。
 这一节写完再写摘要。
@@ -29,6 +29,7 @@ from ..codefix.fix import with_reflection_async
 from ..db import Database, utcnow
 from ..llm import calls as model_calls
 from ..llm.calls import tool_limit
+from ..llm.context import bind_activity_sections
 from ..memory import actor_id, attach, prompt_turns
 from ..resilience import classify, hands_off_to_worker
 from ..resilience.decision import optional_failure
@@ -39,17 +40,25 @@ from ..tools.web_search import search
 from .analyze import risk_flags
 from .charts import (
     ChartDecision,
+    binding_error,
+    binding_preflight,
+    chart_from_rows,
     chart_role,
     chart_user_hint,
     decision_period,
+    parse_chart_binding,
     pie_category_question,
-    single_row_to_long,
     skip_note,
     skip_reason,
-    validate_chart,
     wants_category_pie,
 )
-from .check import apply_hard_fixes, hard_issues
+from .check import (
+    build_numbers,
+    chapter_numbers,
+    hard_issues,
+    strip_annotations,
+    strip_budget_errors,
+)
 from .prompt import (
     CHART_GENERATION_PROMPT,
     CODE_WIZARD_PROMPT,
@@ -81,7 +90,7 @@ _SCHEMA_PURPOSE = {
     "code_wizard": "report.optional",
     "report_section": "report.write",
     "report_review": "report.review",
-    "report_revise": "report.review",
+    "report_revise": "report.revise",
 }
 
 
@@ -137,6 +146,8 @@ class ReportDraft:
     named_period: str | None = None
     named_period_empty: bool = False
     degraded: list[dict[str, str]] = field(default_factory=list)
+    # 写作时的 E 编号表。评分和 judge 读这一份，不另从查询行重编。
+    evidence_lines: str = ""
 
 
 @dataclass
@@ -222,25 +233,23 @@ def section_schema() -> dict[str, Any]:
 
 
 def chart_schema() -> dict[str, Any]:
-    """The chart object the prompt asks for. `echarts_option` stays open: a closed schema would drop axes and series."""
+    """模型只交图型和列。ECharts 的坐标轴和 series 由代码填，所以这里不收 option。"""
     return {
         "name": "report_charts", "strict": False,
         "schema": {
             "type": "object", "additionalProperties": False,
             "properties": {
-                "charts": {"type": "array", "items": {
+                "charts": {"type": "array", "maxItems": 1, "items": {
                     "type": "object", "additionalProperties": False,
                     "properties": {
-                        "id": {"type": "string"},
+                        "type": {"type": "string", "enum": ["line", "bar", "pie", "horizontal_bar"]},
                         "title": {"type": "string"},
                         "subtitle": {"type": "string"},
-                        "type": {
-                            "type": "string",
-                            "enum": ["line", "bar", "pie", "horizontal_bar", "scatter", "radar"],
-                        },
-                        "echarts_option": {"type": "object"},
+                        "category_col": {"type": "string"},
+                        "value_col": {"type": "string"},
+                        "value_cols": {"type": "array", "items": {"type": "string"}},
                     },
-                    "required": ["id", "title", "subtitle", "type", "echarts_option"],
+                    "required": ["type", "title", "category_col"],
                 }},
             },
             "required": ["charts"],
@@ -398,6 +407,7 @@ def _query_result(raw: dict[str, Any]) -> QueryResult:
         score=raw.get("score") if isinstance(raw.get("score"), int) else None,
         truncated=bool(raw.get("truncated")),
         missing_columns=[str(column) for column in raw.get("missing_columns") or [] if column],
+        column_roles=dict(raw.get("column_roles") or {}) if isinstance(raw.get("column_roles"), dict) else {},
     )
 
 
@@ -526,20 +536,31 @@ async def _iter_after_queries(
 
     yield status("report-chart", "图表", "正在给业绩和库存配图", state="running")
     yield status("report-insight", "洞察", "正在按章节计算", state="running")
+    _, evidence_lines = build_numbers({"query_results": _query_results(asked)})
     query_results = _query_results(asked, include_full=True)
     (
         charts, charts_for, chart_failures, insights_by_section, insight_errors,
         insight_failures, chart_decisions, degraded,
-    ) = await _charts_and_insights_async(llm, message, planned, by_section, query_results, trace)
+    ) = await _charts_and_insights_async(
+        llm, message, planned, by_section, query_results, trace, evidence_lines=evidence_lines,
+    )
     yield status("report-chart", "图表", f"{len(charts)} 张图" if charts else "这组数不画图", state="done")
     insight_count = sum(len(items) for items in insights_by_section.values())
     yield status("report-insight", "洞察", f"{insight_count} 条" if insight_count else "没有算出洞察", state="done")
 
     yield status("report-write", "正文", "正在写关键指标、业绩、库存和下一周期计划", state="running")
+    e_numbers, evidence_lines = build_numbers({
+        "query_results": _query_results(asked),
+        "insights": [
+            {"section": sid, **item}
+            for sid, items in insights_by_section.items()
+            for item in items
+        ],
+    })
     texts = await _write_body_sections_async(
         llm, message, history, planned, by_section, found, charts_for, insights_by_section,
         remembered=remembered, folded_through=folded_through, trace=trace,
-        chart_decisions=chart_decisions, degraded=degraded,
+        chart_decisions=chart_decisions, degraded=degraded, evidence_lines=evidence_lines,
     )
     written = sum(
         1 for section in planned
@@ -558,6 +579,7 @@ async def _iter_after_queries(
         insight_errors=insight_errors, texts=texts,
         message=message, history=history, remembered=remembered, folded_through=folded_through,
         trace=trace, write=bool(flags), chart_decisions=chart_decisions, degraded=degraded,
+        e_numbers=e_numbers,
     ):
         yield item
 
@@ -573,9 +595,39 @@ async def _iter_from_risks(
     trace: _RunTrace | None = None, write: bool,
     chart_decisions: list[ChartDecision] | None = None,
     degraded: list[dict[str, str]] | None = None,
+    e_numbers: dict[str, Any] | None = None,
 ) -> Iterator[dict[str, Any] | ReportDraft]:
     """Write risks from flags (if any), then summary and review."""
     from ..orchestrator.status import status
+
+    evidence, pack_numbers, pack_table = _numbered_evidence(
+        asked, insights_by_section, found, charts, chart_decisions or [],
+    )
+    e_numbers = pack_numbers or e_numbers or {}
+    chapter_report = _assemble(
+        [section for section in planned if section.id not in {"summary", "risks"}], texts,
+    )
+    number_issues = [
+        item for item in hard_issues(chapter_report, message=message, evidence=evidence, numbers=e_numbers)
+        if item.get("issue_type") == "hallucination"
+    ]
+    if number_issues:
+        revised = await _revise_report_async(
+            llm, message=message, report=chapter_report, score=0, chapters=[], issues=number_issues,
+            evidence=evidence, remembered=remembered, planned=planned, by_section=by_section,
+            trace=trace,
+        )
+        if revised.strip():
+            for _heading, title, body in split_report_sections(revised):
+                section_id = _SECTION_ID.get(title)
+                if section_id and section_id not in {"summary", "risks"}:
+                    texts[section_id] = body.strip()
+            chapter_report = _assemble(
+                [section for section in planned if section.id not in {"summary", "risks"}], texts,
+            )
+    c_numbers, c_table = chapter_numbers(chapter_report)
+    numbers = {**e_numbers, **c_numbers}
+    evidence_lines = "\n".join(part for part in (pack_table, c_table) if part)
 
     if write:
         risks_section = next(section for section in planned if section.id == "risks")
@@ -584,7 +636,7 @@ async def _iter_from_risks(
             llm, message, history, risks_section, _asks_for(risks_section, by_section), found, [],
             _insights_for(risks_section, insights_by_section),
             remembered=remembered, folded_through=folded_through, prior=_body_for_summary(planned, texts),
-            trace=trace,
+            trace=trace, evidence_lines=evidence_lines,
         )
         if content.strip():
             texts["risks"] = finish_section(content, [])
@@ -599,17 +651,17 @@ async def _iter_from_risks(
     summary_text, _points = await _write_summary_async(
         llm, message, history, _body_for_summary(planned, texts),
         remembered=remembered, folded_through=folded_through,
-        trace=trace,
+        trace=trace, evidence_lines=evidence_lines,
     )
     texts["summary"] = finish_section(strip_chart_refs(summary_text), []) or "摘要没有写成。"
     yield status("report-summary", "摘要", "摘要已写完", state="done")
 
     report = _assemble(planned, texts) or "The report draft is empty."
-    evidence = _report_evidence(asked, insights_by_section, found, charts, chart_decisions or [])
     yield status("report-review", "审核", "正在给整份报告打分", state="running")
     report, score, review_error = await _review_rounds_async(
         llm, message=message, report=report, evidence=evidence, remembered=remembered,
-        planned=planned, charts_for=charts_for, trace=trace,
+        planned=planned, charts_for=charts_for, by_section=by_section, trace=trace,
+        numbers=numbers,
     )
     if review_error or score is None:
         review_note = "审核没有完成"
@@ -663,6 +715,7 @@ async def _iter_from_risks(
         named_period=named_period,
         named_period_empty=named_empty,
         degraded=list(degraded or []),
+        evidence_lines=pack_table,
     )
 
 
@@ -1007,6 +1060,7 @@ _EMPTY_INSIGHTS = ({}, [], [])
 async def _charts_and_insights_async(
     llm: Any, message: str, planned: list[SectionPlan], by_section: dict[str, list[_Ask]],
     query_results: list[dict[str, Any]], trace: _RunTrace | None = None,
+    evidence_lines: str = "",
 ) -> tuple[
     list[dict[str, Any]], dict[str, list[dict[str, Any]]], list[str],
     dict[str, list[dict[str, Any]]], list[str], list[str], list[ChartDecision],
@@ -1017,7 +1071,10 @@ async def _charts_and_insights_async(
     degraded: list[dict[str, str]] = []
     charts_res, insights_res = await asyncio.gather(
         _draw_charts_async(llm, message, planned, by_section, trace, degraded),
-        _code_wizards_async(llm, insight_sections, query_results, trace=trace, degraded=degraded),
+        _code_wizards_async(
+            llm, insight_sections, query_results, trace=trace, degraded=degraded,
+            evidence_lines=evidence_lines,
+        ),
         return_exceptions=True,
     )
     chart_sections = [section.id for section in planned if section.chart]
@@ -1051,23 +1108,32 @@ async def _chart_one_async(
     )
     rows = item.result.full_rows if item.result.full_rows is not None else item.result.rows
     columns = item.result.columns or _column_names(rows)
-    if len(rows) == 1 and isinstance(rows[0], dict):
-        long_rows = single_row_to_long(columns, rows[0])
-        if long_rows is not None:
-            rows = long_rows
-            columns = ["name", "value"]
+    column_roles = dict(item.result.column_roles or {})
     if not item.result.ok:
         reason = "no_data"
         return [], [], replace(pending, reason=reason, note=skip_note(role, reason, period))
     reason = skip_reason(role, rows, columns)
     if reason:
         return [], [], replace(pending, reason=reason, note=skip_note(role, reason, period))
+    blocked = binding_preflight(role, column_roles)
+    if blocked == "no_column_roles":
+        # 角色是取数层该带来的。这里空了是上游没传，不是这张图不该画。
+        missing = replace(
+            pending, status="error", reason=blocked, note=skip_note(role, blocked, period),
+        )
+        return [], [missing.note], missing
+    if blocked == "bad_dimension":
+        return [], [], replace(pending, reason=blocked, note=skip_note(role, blocked, period))
+    if blocked:
+        return [], [], replace(pending, reason="bad_dimension", note=blocked)
+    shown = prompt_view(
+        rows, columns=columns, row_count=item.result.row_count, truncated=item.result.truncated,
+    )
     query_results = [{
         "id": item.id,
         "question": item.question,
-        **prompt_view(
-            rows, columns=columns, row_count=item.result.row_count, truncated=item.result.truncated,
-        ),
+        "column_roles": column_roles,
+        **shown,
     }]
     raw = await _call_json_async(
         llm,
@@ -1079,35 +1145,13 @@ async def _chart_one_async(
         messages=[{"role": "user", "content": chart_user_hint(role, message)}],
         schema=chart_schema(), temperature=0, trace=trace,
     )
-
-    def run(text: str) -> tuple[bool, list[dict[str, Any]], str | None, str]:
-        try:
-            parsed = json.loads(text) if text.strip().startswith("{") or text.strip().startswith("[") else {}
-        except json.JSONDecodeError as err:
-            return False, [], f"图表 JSON 无法解析: {err.msg}", ""
-        specs = parsed.get("charts") if isinstance(parsed, dict) else parsed
-        charts = _echarts_charts(specs)
-        kept = [
-            chart for chart in charts
-            if validate_chart(chart, role=role, message=message, rows=rows, columns=columns) is None
-        ]
-        if kept:
-            return True, kept[:1], None, ""
-        if charts:
-            return True, [], None, ""
-        return False, [], "图表 JSON 没有可用的 echarts_option", ""
-
-    async def run_async(text: str) -> tuple[bool, list[dict[str, Any]], str | None, str]:
-        return run(text)
-
-    charts, attempts = await with_reflection_async(
-        llm, kind="chart", first=json.dumps(raw, ensure_ascii=False), run=run_async, trace=trace,
-    )
-    if charts:
-        return charts[:1], [], pending
-    dropped = "bad_dimension" if not attempts else "no_chart"
-    fails = [format_failures(attempts)] if attempts else []
-    return [], fails, replace(pending, reason=dropped, note=skip_note(role, dropped, period))
+    binding = parse_chart_binding(raw)
+    if binding is None:
+        return [], [], replace(pending, reason="no_chart", note="没有选出可用的列，未生成图表")
+    error = binding_error(role, message, binding, columns, column_roles, rows)
+    if error:
+        return [], [], replace(pending, reason="bad_dimension", note=error)
+    return [chart_from_rows(binding, rows)], [], pending
 
 
 async def chart_for_query(
@@ -1126,9 +1170,11 @@ async def chart_for_query(
         db, asked, partnership_id=partnership_id, brand_id=brand_id,
         distributor_id=distributor_id, session_id=session_id,
     )
-    made, failures, _decision = await _chart_one_async(
+    made, failures, decision = await _chart_one_async(
         llm, message, "chat", asked[0], trace=_RunTrace(db=db, run_id=run_id, step_id=step_id),
     )
+    if not made and decision.note and not failures:
+        failures = [decision.note]
     return fit_chart_axes(_assign_chart_ids(made, set())), failures
 
 
@@ -1140,20 +1186,21 @@ def _query_results(asked: list[_Ask], *, include_full: bool = False) -> list[dic
             continue
         source_rows = item.result.full_rows if include_full and item.result.full_rows is not None else item.result.rows
         columns = item.result.columns or _column_names(source_rows)
+        packet = {
+            "id": item.id, "question": item.question,
+        }
+        if item.result.sql:
+            packet["sql"] = item.result.sql
         if not include_full:
-            results.append({
-                "id": item.id, "question": item.question,
-                **prompt_view(
-                    source_rows, columns=columns, row_count=item.result.row_count,
-                    truncated=item.result.truncated,
-                ),
-            })
+            packet.update(prompt_view(
+                source_rows, columns=columns, row_count=item.result.row_count,
+                truncated=item.result.truncated,
+            ))
+            results.append(packet)
             continue
         # Code consumers (analyze(datasets), charts) get every row the handle returns. The
         # `llm_*` fields keep what the query reported, for the prompt that describes the data.
-        results.append({
-            "id": item.id,
-            "question": item.question,
+        packet.update({
             "row_count": len(source_rows),
             "truncated": False,
             "columns": columns,
@@ -1161,6 +1208,7 @@ def _query_results(asked: list[_Ask], *, include_full: bool = False) -> list[dic
             "llm_row_count": item.result.row_count,
             "llm_truncated": item.result.truncated,
         })
+        results.append(packet)
     return results
 
 
@@ -1255,9 +1303,18 @@ async def _run_analyze_async(
     return insights or [], None, [format_failures(attempts)] if attempts else []
 
 
+def _with_evidence_lines(query_results: list[dict[str, Any]], evidence_lines: str = "") -> str:
+    """查询结果后面附上编号。没传入时按这份结果现编，编号只来自行里的数。"""
+    body = json.dumps(_prompt_query_results(query_results), ensure_ascii=False, default=str)
+    lines = evidence_lines or build_numbers({"query_results": query_results})[1]
+    if not lines:
+        return body
+    return body + "\n\n证据编号（只给取数结果里的数）：\n" + lines
+
+
 async def _code_wizard_async(
     llm: Any, section: SectionPlan, query_results: list[dict[str, Any]],
-    trace: _RunTrace | None = None,
+    trace: _RunTrace | None = None, evidence_lines: str = "",
 ) -> tuple[list[dict[str, Any]], str | None, list[str]]:
     """只为一个章节写分析代码，并在当前循环里等模型和执行结果。"""
     if not query_results:
@@ -1270,7 +1327,7 @@ async def _code_wizard_async(
                 section_title=section.title,
                 section_brief=section.brief,
                 questions=json.dumps(section.questions, ensure_ascii=False),
-                query_results=json.dumps(_prompt_query_results(query_results), ensure_ascii=False, default=str),
+                query_results=_with_evidence_lines(query_results, evidence_lines),
             ),
             messages=[{"role": "user", "content": "只为当前章节写 analyze(datasets)。"}],
             schema=code_wizard_schema(), temperature=0, trace=trace,
@@ -1286,6 +1343,7 @@ async def _code_wizard_async(
 async def _code_wizards_async(
     llm: Any, sections: list[SectionPlan], query_results: list[dict[str, Any]],
     trace: _RunTrace | None = None, degraded: list[dict[str, str]] | None = None,
+    evidence_lines: str = "",
 ) -> tuple[dict[str, list[dict[str, Any]]], list[str], list[str]]:
     """一次让模型写出四段分析代码，再分别执行。和画图共用同一个事件循环。"""
     by_section: dict[str, list[dict[str, Any]]] = {section.id: [] for section in sections}
@@ -1299,7 +1357,7 @@ async def _code_wizards_async(
             model=model_calls.DEEPSEEK_FLASH,
             system=CODE_WIZARDS_PROMPT.format(
                 sections=_insight_section_block(sections),
-                query_results=json.dumps(_prompt_query_results(query_results), ensure_ascii=False, default=str),
+                query_results=_with_evidence_lines(query_results, evidence_lines),
             ),
             messages=[{"role": "user", "content": "为四个章节各写一段独立的 analyze(datasets)。"}],
             schema=code_wizards_schema(), temperature=0, trace=trace,
@@ -1346,6 +1404,7 @@ def _section_payload(
     section: SectionPlan, asked: list[_Ask], found: list[_Search], charts: list[dict[str, Any]],
     insights: list[dict[str, Any]], prior: str = "",
     chart_notes: list[dict[str, Any]] | None = None,
+    evidence_lines: str = "",
 ) -> str:
     wanted = {query.casefold() for query in section.searches}
     rows = []
@@ -1377,7 +1436,7 @@ def _section_payload(
             "note": note.get("note") or "",
         }
         for note in (chart_notes or [])
-        if note.get("status") == "skipped"
+        if note.get("status") in ("skipped", "error")
     ] if section.chart else []
     if section.chart:
         chart_block = json.dumps({"drawn": drawn, "skipped": skipped}, ensure_ascii=False)
@@ -1390,6 +1449,8 @@ def _section_payload(
     ]
     if prior.strip():
         blocks.insert(0, f"=== 已写章节 ===\n{prior.strip()}")
+    if evidence_lines.strip():
+        blocks.append(f"## 数字编号表\n{evidence_lines.strip()}")
     return "\n\n".join(blocks)
 
 
@@ -1397,7 +1458,11 @@ def _read_section(raw: Any) -> tuple[str, list[str]]:
     if not isinstance(raw, dict):
         return "", []
     content = str(raw.get("content") or "").strip()
-    points = [str(item).strip() for item in raw.get("key_points") or [] if str(item).strip()]
+    points = [
+        strip_annotations(str(item).strip())
+        for item in raw.get("key_points") or []
+        if str(item).strip()
+    ]
     return content, points
 
 
@@ -1409,6 +1474,7 @@ async def _write_body_sections_async(
     *, remembered: str = "", folded_through: int = 0, trace: _RunTrace | None = None,
     chart_decisions: list[ChartDecision] | None = None,
     degraded: list[dict[str, str]] | None = None,
+    evidence_lines: str = "",
 ) -> dict[str, str]:
     """四节正文一起写。摘要和风险等这些正文写完。"""
     sections = [section for section in planned if section.id not in {"summary", "risks"}]
@@ -1425,7 +1491,7 @@ async def _write_body_sections_async(
             llm, message, history, section, _asks_for(section, by_section), found, owned,
             _insights_for(section, insights_by_section),
             remembered=remembered, folded_through=folded_through, trace=trace,
-            chart_notes=notes,
+            chart_notes=notes, evidence_lines=evidence_lines,
         )
         content = finish_section(content, owned if section.chart else [])
         content = _append_gaps(content or "这一节没有写成。", _gap_lines(section.id, degraded or []))
@@ -1448,13 +1514,15 @@ async def _write_section_async(
     llm: Any, message: str, history: list[dict[str, Any]], section: SectionPlan,
     asked: list[_Ask], found: list[_Search], charts: list[dict[str, Any]], insights: list[dict[str, Any]],
     *, remembered: str = "", folded_through: int = 0, prior: str = "", trace: _RunTrace | None = None,
-    chart_notes: list[dict[str, Any]] | None = None,
+    chart_notes: list[dict[str, Any]] | None = None, evidence_lines: str = "",
 ) -> tuple[str, list[str]]:
     """和 _write_section 同一段正文。模型调用在当前事件循环里等。"""
     messages = _history(history, folded_through)
     messages.append({
         "role": "user",
-        "content": _section_payload(section, asked, found, charts, insights, prior, chart_notes),
+        "content": _section_payload(
+            section, asked, found, charts, insights, prior, chart_notes, evidence_lines,
+        ),
     })
     try:
         raw = await _call_json_async(
@@ -1479,10 +1547,12 @@ async def _write_section_async(
 async def _write_summary_async(
     llm: Any, message: str, history: list[dict[str, Any]], body: str,
     *, remembered: str = "", folded_through: int = 0, trace: _RunTrace | None = None,
+    evidence_lines: str = "",
 ) -> tuple[str, list[str]]:
     """和 _write_summary 同一段摘要。在已经跑着的事件循环里等模型。"""
     messages = _history(history, folded_through)
-    messages.append({"role": "user", "content": f"=== 已写章节 ===\n{body}"})
+    numbered = f"\n\n## 数字编号表\n{evidence_lines.strip()}" if evidence_lines.strip() else ""
+    messages.append({"role": "user", "content": f"=== 已写章节 ===\n{body}{numbered}"})
     try:
         raw = await _call_json_async(
             llm,
@@ -1744,7 +1814,40 @@ def finish_report(
     """The revise step can undo breaks and chart placement. Put them back on the final text."""
     placed = place_charts_in_sections(report, planned, charts_for)
     shaped = shape_prose(placed) or report
-    return restore_degraded_notes(shaped, planned, degraded or []) or shaped
+    restored = restore_degraded_notes(shaped, planned, degraded or []) or shaped
+    return strip_annotations(restored)
+
+
+def _numbered_evidence(
+    asked: list[_Ask], insights_by_section: dict[str, list[dict[str, Any]]],
+    found: list[_Search], charts: list[dict[str, Any]],
+    chart_decisions: list[ChartDecision] | None = None,
+) -> tuple[str, dict[str, Any], str]:
+    """证据 JSON、E 编号、给模型看的编号表。新闻不参与编号。"""
+    visible = _query_results(asked)
+    core = {
+        "query_results": visible,
+        "insights": [
+            {"section": sid, **item}
+            for sid, items in insights_by_section.items()
+            for item in items
+        ],
+        "charts": [
+            {"id": chart.get("id") or "", "title": chart.get("title") or ""}
+            for chart in charts
+        ],
+        "chart_status": [item.as_dict() for item in chart_decisions or []],
+    }
+    numbers, table = build_numbers(core)
+    payload = {
+        **core,
+        "evidence_lines": table,
+        "news": [
+            {"query": item.query, "results": item.results if item.ok else []}
+            for item in found
+        ],
+    }
+    return json.dumps(payload, ensure_ascii=False, default=str), numbers, table
 
 
 def _report_evidence(
@@ -1753,24 +1856,7 @@ def _report_evidence(
     chart_decisions: list[ChartDecision] | None = None,
 ) -> str:
     """The facts the reviewer and the revising writer are allowed to use."""
-    payload = {
-        "query_results": _query_results(asked),
-        "insights": [
-            {"section": sid, **item}
-            for sid, items in insights_by_section.items()
-            for item in items
-        ],
-        "news": [
-            {"query": item.query, "results": item.results if item.ok else []}
-            for item in found
-        ],
-        "charts": [
-            {"id": chart.get("id") or "", "title": chart.get("title") or ""}
-            for chart in charts
-        ],
-        "chart_status": [item.as_dict() for item in chart_decisions or []],
-    }
-    return json.dumps(payload, ensure_ascii=False, default=str)
+    return _numbered_evidence(asked, insights_by_section, found, charts, chart_decisions)[0]
 
 
 def review_schema() -> dict[str, Any]:
@@ -1809,6 +1895,10 @@ def review_schema() -> dict[str, Any]:
     }
 
 
+_SECTION_TITLE = {str(section["id"]): str(section["title"]) for section in SECTIONS}
+_SECTION_ID = {title: sid for sid, title in _SECTION_TITLE.items()}
+
+
 def revise_schema() -> dict[str, Any]:
     return {
         "name": "report_revise", "strict": True,
@@ -1818,7 +1908,7 @@ def revise_schema() -> dict[str, Any]:
                 "sections": {"type": "array", "items": {
                     "type": "object", "additionalProperties": False,
                     "properties": {
-                        "section": {"type": "string"},
+                        "section": {"type": "string", "enum": list(_SECTION_TITLE)},
                         "content": {"type": "string"},
                     },
                     "required": ["section", "content"],
@@ -1827,6 +1917,13 @@ def revise_schema() -> dict[str, Any]:
             "required": ["sections"],
         },
     }
+
+
+def _section_id(name: str) -> str | None:
+    text = name.strip()
+    if text in _SECTION_TITLE:
+        return text
+    return _SECTION_ID.get(text)
 
 
 def split_report_sections(report: str) -> list[tuple[str, str, str]]:
@@ -2008,30 +2105,50 @@ async def _review_report_async(
 async def _review_rounds_async(
     llm: Any, *, message: str, report: str, evidence: str, remembered: str = "",
     planned: list[SectionPlan] | None = None, charts_for: dict[str, list[dict[str, Any]]] | None = None,
+    by_section: dict[str, list[_Ask]] | None = None,
     trace: _RunTrace | None = None,
+    numbers: dict[str, Any] | None = None,
 ) -> tuple[str, int | None, str | None]:
     """和 _review_rounds 同一套审核。在已经跑着的事件循环里等模型。"""
-    report = apply_hard_fixes(report)
+    report = strip_budget_errors(report)
     if planned is not None:
         report = place_charts_in_sections(report, planned, charts_for or {})
     blocked: set[str] = set()
-    gates = hard_issues(report, message=message, evidence=evidence)
+    gates = hard_issues(report, message=message, evidence=evidence, numbers=numbers)
     if gates:
         # 硬检查只改写一次。同一条再出现就留在 blocked，不再进后面的改写。
         report = await _revise_report_async(
             llm, message=message, report=report, score=0, chapters=[], issues=gates,
-            evidence=evidence, remembered=remembered, trace=trace,
+            evidence=evidence, remembered=remembered, planned=planned, by_section=by_section,
+            trace=trace,
         ) or report
-        report = apply_hard_fixes(report)
+        report = strip_budget_errors(report)
         blocked = {_issue_key(item) for item in gates}
-        blocked.update(_issue_key(item) for item in hard_issues(report, message=message, evidence=evidence))
+        blocked.update(_issue_key(item) for item in hard_issues(
+            report, message=message, evidence=evidence, numbers=numbers,
+        ))
+    report = strip_annotations(report)
     score: int | None = None
     error: str | None = None
     previous = "（无）"
     focus: list[str] | None = None
+    best_report = report
+    best_score: int | None = None
 
     def open_issues(found: list[dict[str, str]]) -> list[dict[str, str]]:
         return [item for item in found if _issue_key(item) not in blocked]
+
+    def note_score(text: str, points: int | None) -> tuple[str, int | None, bool]:
+        """记下历史最高分。新一轮更低就退回那一版，不再沿用改差的正文。"""
+        nonlocal best_report, best_score
+        if points is None:
+            if best_score is None:
+                return text, points, False
+            return best_report, best_score, False
+        if best_score is None or points >= best_score:
+            best_report, best_score = text, points
+            return text, points, False
+        return best_report, best_score, True
 
     for round_index in range(1, MAX_REVIEW_ROUNDS + 1):
         score, issues, chapters, error = await _review_report_async(
@@ -2042,17 +2159,29 @@ async def _review_rounds_async(
         issues = open_issues(issues)
         if score is not None and issues and score >= PASS_SCORE:
             score = PASS_SCORE - 1
-        if error or score is None or score >= PASS_SCORE or not issues:
-            return report, score, error
+        kept, kept_score, regressed = note_score(report, score)
+        if error or score is None or regressed:
+            return kept, kept_score, error
+        if kept_score is not None and (kept_score >= PASS_SCORE or not issues):
+            return kept, kept_score, error
         focus = [str(item.get("section") or "") for item in issues if item.get("section")]
         revised = await _revise_report_async(
             llm, message=message, report=report, score=score, chapters=chapters, issues=issues,
-            evidence=evidence, remembered=remembered,
+            evidence=evidence, remembered=remembered, planned=planned, by_section=by_section,
             trace=trace,
         )
         if not revised.strip():
-            return report, score, error
-        report = apply_hard_fixes(revised.strip())
+            return kept, kept_score, error
+        revised_text = strip_budget_errors(revised.strip())
+        fresh = [
+            item for item in hard_issues(
+                revised_text, message=message, evidence=evidence, numbers=numbers,
+            )
+            if item.get("issue_type") == "hallucination" and _issue_key(item) not in blocked
+        ]
+        if fresh:
+            return kept, kept_score, error
+        report = strip_annotations(revised_text)
         previous = json.dumps(issues, ensure_ascii=False)
         if round_index == MAX_REVIEW_ROUNDS:
             break
@@ -2063,10 +2192,11 @@ async def _review_rounds_async(
     )
     if score is not None and issues and score >= PASS_SCORE:
         score = PASS_SCORE - 1
-    return report, score, error
+    kept, kept_score, _regressed = note_score(report, score)
+    return kept, kept_score, error
 
 
-def _revise_instruction(issues: list[dict[str, str]]) -> str:
+def _revise_titles(issues: list[dict[str, str]]) -> list[str]:
     titles: list[str] = []
     seen: set[str] = set()
     for item in issues:
@@ -2075,55 +2205,253 @@ def _revise_instruction(issues: list[dict[str, str]]) -> str:
             continue
         seen.add(title)
         titles.append(title)
-    if not titles:
-        return "把审核意见点到的章节一次全部改完。"
-    return f"一次改完这些章节，不要只改一节：{'、'.join(titles)}。"
+    return titles
 
+
+def _revise_ids(issues: list[dict[str, str]]) -> list[str]:
+    ids: list[str] = []
+    for title in _revise_titles(issues):
+        sid = _section_id(title)
+        if sid and sid not in ids:
+            ids.append(sid)
+    return ids
+
+
+def _revise_instruction(issues: list[dict[str, str]]) -> str:
+    titles = _revise_titles(issues)
+    if not titles:
+        return "把审核意见点到的章节一次全部改完。只返回点名的章节，不要回传整份报告。"
+    ids = _revise_ids(issues)
+    if len(ids) == len(titles):
+        named = "、".join(f"{title}（{sid}）" for title, sid in zip(titles, ids, strict=True))
+    else:
+        named = "、".join(titles)
+    return (
+        f"一次改完这些章节，不要只改一节：{named}。"
+        "section 用括号里的 id。只返回这些章节，不要回传整份报告。"
+    )
+
+
+_REVISE_BODY = 4_000
+_NEIGHBOR_CLIP = 500
+
+
+def _evidence_object(evidence: str) -> dict[str, Any]:
+    try:
+        raw = json.loads(evidence) if evidence else {}
+    except json.JSONDecodeError:
+        return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def _report_bodies(report: str) -> dict[str, str]:
+    return {title: body for _heading, title, body in split_report_sections(report) if title}
+
+
+def _clip_text(text: str, limit: int) -> str:
+    body = (text or "").strip()
+    if len(body) <= limit:
+        return body
+    return body[:limit] + "…"
+
+
+def _ask_packet(item: _Ask) -> dict[str, Any]:
+    packet: dict[str, Any] = {
+        "id": item.id,
+        "question": item.question,
+        "ok": item.result.ok,
+        **llm_result_view(item.result),
+        "error": item.result.error,
+    }
+    if item.result.sql:
+        packet["sql"] = item.result.sql
+    return packet
+
+
+def _questions_for(section: SectionPlan, planned: list[SectionPlan]) -> set[str]:
+    questions = {question.casefold() for question in section.questions}
+    if section.id in {"next", "risks"}:
+        for other in planned:
+            if other.id in {"performance", "inventory"}:
+                questions.update(question.casefold() for question in other.questions)
+    return questions
+
+
+def _chapter_rows(
+    section: SectionPlan | None,
+    planned: list[SectionPlan],
+    by_section: dict[str, list[_Ask]] | None,
+    evidence: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """本章当初用的查询。下一周期和风险沿用业绩、库存的结果，和撰写时一样。"""
+    if section is not None and by_section is not None:
+        return [_ask_packet(item) for item in _asks_for(section, by_section)]
+    results = evidence.get("query_results") if isinstance(evidence.get("query_results"), list) else []
+    if section is None:
+        return []
+    questions = _questions_for(section, planned)
+    picked: list[dict[str, Any]] = []
+    for item in results:
+        if not isinstance(item, dict):
+            continue
+        question = str(item.get("question") or "").casefold()
+        qid = str(item.get("id") or "")
+        if question in questions or (section.id == "metrics" and qid.startswith("m")):
+            picked.append(item)
+    return picked
+
+
+def _chapter_insights(section: SectionPlan | None, evidence: dict[str, Any]) -> list[dict[str, Any]]:
+    insights = evidence.get("insights") if isinstance(evidence.get("insights"), list) else []
+    if section is None:
+        return []
+    wanted = {section.id}
+    if section.id in {"next", "risks"}:
+        wanted.update({"performance", "inventory"})
+    return [
+        item for item in insights
+        if isinstance(item, dict) and str(item.get("section") or "") in wanted
+    ]
+
+
+def _chapter_news(section: SectionPlan | None, evidence: dict[str, Any]) -> list[dict[str, Any]]:
+    news = evidence.get("news") if isinstance(evidence.get("news"), list) else []
+    if section is None or not section.searches:
+        return []
+    wanted = {query.casefold() for query in section.searches}
+    return [
+        item for item in news
+        if isinstance(item, dict) and str(item.get("query") or "").casefold() in wanted
+    ]
+
+
+def _chapter_charts(section: SectionPlan | None, evidence: dict[str, Any]) -> list[dict[str, Any]]:
+    status = evidence.get("chart_status") if isinstance(evidence.get("chart_status"), list) else []
+    if section is None:
+        return []
+    return [
+        item for item in status
+        if isinstance(item, dict) and str(item.get("section_id") or "") == section.id
+    ]
+
+
+def revise_materials(
+    report: str,
+    issues: list[dict[str, str]],
+    *,
+    planned: list[SectionPlan] | None = None,
+    by_section: dict[str, list[_Ask]] | None = None,
+    evidence: str = "",
+) -> str:
+    """改写看到的本章数据和相邻章节。数字只能来自这些材料。"""
+    titles = _revise_titles(issues)
+    revising = set(titles)
+    facts = _evidence_object(evidence)
+    by_title = {section.title: section for section in planned or []}
+    order = [section.title for section in planned] if planned else [
+        title for title in _report_bodies(report)
+    ]
+    bodies = _report_bodies(report)
+    blocks = [
+        "数字必须能回到「本章数据」、查询结果、洞察，或各章节里已经写出的数字。"
+        "这些数字可以直接写；由它们加总、作差、算占比或完成度得到的数也可以写，即使合计数本身没有单独出现。"
+        "不许新造材料里没有、也无法由这些数字算出来的金额、销量、库存或完成度。"
+        "相邻章节只对照口径，可以用它们的数字做合计，不要把句子抄过来，也不要改它们。",
+    ]
+    if not titles:
+        return "\n".join(blocks)
+    for index, title in enumerate(order):
+        if title not in revising:
+            continue
+        section = by_title.get(title)
+        rows = _chapter_rows(section, planned or [], by_section, facts)
+        if rows:
+            data = json.dumps(rows, ensure_ascii=False, default=str)
+        elif facts.get("query_results"):
+            data = "（这一节没有单独拆开的查询。数字以系统提示里的全部查询结果和已写章节为准，合计数可以由这些数字算出，不许新造。）"
+        else:
+            data = "（本章没有查询结果。不要补无法从已有数字算出的数。）"
+        insights = _chapter_insights(section, facts)
+        news = _chapter_news(section, facts)
+        charts = _chapter_charts(section, facts)
+        neighbors: list[str] = []
+        for offset in (-1, 1):
+            slot = index + offset
+            if slot < 0 or slot >= len(order):
+                continue
+            other = order[slot]
+            clip = _clip_text(bodies.get(other, ""), _NEIGHBOR_CLIP)
+            if not clip:
+                continue
+            note = "（本轮也会改，这里是改前正文，只对照数字）" if other in revising else ""
+            neighbors.append(f"- {other}{note}：{clip}")
+        parts = [
+            f"=== {title} ===",
+            f"原文：\n{_clip_text(bodies.get(title, ''), _REVISE_BODY) or '（这一节还没有正文）'}",
+            f"本章数据：\n{data}",
+            "本章洞察：\n" + (json.dumps(insights, ensure_ascii=False, default=str) if insights else "（无）"),
+            "本章新闻：\n" + (json.dumps(news, ensure_ascii=False, default=str) if news else "（无）"),
+            "本章图表：\n" + (json.dumps(charts, ensure_ascii=False, default=str) if charts else "（无）"),
+            "相邻章节（只对照，不要改写）：\n" + ("\n".join(neighbors) if neighbors else "（无）"),
+        ]
+        blocks.append("\n\n".join(parts))
+    return "\n\n".join(blocks)
 
 
 async def _revise_report_async(
     llm: Any, *, message: str, report: str, score: int, chapters: list[dict[str, int | str]],
     issues: list[dict[str, str]], evidence: str, remembered: str = "",
+    planned: list[SectionPlan] | None = None,
+    by_section: dict[str, list[_Ask]] | None = None,
     trace: _RunTrace | None = None,
 ) -> str:
-    """和 _revise_report 同一次改写。在已经跑着的事件循环里等模型。"""
+    """按审核意见改被点名的章节。模型是 DeepSeek，活动条写章节名。"""
+    titles = _revise_titles(issues)
+    user = _revise_instruction(issues) + "\n\n" + revise_materials(
+        report, issues, planned=planned, by_section=by_section, evidence=evidence,
+    )
     try:
-        raw = await _call_json_async(
-            llm,
-            model=model_calls.DEEPSEEK_FLASH,
-            system=attach(REPORT_REVISE_PROMPT.format(
-                message=(message or "").strip()[:4000] or _FALLBACK,
-                report=report[:12000],
-                score=score,
-                chapters=json.dumps(chapters, ensure_ascii=False),
-                issues=json.dumps(issues, ensure_ascii=False),
-                evidence=evidence[:12000],
-            ), remembered),
-            messages=[{"role": "user", "content": _revise_instruction(issues)}],
-            schema=revise_schema(), temperature=0, trace=trace,
-        )
+        with bind_activity_sections(titles):
+            raw = await _call_json_async(
+                llm,
+                model=model_calls.DEEPSEEK_FLASH,
+                system=attach(REPORT_REVISE_PROMPT.format(
+                    message=(message or "").strip()[:4000] or _FALLBACK,
+                    report=report[:12000],
+                    score=score,
+                    chapters=json.dumps(chapters, ensure_ascii=False),
+                    issues=json.dumps(issues, ensure_ascii=False),
+                    evidence=evidence[:12000],
+                ), remembered),
+                messages=[{"role": "user", "content": user}],
+                schema=revise_schema(), temperature=0, trace=trace,
+            )
     except Exception as exc:
         if hands_off_to_worker(classify(exc)):
             raise
         return ""
-    return _apply_revise(report, raw)
+    return _apply_revise(report, raw, allowed=_revise_ids(issues))
 
 
-def _apply_revise(report: str, raw: Any) -> str:
+def _apply_revise(report: str, raw: Any, *, allowed: set[str] | list[str] | None = None) -> str:
+    """按章节 id 合并。只替换这次点名的章节，不采用模型回传的整份报告。"""
     if not isinstance(raw, dict):
         return ""
+    named = None if allowed is None else set(allowed)
     updates: dict[str, str] = {}
     for item in raw.get("sections") or []:
         if not isinstance(item, dict):
             continue
-        title = str(item.get("section") or "").strip()
+        sid = _section_id(str(item.get("section") or ""))
+        if sid is None or (named is not None and sid not in named):
+            continue
+        title = _SECTION_TITLE.get(sid)
         if not title:
             continue
         updates[title] = str(item.get("content") or "")
-    if updates:
-        return replace_report_sections(report, updates)
-    whole = str(raw.get("report") or "").strip()
-    return whole
+    if not updates:
+        return ""
+    return replace_report_sections(report, updates)
 
 
 def _notes(found: list[_Search]) -> list[str]:

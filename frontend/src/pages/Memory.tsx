@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 
-import { api, postJson, withUser } from "../api";
+import { api } from "../api";
 import { NeedPartnership, useDesk } from "../desk";
 import { shortDate } from "../format";
 import { PageHead } from "../ui";
@@ -33,7 +33,7 @@ function MemoryDesk() {
 
   function load() {
     if (!userId) return Promise.resolve();
-    return api<Bundle>(withUser(`/api/partnerships/${p.id}/memories`, userId)).then(setBundle);
+    return api<Bundle>(`/api/partnerships/${p.id}/memories`, { headers: { "X-User-Id": userId } }).then(setBundle);
   }
 
   useEffect(() => {
@@ -47,7 +47,11 @@ function MemoryDesk() {
     setError(null);
     try {
       if (!userId) { setError("先在左侧选一个用户。"); return; }
-      await postJson(`/api/partnerships/${p.id}/memories`, { kind, content, user_id: userId });
+      await api(`/api/partnerships/${p.id}/memories`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-User-Id": userId },
+        body: JSON.stringify({ kind, content }),
+      });
       setContent("");
       await load();
     } catch (err) {
@@ -83,8 +87,8 @@ function MemoryDesk() {
           <span className="badge tag">{kinds[item.kind] || item.kind}</span> {item.content}
           <p className="muted">from {item.source} · added {shortDate(item.created_at)} · last used {item.last_recalled_at ? shortDate(item.last_recalled_at) : "never"}</p>
           <div className="actions">
-            <button className="btn" type="button" onClick={() => void api(withUser(`/api/memories/${item.id}`, userId), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ active: false }) }).then(load)}>Forget</button>
-            <button className="btn" type="button" onClick={() => void api(withUser(`/api/memories/${item.id}`, userId), { method: "DELETE" }).then(load)}>Delete</button>
+            <button className="btn" type="button" onClick={() => void api(`/api/memories/${item.id}`, { method: "PATCH", headers: { "Content-Type": "application/json", "X-User-Id": userId }, body: JSON.stringify({ active: false }) }).then(load)}>Forget</button>
+            <button className="btn" type="button" onClick={() => void api(`/api/memories/${item.id}`, { method: "DELETE", headers: { "X-User-Id": userId } }).then(load)}>Delete</button>
           </div>
         </article>
       ))}
@@ -95,8 +99,8 @@ function MemoryDesk() {
             <div className="row" key={item.id} style={{ justifyContent: "space-between" }}>
               <span><span className="badge mute">{kinds[item.kind] || item.kind}</span> {item.content}</span>
               <span className="actions">
-                <button className="btn" type="button" onClick={() => void api(withUser(`/api/memories/${item.id}`, userId), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ active: true }) }).then(load)}>Restore</button>
-                <button className="btn" type="button" onClick={() => void api(withUser(`/api/memories/${item.id}`, userId), { method: "DELETE" }).then(load)}>Delete</button>
+                <button className="btn" type="button" onClick={() => void api(`/api/memories/${item.id}`, { method: "PATCH", headers: { "Content-Type": "application/json", "X-User-Id": userId }, body: JSON.stringify({ active: true }) }).then(load)}>Restore</button>
+                <button className="btn" type="button" onClick={() => void api(`/api/memories/${item.id}`, { method: "DELETE", headers: { "X-User-Id": userId } }).then(load)}>Delete</button>
               </span>
             </div>
           ))}

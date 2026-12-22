@@ -38,6 +38,17 @@ def _database():
     return _db
 
 
+@celery.task(
+    name="ka_account.fold_session", acks_late=True, max_retries=0,
+    soft_time_limit=55, time_limit=65,
+)
+def fold_session(session_id: str, run_id: str | None = None, failures: int | None = None) -> None:
+    """回复已经落库之后再折叠。失败留在任务里，不回到聊天那一轮。"""
+    from ..services.fold_entry import run_fold
+
+    run_fold(_database(), session_id, run_id, failures)
+
+
 @celery.task(name="ka_account.ping")
 def ping() -> str:
     """消息往返探活，返回 pong 说明 worker 正在接收任务。"""

@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from ..db import Database
 from ..memory import record_history
 from ..resilience import budget_text
 from ..services.run_names import StepStatus, StepType, step_name
+from ..turn_lock import hold_session
+
+log = logging.getLogger(__name__)
+# 失败收尾不能沿用默认的 90 秒。锁被回复占着时，几秒内放弃。
+_FAILED_TURN_LOCK_WAIT_S = 5.0
 
 
 def _charts_on_message(extra: dict[str, Any]) -> dict[str, list[Any]]:
@@ -47,6 +53,8 @@ def remember_failed_turn(db: Database, run: dict[str, Any], error: dict[str, Any
     The live page holds the question in memory until `save_reply`. A run that fails
     before that, or whose tab is already closed, never reached `save_reply`. The
     same `run_id` written twice does not add a second copy.
+
+    锁内重读再追加。这把锁不可重入，调用方不能已经持有它。拿不到就放弃，不把异常抛回失败收尾。
     """
     if run.get("owner_run_id") or run.get("run_type") != "chat":
         return
@@ -54,9 +62,20 @@ def remember_failed_turn(db: Database, run: dict[str, Any], error: dict[str, Any
     session_id = str(payload.get("session_id") or "")
     if not session_id:
         return
+    try:
+        with hold_session(session_id, wait_seconds=_FAILED_TURN_LOCK_WAIT_S):
+            _append_failed_turn(db, run, error, session_id)
+    except TimeoutError:
+        log.warning("failed turn skipped; session lock busy session_id=%s", session_id)
+
+
+def _append_failed_turn(
+    db: Database, run: dict[str, Any], error: dict[str, Any] | None, session_id: str,
+) -> None:
     session = db.session(session_id)
     if not session:
         return
+    payload = run.get("input_json") if isinstance(run.get("input_json"), dict) else {}
     run_id = str(run.get("id") or "")
     history = list(session.get("history") or [])
     if run_id and any(
@@ -139,6 +158,9 @@ async def save_reply(
     report_body = extra.get("report_body")
     if isinstance(report_body, str) and report_body.strip():
         assistant["report_body"] = report_body
+    evidence_lines = extra.get("evidence_lines")
+    if isinstance(evidence_lines, str) and evidence_lines.strip():
+        assistant["evidence_lines"] = evidence_lines
     report_title = extra.get("report_title")
     if isinstance(report_title, str) and report_title.strip():
         assistant["report_title"] = " ".join(report_title.split())[:80]
@@ -159,18 +181,23 @@ async def save_reply(
             fold=False, run_id=run_id,
             **(session_fields or {}),
         )
-        from ..memory import FOLD_TOKENS, _prefix_tokens, fold_session_async
-
-        saved = db.session(session["id"]) or session
-        folded = int(saved.get("folded_through") or 0)
-        if _prefix_tokens(list(saved.get("history") or []), folded) >= FOLD_TOKENS:
-            await fold_session_async(db, llm, str(session["id"]), run_id)
     except Exception as exc:
         if step is not None:
             db.finish_step(step["id"], StepStatus.FAILED, None, {"message": str(exc)})
         raise
     if step is not None:
-        db.finish_step(step["id"], StepStatus.SUCCEEDED, {"saved": True})
+        from ..memory import unfolded_tokens
+
+        db.finish_step(step["id"], StepStatus.SUCCEEDED, {
+            "saved": True,
+            "unfolded_tokens": unfolded_tokens(
+                [*history, {"role": "user", "content": text}, assistant],
+                int(session.get("folded_through") or 0),
+            ),
+        })
+    from ..memory import schedule_fold
+
+    schedule_fold(db, str(session["id"]), run_id)
     return {
         "type": "done", "stage": session.get("stage"), "slots": session.get("slots"), "draft": None,
         "gaps": [], "gaps_detail": [], "advisories": [], "confirm_token": None, "submitted": None,

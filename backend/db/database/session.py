@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import copy
+import logging
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
 
 from .. import orm
 from .support import _history_ids, _row_dict, utcnow
+
+log = logging.getLogger(__name__)
 
 
 class SessionMixin:
@@ -66,6 +70,94 @@ class SessionMixin:
             for k, v in fields.items():
                 setattr(row, k, v)
             row.updated_at = utcnow()
+
+    def claim_session_fold(self, session_id: str) -> datetime | None:
+        """窗口已过才认领。次数加一，窗口设为 max(80 秒, backoff)。没有返回值表示没占到。"""
+        from ...memory import FOLD_CLAIM_WINDOW_SECONDS, fold_backoff_seconds, unfolded_tokens
+
+        with self.tx() as s:
+            row = s.get(orm.ChatSession, session_id, with_for_update=True)
+            if row is None:
+                return None
+            now = utcnow()
+            if row.fold_not_before is not None and row.fold_not_before > now:
+                return None
+            failures = int(row.fold_failures or 0) + 1
+            until = now + max(timedelta(seconds=FOLD_CLAIM_WINDOW_SECONDS), fold_backoff_seconds(failures))
+            row.fold_failures = failures
+            row.fold_not_before = until
+            row.updated_at = now
+            if failures >= 4:
+                history = list(row.history or [])
+                log.error(
+                    "fold still failing session_id=%s failures=%s unfolded_tokens=%s",
+                    session_id, failures, unfolded_tokens(history, int(row.folded_through or 0)),
+                )
+            return until
+
+    def hold_fold_window(self, session_id: str, *, expected_failures: int | None = None) -> datetime | None:
+        """开工时只延长窗口，不缩短，也不在窗口已经被清掉之后再造一个。
+
+        次数已经不是这次认领的值时不延长，调用方也不再折这一段。
+        """
+        from ...memory import FOLD_CLAIM_WINDOW_SECONDS
+
+        with self.tx() as s:
+            row = s.get(orm.ChatSession, session_id, with_for_update=True)
+            if row is None or row.fold_not_before is None:
+                return None
+            if expected_failures is not None and int(row.fold_failures or 0) != int(expected_failures):
+                return None
+            now = utcnow()
+            if row.fold_not_before <= now:
+                return None
+            floor = now + timedelta(seconds=FOLD_CLAIM_WINDOW_SECONDS)
+            if row.fold_not_before < floor:
+                row.fold_not_before = floor
+                row.updated_at = now
+            return row.fold_not_before
+
+    def release_fold_claim(self, session_id: str, *, expected_not_before: datetime) -> None:
+        """前缀已经不够折。窗口仍是自己开工时的值才清掉。"""
+        with self.tx() as s:
+            row = s.get(orm.ChatSession, session_id, with_for_update=True)
+            if row is None or row.fold_not_before != expected_not_before:
+                return
+            row.fold_failures = 0
+            row.fold_not_before = None
+            row.updated_at = utcnow()
+
+    def note_fold_result(
+        self, session_id: str, *, folded_through: int, summary: str, failed: bool,
+        expected_through: int, expected_not_before: datetime | None = None,
+    ) -> bool:
+        """写下折叠结果。游标必须仍是这次读到的值，否则这一写作废。
+
+        次数在认领时已经加过。失败只在窗口仍是开工时写下的值时改退避，不再加次数。
+        对不上就不动次数和窗口。
+        """
+        from ...memory import fold_backoff_seconds
+
+        with self.tx() as s:
+            row = s.get(orm.ChatSession, session_id, with_for_update=True)
+            if row is None or int(row.folded_through or 0) != int(expected_through):
+                return False
+            now = utcnow()
+            if failed:
+                if expected_not_before is None or row.fold_not_before != expected_not_before:
+                    return False
+                row.fold_not_before = now + fold_backoff_seconds(int(row.fold_failures or 0))
+                row.updated_at = now
+                return True
+            if folded_through > int(row.folded_through or 0):
+                row.folded_through = folded_through
+            text = summary or ""
+            if text != (row.summary or ""):
+                row.summary = text or None
+            row.fold_failures = 0
+            row.fold_not_before = None
+            row.updated_at = now
+            return True
 
     def delete_session(self, id: str) -> None:
         """Remove the chat. What it filed stays: the order, the agreement, the write-up.

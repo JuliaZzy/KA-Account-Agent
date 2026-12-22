@@ -15,11 +15,13 @@ function filledObject(value: unknown): Record<string, unknown> | null {
   return Object.keys(record).length ? record : null;
 }
 
-/** 这一行是不是一次失败写入。质量门槛失败不算，修复决定里带上的 error 也不算。 */
+/** 这一行是不是一次失败写入。质量门槛失败不算，修复决定里带上的 error 也不算。
+ * 已经成功的行上残留的排队错误码不是这次的结果。 */
 export function isFailedRow(row: Record<string, unknown>): boolean {
-  if (String(row.status || "").toLowerCase() === "failed") return true;
+  const status = String(row.status || "").toLowerCase();
+  if (status === "failed") return true;
   if (FAILED_EVENTS.has(String(row.event_type || ""))) return true;
-  if (filledObject(row.error_json) || (typeof row.error_json === "string" && row.error_json.trim())) return true;
+  if (status !== "succeeded" && (filledObject(row.error_json) || (typeof row.error_json === "string" && row.error_json.trim()))) return true;
   if (filledObject(row.last_error_json)) return true;
   const payload = filledObject(row.payload_json);
   if (payload && String(payload.status || "") === "failed") return true;
@@ -383,8 +385,14 @@ export function resultPanes(input: {
  * 右侧月报正文。它和左侧那句短回复是两段文字；正文被清空后仍是正文，
  * 不能退回短回复，否则编辑框会跳回原文。
  */
+const EVIDENCE_ANNOTATION = /\[\[\s*([\d,]+(?:\.\d+)?%?)\s*=\s*[^[\]]+?\s*\]\]/g;
+
+export function stripEvidenceAnnotations(text: string): string {
+  return text.replace(EVIDENCE_ANNOTATION, "$1");
+}
+
 export function reportPaneText(turn: { reportBody?: string; text: string }): string {
-  return turn.reportBody ?? turn.text;
+  return stripEvidenceAnnotations(turn.reportBody ?? turn.text);
 }
 
 /**

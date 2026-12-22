@@ -9,7 +9,7 @@ from backend.orchestrator.auth_gate import NOT_FOUND_MSG, _Hit, choose_match, wr
 from backend.orchestrator.gather import load_state
 from backend.orchestrator.parent import execute_parent
 from backend.orchestrator.plan import company_mentions_from, plan_schema
-from backend.orchestrator.prompt import plan_system
+from backend.orchestrator.prompt import build_answer_prompt, plan_system
 from backend.schemas import Partnership
 from backend.service import handle_message, new_session
 from backend.services.chat_run import work_chat
@@ -19,9 +19,17 @@ def test_plan_schema_asks_for_mentions_and_does_not_judge_them():
     required = plan_schema()["schema"]["required"]
     assert "company_mentions" in required
     assert "refers_to_current" in required
+    assert "declined" in required
     system = plan_system()
     assert "company_mentions" in system
     assert "不判断" in system
+    assert "附件为「（无）」时不要排这个任务" in system
+    assert "都排这个，不排 contract_agent" in system
+    assert "not_supported" in system
+    answer = build_answer_prompt("truncated shown_rows")
+    assert "没有材料就按用户的话短答" not in answer
+    assert "材料里没有失败记录" in answer
+    assert "不要自己写总行数" in answer
     assert company_mentions_from({"company_mentions": [" 家乐氏 ", "家乐氏", ""]}) == ["家乐氏"]
     assert company_mentions_from({"tasks": []}) == []
 

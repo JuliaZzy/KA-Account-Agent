@@ -55,6 +55,7 @@ MODEL_LABELS: dict[str, _ModelLabel] = {
     "code_wizard": _ModelLabel("正在提炼洞察", "已提炼洞察", "提炼洞察", "think"),
     "report.write": _ModelLabel("正在撰写月报", "已撰写月报", "撰写月报", "write"),
     "report.review": _ModelLabel("正在审阅月报", "已审阅月报", "审阅月报", "check"),
+    "report.revise": _ModelLabel("正在修改月报", "已修改月报", "修改月报", "write"),
     "code.fix": _ModelLabel("正在修复代码", "已修复代码", "修复代码", "fix"),
     "po.extract": _ModelLabel("正在提取采购单信息", "已提取采购单信息", "提取采购单信息", "query"),
 }
@@ -211,8 +212,44 @@ def _model_activity(
     )
 
 
+def _section_phrase(raw: Any) -> str:
+    if not isinstance(raw, list):
+        return ""
+    titles: list[str] = []
+    for item in raw:
+        if isinstance(item, str):
+            text = item.strip()
+        elif isinstance(item, dict):
+            text = _text(item.get("section")) or ""
+        else:
+            text = ""
+        if text and text not in titles:
+            titles.append(text)
+    return "、".join(titles)
+
+
+def _revise_label(payload: dict[str, Any]) -> _ModelLabel | None:
+    """改写按章节命名。没有章节名时用「正在修改月报」，不要落到审阅。"""
+    activity_key = _text(payload.get("activity_key"))
+    purpose = _text(payload.get("purpose"))
+    if activity_key != "report_revise" and purpose != "report.revise":
+        return None
+    phrase = _section_phrase(payload.get("sections"))
+    if not phrase:
+        return MODEL_LABELS["report.revise"]
+    return _ModelLabel(
+        f"正在修改{phrase}章节",
+        f"已修改{phrase}章节",
+        f"修改{phrase}章节",
+        "write",
+    )
+
+
 def _model_label(payload: dict[str, Any]) -> _ModelLabel | None:
     """先查 schema 名。report_section 这类名字不在表里，再落到 purpose。"""
+    revise = _revise_label(payload)
+    if revise is not None:
+        return revise
     activity_key = _text(payload.get("activity_key"))
     purpose = _text(payload.get("purpose"))
     if activity_key:
@@ -313,10 +350,14 @@ def _retry_kind(payload: dict[str, Any]) -> str:
     named = _text(payload.get("error_kind"))
     if named:
         return named
+    # 没座位的事件把 capacity 写在顶层。error.kind 是 infrastructure，不能拿它盖掉。
+    kind = _text(payload.get("kind"))
+    if kind == "capacity":
+        return kind
     error = payload.get("error")
     if isinstance(error, dict):
         return _text(error.get("kind")) or ""
-    return ""
+    return kind or ""
 
 
 def _retry_index(payload: dict[str, Any]) -> str:

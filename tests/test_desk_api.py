@@ -221,9 +221,9 @@ def test_chats_and_memories_belong_to_one_person(db):
     c.post("/api/sessions", json={"partnership_id": "ps-1", "user_id": "u-b"})
     assert [row["id"] for row in c.get("/api/sessions", params={"partnership_id": "ps-1", "user_id": "u-a"}).json()] == [ada]
     assert c.post("/api/sessions", json={"partnership_id": "ps-1", "user_id": "missing"}).status_code == 400
-    c.post("/api/partnerships/ps-1/memories", json={"content": "Ada likes sea freight", "kind": "fact", "user_id": "u-a"})
-    c.post("/api/partnerships/ps-1/memories", json={"content": "Bea likes air freight", "kind": "fact", "user_id": "u-b"})
-    seen = c.get("/api/partnerships/ps-1/memories", params={"user_id": "u-a"}).json()
+    c.post("/api/partnerships/ps-1/memories", json={"content": "Ada likes sea freight", "kind": "fact", "user_id": "u-b"}, headers={"X-User-Id": "u-a"})
+    c.post("/api/partnerships/ps-1/memories", json={"content": "Bea likes air freight", "kind": "fact"}, headers={"X-User-Id": "u-b"})
+    seen = c.get("/api/partnerships/ps-1/memories", params={"user_id": "u-b"}, headers={"X-User-Id": "u-a"}).json()
     assert [row["content"] for row in seen["active"]] == ["Ada likes sea freight"]
     assert "Bea" not in seen["block"]
     # The order list is the partnership's, so both people still see it.
@@ -233,15 +233,20 @@ def test_chats_and_memories_belong_to_one_person(db):
 def test_memory_round_trip(db):
     db.upsert_user("u-a", "dist-1", "Ada")
     c = client(db)
-    assert c.get("/api/partnerships/ps-1/memories", params={"user_id": "u-a"}).json()["active"] == []
-    saved = c.post("/api/partnerships/ps-1/memories", json={"content": "Prefers air freight for launches", "kind": "preference", "user_id": "u-a"}).json()
+    assert c.get("/api/partnerships/ps-1/memories", headers={"X-User-Id": "u-a"}).json()["active"] == []
+    saved = c.post(
+        "/api/partnerships/ps-1/memories",
+        json={"content": "Prefers air freight for launches", "kind": "preference", "user_id": "u-b"},
+        headers={"X-User-Id": "u-a"},
+    ).json()
     assert saved["content"] == "Prefers air freight for launches" and saved["source"] == "user"
-    active = c.get("/api/partnerships/ps-1/memories", params={"user_id": "u-a"}).json()
+    assert saved["user_id"] == "u-a"
+    active = c.get("/api/partnerships/ps-1/memories", headers={"X-User-Id": "u-a"}).json()
     assert "Prefers air freight for launches" in active["block"]
-    assert c.patch(f"/api/memories/{saved['id']}", params={"user_id": "u-a"}, json={"active": False}).status_code == 200
-    after = c.get("/api/partnerships/ps-1/memories", params={"user_id": "u-a"}).json()
+    assert c.patch(f"/api/memories/{saved['id']}", json={"active": False}, headers={"X-User-Id": "u-a"}).status_code == 200
+    after = c.get("/api/partnerships/ps-1/memories", headers={"X-User-Id": "u-a"}).json()
     assert after["active"] == [] and after["inactive"][0]["is_active"] is False
-    assert c.post("/api/partnerships/ps-1/memories", json={"content": "  ", "kind": "fact", "user_id": "u-a"}).status_code == 400
+    assert c.post("/api/partnerships/ps-1/memories", json={"content": "  ", "kind": "fact"}, headers={"X-User-Id": "u-a"}).status_code == 400
 
 
 def test_report_confirm_and_delete(db, partnership: Partnership):

@@ -62,7 +62,7 @@ def test_cover_days_divides_stock_by_period_units():
 def test_report_schema_names_pick_a_graded_purpose():
     assert purpose_for_schema({"name": "report_section"}) == "report.write"
     assert purpose_for_schema({"name": "report_review"}) == "report.review"
-    assert purpose_for_schema({"name": "report_revise"}) == "report.review"
+    assert purpose_for_schema({"name": "report_revise"}) == "report.revise"
     assert purpose_for_schema({"name": "report_charts"}) == "report.optional"
     assert purpose_for_schema({"name": "code_wizards"}) == "report.optional"
     assert purpose_for_schema({"name": "report_plan"}) == "report.optional"
@@ -247,7 +247,7 @@ def test_prompts_use_the_sectioned_shape_and_format_cleanly():
         assert "## 角色" in prompt and "## 输入定义" in prompt
     assert "问题与风险的 questions 和 searches 都是空数组" in REPORT_QUESTIONS_PROMPT
     assert "8月月报" in REPORT_QUESTIONS_PROMPT
-    assert "不要写 SKU" in CHART_GENERATION_PROMPT
+    assert "category_col" in CHART_GENERATION_PROMPT
     assert "最多一张图" in CHART_GENERATION_PROMPT
     assert "不要改成「最近一个报告期」" in REPORT_QUESTIONS_PROMPT
     assert "没有画出的图" in REPORT_REVIEW_PROMPT
@@ -260,7 +260,7 @@ def test_prompts_use_the_sectioned_shape_and_format_cleanly():
     )
     assert "写一份报告" in planned and "{outline}" not in planned
     chart = CHART_GENERATION_PROMPT.format(message="月报", query_results="[]")
-    assert "{c}%" in chart and "860" in chart
+    assert "月报" in chart and "category_col" in chart and "{query_results}" not in chart
     WRITING_PROMPT.format(message="月报", section_title="业绩表现", section_brief="销量")
     SUMMARY_PROMPT.format(message="月报")
     filled = CODE_WIZARD_PROMPT.format(
@@ -289,6 +289,8 @@ def test_prompts_use_the_sectioned_shape_and_format_cleanly():
     assert "只改" in REPORT_REVISE_PROMPT and "sections" in REPORT_REVISE_PROMPT
     assert "一次列全" in REPORT_REVIEW_PROMPT
     assert "不要只改一章" in REPORT_REVISE_PROMPT
+    assert "不许新造" in REPORT_REVISE_PROMPT
+    assert "不要回传整份" in REPORT_REVISE_PROMPT
 
 
 def test_code_wizard_retries_against_the_query_that_has_the_column():
@@ -410,13 +412,13 @@ def test_charts_and_insights_async_wait_together_on_one_loop(monkeypatch):
     assert order.index("draw-start") < order.index("wizards-end")
 
 
-def _query_result(rows, columns=None, *, ok=True):
+def _query_result(rows, columns=None, *, ok=True, column_roles=None):
     from backend.text2sql.text2sql import QueryResult
 
     columns = columns or (list(rows[0]) if rows else [])
     return QueryResult(
         ok=ok, sql="select 1", rows=rows, row_count=len(rows), error=None, error_type=None,
-        tables=["purchase_orders"], columns=columns,
+        tables=["purchase_orders"], columns=columns, column_roles=column_roles or {},
     )
 
 
@@ -462,6 +464,27 @@ def test_chart_role_tags_pie_trend_and_bar():
     ) is None
 
 
+def test_query_labels_the_roles_a_pie_needs():
+    from backend.report.charts import binding_preflight
+    from backend.text2sql.text2sql import label_column_roles
+
+    rows = [{
+        "category": "Dairy", "amount": 4884.0, "cases": 111,
+        "line_count": 3, "amount_share": 0.42,
+    }]
+    roles = label_column_roles(
+        ["category", "amount", "cases", "line_count", "amount_share"], rows,
+    )
+    assert roles["category"] == "dimension:category"
+    assert roles["amount"] == "measure:amount"
+    assert roles["cases"] == "measure:count"
+    assert roles["amount_share"] == "measure:ratio"
+    assert binding_preflight("pie_category", roles) is None
+    single = label_column_roles(["channel", "sales_amount"], [{"channel": "KA", "sales_amount": 10}])
+    assert single["channel"] == "dimension:category"
+    assert single["sales_amount"] == "measure:amount"
+
+
 def test_ensure_chart_questions_injects_a_named_month_category_query():
     from datetime import date
 
@@ -484,7 +507,8 @@ def test_charts_and_insights_async_are_produced_together():
 
     sections = _chart_sections()
     rows = [{"category": "Chocolate", "line_total": 10.0}]
-    asked = [_Ask("q1", "各品类的采购金额是多少？", _query_result(rows, ["category", "line_total"]))]
+    roles = {"category": "dimension:category", "line_total": "measure:amount"}
+    asked = [_Ask("q1", "各品类的采购金额是多少？", _query_result(rows, ["category", "line_total"], column_roles=roles))]
     by_section = {
         "metrics": [], "performance": asked, "inventory": [], "next": [],
     }
@@ -494,8 +518,8 @@ def test_charts_and_insights_async_are_produced_together():
     }]
     llm = FakeLLM(json_replies=[
         {"_schema": "report_charts", "charts": [{
-            "id": "c1", "title": "品类金额", "subtitle": "", "type": "pie",
-            "echarts_option": {"series": [{"type": "pie", "data": [{"name": "Chocolate", "value": 10}]}]},
+            "type": "pie", "title": "品类金额", "subtitle": "",
+            "category_col": "category", "value_col": "line_total",
         }]},
         _wizard_ok(),
     ])
@@ -539,12 +563,13 @@ def test_category_pie_of_product_names_is_dropped():
 
     sections = _chart_sections()
     rows = [{"category": "Chocolate", "line_total": 10.0}]
-    asked = [_Ask("q1", "各品类的采购金额是多少？", _query_result(rows, ["category", "line_total"]))]
+    roles = {"category": "dimension:category", "line_total": "measure:amount"}
+    asked = [_Ask("q1", "各品类的采购金额是多少？", _query_result(rows, ["category", "line_total"], column_roles=roles))]
     by_section = {"metrics": [], "performance": asked, "inventory": [], "next": []}
     llm = FakeLLM(json_replies=[
         {"_schema": "report_charts", "charts": [{
-            "id": "c1", "title": "产品占比", "subtitle": "", "type": "pie",
-            "echarts_option": {"series": [{"type": "pie", "data": [{"name": "Cerise", "value": 10}]}]},
+            "type": "pie", "title": "产品占比", "subtitle": "",
+            "category_col": "product_name", "value_col": "line_total",
         }]},
         _wizard_ok(),
     ])
@@ -561,12 +586,16 @@ def test_inventory_product_pie_is_dropped_when_the_user_asked_for_a_category_pie
 
     sections = _chart_sections()
     rows = [{"product_name": "Cerise", "stock_on_hand": 12}]
-    asked = [_Ask("q1", "最近一个报告期各产品已确认的期末库存是多少？", _query_result(rows))]
+    roles = {"product_name": "dimension:product", "stock_on_hand": "measure:count"}
+    asked = [_Ask(
+        "q1", "最近一个报告期各产品已确认的期末库存是多少？",
+        _query_result(rows, column_roles=roles),
+    )]
     by_section = {"metrics": [], "performance": [], "inventory": asked, "next": []}
     llm = FakeLLM(json_replies=[
         {"_schema": "report_charts", "charts": [{
-            "id": "c1", "title": "库存占比", "subtitle": "", "type": "pie",
-            "echarts_option": {"series": [{"type": "pie", "data": [{"name": "Cerise", "value": 12}]}]},
+            "type": "pie", "title": "库存占比", "subtitle": "",
+            "category_col": "product_name", "value_col": "stock_on_hand",
         }]},
         _wizard_ok(),
     ])
@@ -586,15 +615,13 @@ def test_trend_chart_is_kept_when_the_axis_is_periods():
         {"reporting_period": "2026-05", "total_amount": 1},
         {"reporting_period": "2026-06", "total_amount": 2},
     ]
-    asked = [_Ask("q1", "最近六个报告期的采购金额按报告期各是多少？", _query_result(rows))]
+    roles = {"reporting_period": "dimension:time", "total_amount": "measure:amount"}
+    asked = [_Ask("q1", "最近六个报告期的采购金额按报告期各是多少？", _query_result(rows, column_roles=roles))]
     by_section = {"metrics": [], "performance": asked, "inventory": [], "next": []}
     llm = FakeLLM(json_replies=[
         {"_schema": "report_charts", "charts": [{
-            "id": "c1", "title": "近六月采购", "subtitle": "", "type": "line",
-            "echarts_option": {
-                "xAxis": {"type": "category", "data": ["2026-05", "2026-06"]},
-                "series": [{"type": "line", "data": [1, 2]}],
-            },
+            "type": "line", "title": "近六月采购", "subtitle": "",
+            "category_col": "reporting_period", "value_col": "total_amount",
         }]},
         _wizard_ok(),
     ])
@@ -603,6 +630,71 @@ def test_trend_chart_is_kept_when_the_axis_is_periods():
     ))
     assert failures == [] and charts and charts_for["performance"]
     assert decisions[0].status == "drawn" and decisions[0].role == "trend"
+    series = charts[0]["echarts_option"]["series"][0]["data"]
+    assert series == [1, 2]
+    assert charts[0]["echarts_option"]["xAxis"]["data"] == ["2026-05", "2026-06"]
+
+
+def test_chart_binding_uses_declared_roles_only():
+    from backend.llm import FakeLLM
+    from backend.report.charts import binding_error, binding_preflight, chart_from_rows, parse_chart_binding
+    from backend.report.turn import _Ask, _charts_and_insights_async
+
+    rows = [{"channel": "Tmall", "amt": 1604.48, "pct": 45.95}]
+    roles = {"channel": "dimension:category", "amt": "measure:amount", "pct": "measure:ratio"}
+    picked = parse_chart_binding({
+        "charts": [{"type": "pie", "title": "占比", "category_col": "channel", "value_col": "pct"}],
+    })
+    assert picked is not None
+    assert "measure:ratio" in (binding_error("pie_category", "", picked, list(rows[0]), roles, rows) or "")
+    amounts = parse_chart_binding({
+        "charts": [{"type": "pie", "title": "销售额", "category_col": "channel", "value_col": "amt"}],
+    })
+    assert binding_error("pie_category", "", amounts, list(rows[0]), roles, rows) is None
+    chart = chart_from_rows(amounts, rows)
+    assert chart["echarts_option"]["series"][0]["data"][0]["value"] == 1604.48
+
+    status_roles = {"status": "dimension:status", "order_count": "measure:count"}
+    assert binding_preflight("pie_category", status_roles) == "类别列不能是状态列"
+    wide = {"purchase_amount": "measure:amount", "sales_amount": "measure:amount"}
+    binding = parse_chart_binding({
+        "charts": [{
+            "type": "bar", "title": "对比", "category_col": "",
+            "value_cols": ["purchase_amount", "sales_amount"],
+        }],
+    })
+    one = [{"purchase_amount": 11990.17, "sales_amount": 2231.2}]
+    assert binding_error("bar", "", binding, list(one[0]), wide, one) is None
+    values = [point["value"] for point in chart_from_rows(binding, one)["echarts_option"]["series"][0]["data"]]
+    assert values == [11990.17, 2231.2]
+
+    sections = _chart_sections()
+    asked = [_Ask("q1", "对比采购金额和销售额", _query_result(one))]
+    by_section = {"metrics": [], "performance": asked, "inventory": [], "next": []}
+    llm = FakeLLM(json_replies=[_wizard_ok()])
+    _charts, _for, _failures, _insights, _errors, _fails, decisions, _gaps = asyncio.run(
+        _charts_and_insights_async(llm, "对比采购金额和销售额，用柱状图。", sections, by_section, []),
+    )
+    assert decisions[0].status == "error" and decisions[0].reason == "no_column_roles"
+    assert _failures and "列角色" in _failures[0]
+    assert not any((call.get("schema") or {}).get("name") == "report_charts" for call in llm.calls)
+
+
+def test_query_result_keeps_column_roles():
+    from backend.report.turn import _query_result
+
+    roles = {"category": "dimension:category", "amount": "measure:amount"}
+    raw = {
+        "ok": True,
+        "sql": "select 1",
+        "rows": [{"category": "Dairy", "amount": 4884.0}],
+        "row_count": 1,
+        "columns": ["category", "amount"],
+        "column_roles": roles,
+    }
+    restored = _query_result(raw)
+    assert restored.column_roles == roles
+    assert _query_result({**raw, "column_roles": None}).column_roles == {}
 
 
 def test_four_body_sections_are_written_together():
@@ -761,34 +853,115 @@ def test_review_passes_at_85_and_revises_named_sections_together():
     llm, text, score, error = run([
         _scored(84, ok=False, issues=issues),
         {"sections": [
-            {"section": "业绩表现", "content": "补上了图。"},
-            {"section": "库存情况", "content": "还能卖 12 天。"},
-        ]},
+            {"section": "performance", "content": "补上了图。"},
+            {"section": "inventory", "content": "还能卖 12 天。"},
+            {"section": "summary", "content": "没点名，不要写进来。"},
+        ], "report": "## 1. 关键指标\n\n整份被换掉。"},
         _scored(90, ok=True, issues=[]),
     ])
     assert "补上了图。" in text and "还能卖 12 天。" in text
     assert "目标缺失。" in text and "库存薄。" not in text
+    assert "没点名" not in text and "整份被换掉" not in text
     assert score == 90 and error is None
-    assert "一次改完这些章节，不要只改一节：业绩表现、库存情况。" in llm.calls[1]["messages"][0]["content"]
+    revise_user = llm.calls[1]["messages"][0]["content"]
+    assert "一次改完这些章节，不要只改一节：业绩表现（performance）、库存情况（inventory）。" in revise_user
+    assert "不要回传整份报告" in revise_user
+    assert "不许新造" in revise_user and "相邻章节" in revise_user
+    assert "摘要。" in revise_user and "补货。" in revise_user
     assert "没有提到图表" in llm.calls[1]["system"] and "84" in llm.calls[1]["system"]
     assert "没有提到图表" in llm.calls[2]["system"]
 
     llm, text, score, error = run([
         _scored(60, ok=False, issues=issues),
         {"sections": [
-            {"section": "业绩表现", "content": "第1稿"},
-            {"section": "库存情况", "content": "库存第1稿"},
+            {"section": "performance", "content": "第1稿"},
+            {"section": "inventory", "content": "库存第1稿"},
         ]},
         _scored(70, ok=False, issues=issues),
         {"sections": [
-            {"section": "业绩表现", "content": "第2稿"},
-            {"section": "库存情况", "content": "库存第2稿"},
+            {"section": "performance", "content": "第2稿"},
+            {"section": "inventory", "content": "库存第2稿"},
         ]},
         _scored(75, ok=False, issues=issues),
     ], report=draft)
     assert "第2稿" in text and "库存第2稿" in text and "目标缺失。" in text
     assert score == 75 and error is None
     assert len(llm.calls) == 5
+
+
+def test_review_rolls_back_to_the_higher_score():
+    from backend.llm import FakeLLM
+    from backend.report.turn import _review_rounds_async
+
+    draft = (
+        "## 1. 关键指标\n\n目标缺失。\n\n"
+        "## 2. 摘要\n\n摘要。\n\n"
+        "## 3. 业绩表现\n\n没有图。\n\n"
+        "## 4. 库存情况\n\n库存薄。\n\n"
+        "## 5. 下一周期计划\n\n补货。"
+    )
+    issues = [{
+        "section": "业绩表现", "issue_type": "format", "severity": "major",
+        "description": "没有提到图表", "suggestion": "补上图表引用",
+    }]
+    llm = FakeLLM(json_replies=[
+        _scored(80, ok=False, issues=issues),
+        {"sections": [{"section": "performance", "content": "改差了。"}]},
+        _scored(60, ok=False, issues=issues),
+        {"sections": [{"section": "performance", "content": "不该再改。"}]},
+    ])
+    text, score, error = asyncio.run(_review_rounds_async(
+        llm, message="月报", report=draft, evidence="{}", remembered="",
+    ))
+    assert "没有图。" in text and "改差了" not in text and "不该再改" not in text
+    assert score == 80 and error is None
+    assert len(llm.calls) == 3
+
+    llm = FakeLLM(json_replies=[
+        _scored(60, ok=False, issues=issues),
+        {"sections": [{"section": "performance", "content": "第1稿"}]},
+        _scored(75, ok=False, issues=issues),
+        {"sections": [{"section": "performance", "content": "更差的第2稿"}]},
+        _scored(50, ok=False, issues=issues),
+    ])
+    text, score, error = asyncio.run(_review_rounds_async(
+        llm, message="月报", report=draft, evidence="{}", remembered="",
+    ))
+    assert "第1稿" in text and "更差的第2稿" not in text and "没有图。" not in text
+    assert score == 75 and error is None
+
+
+def test_revise_materials_carry_the_chapter_query_and_neighbors():
+    import json
+
+    from backend.report.turn import SectionPlan, _Ask, revise_materials
+    from backend.text2sql.text2sql import QueryResult
+
+    planned = [
+        SectionPlan("summary", "摘要", "", False, False, False, False, [], []),
+        SectionPlan("performance", "业绩表现", "", True, True, False, False, ["各产品销售额"], []),
+        SectionPlan("inventory", "库存情况", "", True, False, False, False, ["期末库存"], []),
+    ]
+    result = QueryResult(
+        ok=True, sql="select amount from sales",
+        rows=[{"amount": 6161.94}], row_count=1, error=None, error_type=None,
+        tables=["sales"], columns=["amount"],
+    )
+    text = revise_materials(
+        "## 1. 摘要\n\n销售额 6,161.94。\n\n## 2. 业绩表现\n\n写成了 8,000。\n\n## 3. 库存情况\n\n库存 3。",
+        [{"section": "业绩表现", "description": "数字对不上"}],
+        planned=planned,
+        by_section={
+            "summary": [],
+            "performance": [_Ask("q1", "各产品销售额", result)],
+            "inventory": [],
+        },
+        evidence=json.dumps({"insights": [{"section": "performance", "title": "合计", "detail": "6161.94"}]}),
+    )
+    assert "select amount from sales" in text
+    assert "6161.94" in text and "写成了 8,000" in text
+    assert "销售额 6,161.94" in text and "库存 3" in text
+    assert "不许新造" in text and "合计" in text
 
 
 def test_reflection_retries_a_failure_and_keeps_three_tries():
@@ -938,7 +1111,7 @@ def test_hard_checks_catch_budget_code_wrong_period_and_invented_numbers():
     assert "COST_BUDGET_EXCEEDED" not in cleaned
     issues = hard_issues(
         cleaned, message="出一份2026年9月的采购月报",
-        evidence='{"insights":[{"evidence":{"amount": 20092.83}}]}',
+        evidence='{"query_results":[{"question":"销售额","rows":[{"amount": 20092.83}]}]}',
     )
     assert any(item["issue_type"] == "logic" and "2026年9月" in item["description"] for item in issues)
     assert any(item["issue_type"] == "hallucination" and "140,274.29" in item["description"] for item in issues)
@@ -956,11 +1129,106 @@ def test_hard_checks_match_numbers_by_value_and_section():
         "## 4. 库存情况\n\n可售 8.4 天，占比 51.7%。\n"
     )
     evidence = (
-        '{"rows":[{"amount": 8161.800000000001}],'
-        '"insights":[{"evidence":{"total_sold": 1533, "suggested": 1839}}]}'
+        '{"query_results":[{"question":"销售","rows":[{"amount": 8161.800000000001,'
+        '"total_sold": 1533, "suggested": 1839}]}]}'
     )
     issues = hard_issues(report, message="出一份2026年9月的采购月报", evidence=evidence)
     assert not any(item["issue_type"] == "hallucination" for item in issues)
+
+
+def test_annotated_numbers_are_recomputed_and_bare_numbers_still_need_a_row():
+    from decimal import Decimal
+
+    from backend.report.check import build_numbers, chapter_numbers, hard_issues, strip_annotations
+
+    evidence_obj = {
+        "query_results": [{"question": "分月", "rows": [{"amount": 10}, {"amount": 5}]}],
+        "insights": [{"title": "目标", "detail": "目标 1200000", "evidence": {"target": 1200000}}],
+        "news": [{"title": "传闻 9999999"}],
+    }
+    numbers, _table = build_numbers(evidence_obj)
+    assert numbers["E1"] == Decimal("10") and numbers["E2"] == Decimal("5")
+    assert Decimal("1200000") in numbers.values()
+    assert Decimal("9999999") not in numbers.values()
+    message = "出一份2026年10月的采购月报"
+    ok = hard_issues(
+        "## 1. 关键指标\n\n降幅 [[50.00% = (E1-E2)/E1*100]]。合计 [[15.00 = sum(E1,E2)]]。",
+        message=message, evidence="", numbers=numbers,
+    )
+    assert not any(item["issue_type"] == "hallucination" for item in ok)
+    off = hard_issues(
+        "## 1. 关键指标\n\n降幅 [[60.15% = (E1-E2)/E1*100]]。",
+        message=message, evidence="", numbers=numbers,
+    )
+    assert any("对不上" in item["description"] for item in off)
+    missing = hard_issues(
+        "## 1. 关键指标\n\n[[10.00 = E99]]。",
+        message=message, evidence="", numbers=numbers,
+    )
+    assert any("编号表里没有" in item["description"] for item in missing)
+    hidden = hard_issues(
+        "## 1. 关键指标\n\n[[10.00 = E1+1200000-E1]]。",
+        message=message, evidence="", numbers=numbers,
+    )
+    assert any("不允许的常数" in item["description"] for item in hidden)
+    ratio = hard_issues(
+        "## 1. 关键指标\n\n[[4.38% = E1/1200000*100]]。",
+        message=message, evidence="", numbers=numbers,
+    )
+    assert any("不允许的常数" in item["description"] for item in ratio)
+    zero = hard_issues(
+        "## 1. 关键指标\n\n[[1.00 = E1/(E1-E1)]]。",
+        message=message, evidence="", numbers=numbers,
+    )
+    assert any("无法计算" in item["description"] for item in zero)
+    bare = hard_issues(
+        "## 1. 关键指标\n\n完成度 4.38%。",
+        message=message, evidence="", numbers=numbers,
+    )
+    assert any("4.38" in item["description"] and item["issue_type"] == "hallucination" for item in bare)
+    cited = hard_issues(
+        "## 1. 关键指标\n\n目标 1,200,000。",
+        message=message, evidence="", numbers=numbers,
+    )
+    assert not any("1,200,000" in item["description"] for item in cited)
+    chapters = "## 3. 业绩表现\n\n5 月 10,854.76，6 月 21,100.45。"
+    pool, _chapter_table = chapter_numbers(chapters)
+    summary = hard_issues(
+        "## 2. 摘要\n\n两月合计 [[31,955.21 = sum(C1,C2)]]。",
+        message=message, evidence="", numbers={**numbers, **pool},
+    )
+    assert not any(item["issue_type"] == "hallucination" for item in summary)
+    unknown_chapter = hard_issues(
+        "## 2. 摘要\n\n合计 [[31,955.21 = C99]]。",
+        message=message, evidence="", numbers={**numbers, **pool},
+    )
+    assert any("编号表里没有" in item["description"] for item in unknown_chapter)
+    assert strip_annotations("合计 [[15.00 = sum(E1,E2)]]。") == "合计 15.00。"
+    share = hard_issues(
+        "## 1. 关键指标\n\n实际 20,092.83，目标 25,000.00，完成度 80.37%。",
+        message=message,
+        evidence='{"rows":[{"actual": 20092.83, "target": 25000}]}',
+    )
+    assert not any("80.37" in item["description"] for item in share)
+    growth = hard_issues(
+        "## 3. 业绩表现\n\n本月 484 箱，上一周期 75 箱，增长 545.33%。",
+        message=message,
+        evidence='{"rows":[{"cases": 484, "prior": 75}]}',
+    )
+    assert not any("545.33" in item["description"] for item in growth)
+    link = hard_issues(
+        "## 5. 下一周期计划\n\n见 [国庆假期国内出游8.26亿人次]"
+        "(https://www.gov.cn/zhengce/content/202511/content_7047090.htm)。",
+        message=message,
+        evidence='{"rows":[{"amount": 10}]}',
+    )
+    assert not any(item["issue_type"] == "hallucination" for item in link)
+    news = hard_issues(
+        "## 5. 下一周期计划\n\n全国国内出游 8.26 亿人次。采购 20,092.83。",
+        message=message,
+        evidence='{"rows":[{"amount": 20092.83}]}',
+    )
+    assert not any("8.26" in item["description"] for item in news)
 
 
 def test_bound_context_records_a_model_call_without_explicit_ledger(db):

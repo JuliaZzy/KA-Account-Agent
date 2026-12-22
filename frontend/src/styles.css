@@ -1470,7 +1470,10 @@ pre {
 .timeline-page { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
 .timeline-head, .timeline-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .timeline-note { color: #7a4e00; }
-.timeline-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; min-height: 360px; }
+.timeline-body { display: grid; grid-template-columns: minmax(0, 1fr) 10px var(--timeline-detail, 320px); min-height: 360px; min-width: 0; }
+.timeline-split { position: relative; cursor: col-resize; touch-action: none; }
+.timeline-split::before { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 1px; background: var(--outline, #d5dbd6); }
+.timeline-split:hover::before, .timeline-split:focus-visible::before, .timeline-split:active::before { left: 3px; width: 3px; background: var(--primary); }
 .timeline-tree { outline: none; }
 .timeline-ruler { position: relative; height: 22px; margin-left: 42%; }
 .timeline-ruler span { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--muted); }
@@ -1487,12 +1490,15 @@ pre {
 .timeline-bar { position: absolute; top: 2px; height: 10px; border-radius: 999px; background: var(--primary); }
 .timeline-bar.error { background: #93000a; }
 .timeline-bar.approx { background: transparent; border: 1px dashed var(--primary); }
+.timeline-bar.error.approx { border-color: #93000a; }
 .timeline-bar.live { background: repeating-linear-gradient(90deg, var(--primary), var(--primary) 6px, transparent 6px, transparent 9px); }
-.timeline-detail { border-left: 1px solid var(--outline, #d5dbd6); padding-left: 12px; overflow: auto; }
+.timeline-bar.error.live { background: repeating-linear-gradient(90deg, #93000a, #93000a 6px, transparent 6px, transparent 9px); }
+.timeline-detail { padding-left: 8px; overflow: auto; min-width: 0; }
 .timeline-json { white-space: pre-wrap; word-break: break-word; font-size: 12px; }
 .run-jump { margin-left: 8px; color: var(--primary); font-size: 12px; }
 @media (max-width: 900px) {
   .timeline-body { grid-template-columns: 1fr; }
+  .timeline-split { display: none; }
   .timeline-row { grid-template-columns: 1fr; }
   .timeline-ruler { margin-left: 0; }
 }

@@ -26,6 +26,8 @@ from .plan import (
     PLAN_UNUSABLE_NOTE,
     InvalidPlan,
     company_mentions_from,
+    declined_from,
+    declined_result,
     make_plan,
     parse_tasks,
     reject_plan,
@@ -54,6 +56,20 @@ def _needs_gate(state: dict[str, Any] | None, *, unusable: bool, already_ran: bo
     return not state.get("wave_id")
 
 
+def _declined_from_plan_step(db: Database, run: dict[str, Any]) -> dict[str, str] | None:
+    org_id = str(run.get("org_id") or "")
+    if not org_id:
+        return None
+    trace = db.run_trace(org_id, run["id"]) or {}
+    for step in trace.get("steps") or []:
+        step_input = step.get("input_json") if isinstance(step.get("input_json"), dict) else {}
+        if step_input.get("purpose") != "orchestrator.plan" or step.get("status") != StepStatus.SUCCEEDED:
+            continue
+        output = step.get("output_json") if isinstance(step.get("output_json"), dict) else {}
+        return declined_from(output)
+    return None
+
+
 def _mentions_from_plan_step(db: Database, run: dict[str, Any]) -> list[str]:
     org_id = str(run.get("org_id") or "")
     if not org_id:
@@ -76,6 +92,7 @@ def _record_auth(
     results: dict[str, dict[str, Any]],
     decision: Any,
     plan_note: str | None,
+    declined: dict[str, str] | None = None,
 ) -> None:
     extra: dict[str, Any] = {
         "phase": "auth_blocked" if decision.blocked else "auth_allowed",
@@ -85,6 +102,8 @@ def _record_auth(
         extra["auth_message"] = decision.message
     if plan_note:
         extra["plan_note"] = plan_note
+    if declined:
+        extra["declined"] = declined
     saved = append_checkpoint(db, run_id, checkpoint_state(tasks, finished, results, extra=extra))
     if saved is None:
         raise RuntimeError("auth checkpoint was not written")
@@ -107,6 +126,7 @@ async def execute_parent(db: Database, llm: Any, run: dict[str, Any], session: d
 
     plan_note: str | None = None
     mentions: list[str] = []
+    declined: dict[str, str] | None = None
     unusable = False
     already_ran = False
     if state is None:
@@ -125,11 +145,15 @@ async def execute_parent(db: Database, llm: Any, run: dict[str, Any], session: d
                     open_po=_open_po(session),
                     db=db, run_id=run["id"],
                     memory=_session_memory(db, session),
-                    checkpoint=lambda planned, rejected, note: checkpoint_state(
+                    checkpoint=lambda planned, rejected, note, declined=None: checkpoint_state(
                         planned,
                         [str(item["id"]) for item in rejected if item.get("id")],
                         {str(item["id"]): item for item in rejected if item.get("id")},
-                        extra={"phase": "planned", **({"plan_note": note} if note else {})},
+                        extra={
+                            "phase": "planned",
+                            **({"plan_note": note} if note else {}),
+                            **({"declined": declined} if declined else {}),
+                        },
                     ),
                 )
                 tasks = draft.tasks
@@ -137,15 +161,19 @@ async def execute_parent(db: Database, llm: Any, run: dict[str, Any], session: d
                 results = {str(item["id"]): item for item in draft.rejected if item.get("id")}
                 plan_note = draft.note
                 mentions = list(draft.company_mentions)
+                declined = draft.declined
                 unusable = draft.unusable
         else:
             tasks, finished, results = recovered
             mentions = _mentions_from_plan_step(db, run)
+            declined = _declined_from_plan_step(db, run)
             already_ran = bool(find_runs_by_owner(db, str(run["id"])))
     else:
         tasks = parse_tasks({"tasks": state.get("tasks") or []})
         finished = [str(item) for item in (state.get("finished") or []) if item]
         results = dict(state.get("results") or {})
+        stored = declined_from({"declined": state.get("declined")})
+        declined = stored if stored and (not tasks or stored.get("reason") == "need_file") else None
         if isinstance(state.get("plan_note"), str):
             plan_note = state["plan_note"]
         if plan_note == PLAN_UNUSABLE_NOTE:
@@ -162,7 +190,7 @@ async def execute_parent(db: Database, llm: Any, run: dict[str, Any], session: d
 
     if _needs_gate(state, unusable=unusable, already_ran=already_ran):
         decision = authorize(db, session, text, mentions)
-        _record_auth(db, run["id"], tasks, finished, results, decision, plan_note)
+        _record_auth(db, run["id"], tasks, finished, results, decision, plan_note, declined)
         if decision.blocked and decision.message:
             note_running_reply(db, run["id"], decision.message)
             return {"text": decision.message}
@@ -173,27 +201,41 @@ async def execute_parent(db: Database, llm: Any, run: dict[str, Any], session: d
         raise InvalidPlan(PLAN_FAILURE_MESSAGE, code=code)
 
     if not tasks:
-        return {"text": await _answer(db, llm, run, session, text, tasks, finished, results, plan_note)}
+        return {"text": await _answer(
+            db, llm, run, session, text, tasks, finished, results, plan_note, declined,
+        )}
 
     parked = await asyncio.to_thread(
         dispatch_wave, db, run, session, tasks, finished, results, payload,
+        extra={"declined": declined} if declined else None,
     )
     if parked is not None:
         return None
-    return {"text": await _answer(db, llm, run, session, text, tasks, finished, results, plan_note)}
+    return {"text": await _answer(
+        db, llm, run, session, text, tasks, finished, results, plan_note, declined,
+    )}
 
 
 async def _answer(
     db: Database, llm: Any, run: dict[str, Any], session: dict[str, Any], text: str,
     tasks: list[Any], finished: list[str], results: dict[str, dict[str, Any]],
     plan_note: str | None = None,
+    declined: dict[str, str] | None = None,
 ) -> str:
     reply = _answer_from_step(db, run)
     if reply is None:
+        rows = list(results.values())
+        if declined and (not tasks or declined.get("reason") == "need_file"):
+            rows.append(declined_result(declined))
         reply = await compose_answer(
-            db, llm, session, text, list(results.values()), run_id=run["id"], plan_note=plan_note,
+            db, llm, session, text, rows, run_id=run["id"], plan_note=plan_note,
             checkpoint_for=lambda text: checkpoint_state(
-                tasks, finished, results, extra={"phase": "answer_done", "answer": text},
+                tasks, finished, results,
+                extra={
+                    "phase": "answer_done",
+                    "answer": text,
+                    **({"declined": declined} if declined else {}),
+                },
             ),
         )
     return reply
@@ -237,7 +279,10 @@ async def compose_answer(
     system = attach(build_answer_prompt(materials), memory)
     messages = [
         {"role": m.get("role"), "content": str(m.get("content") or "")}
-        for m in prompt_turns(list(session.get("history") or []), int(session.get("folded_through") or 0))
+        for m in prompt_turns(
+            list(session.get("history") or []), int(session.get("folded_through") or 0),
+            db=db, run_id=run_id,
+        )
         if m.get("role") in ("user", "assistant")
     ]
     opening = empty_named_period_line(text, results)
@@ -299,11 +344,14 @@ async def compose_answer(
     caught: Exception | None = None
     reply = ""
     try:
-        reply = ensure_empty_period_opening(
-            (await model_calls.qwen_text_async(
-                client=llm, system=system, messages=messages,
-                on_text=on_text, db=db, run_id=run_id, step_id=step_id, purpose="orchestrator.answer",
-            )).strip() or "How can I help?", opening,
+        reply = append_detail_preview(
+            ensure_empty_period_opening(
+                (await model_calls.qwen_text_async(
+                    client=llm, system=system, messages=messages,
+                    on_text=on_text, db=db, run_id=run_id, step_id=step_id, purpose="orchestrator.answer",
+                )).strip() or "How can I help?", opening,
+            ),
+            results,
         )
     except Exception as err:
         caught = err
@@ -326,10 +374,9 @@ async def compose_answer(
 
 
 def _session_memory(db: Database, session: dict[str, Any]) -> str:
-    return prompt_context(
-        standing_block(db, session["partnership_id"], session.get("user_id")),
-        summary_block(session.get("summary")),
-    )
+    user_id = session.get("user_id")
+    standing = standing_block(db, session["partnership_id"], user_id) if user_id else ""
+    return prompt_context(standing, summary_block(session.get("summary")))
 
 
 def _unusable_plan(db: Database, run: dict[str, Any]) -> str | None:
@@ -373,6 +420,38 @@ def empty_named_period_line(message: str, results: list[dict[str, Any]]) -> str 
         return None
     label = period_label(str(period))
     return f"{label}没有数据。" if label else None
+
+
+def detail_preview_lines(results: list[dict[str, Any]]) -> list[str]:
+    """明细被截短时，用查询得到的总行数写一句固定说明。合计类结果行数等于展示行数，不会走到这里。"""
+    lines: list[str] = []
+    seen: set[tuple[int, int]] = set()
+    for result in results:
+        if result.get("ok") is False:
+            continue
+        payload = result.get("payload") if isinstance(result.get("payload"), dict) else None
+        if payload is None or payload.get("ok") is False or not isinstance(payload.get("rows"), list):
+            continue
+        view = prompt_view(
+            payload["rows"], columns=payload.get("columns"),
+            row_count=payload.get("row_count"), truncated=bool(payload.get("truncated")),
+        )
+        shown = int(view["shown_rows"])
+        total = int(view["row_count"])
+        if shown <= 0 or shown >= total or (total, shown) in seen:
+            continue
+        seen.add((total, shown))
+        lines.append(
+            f"一共 {total} 行，这里是前 {shown} 行。如果您有想优先查看的数据，可以告诉我排序要求。"
+        )
+    return lines
+
+
+def append_detail_preview(reply: str, results: list[dict[str, Any]]) -> str:
+    extra = [line for line in detail_preview_lines(results) if line not in (reply or "")]
+    if not extra:
+        return reply
+    return (reply or "").rstrip() + "\n\n" + "\n".join(extra)
 
 
 def ensure_empty_period_opening(reply: str, line: str | None) -> str:

@@ -38,7 +38,7 @@
 - 检查：由 `scripts/check_invariants.sh` 执行。白名单分成两类。`asyncio.run(` 每个入口文件一处。`new_event_loop` 只允许专用线程那一处。`run_until_complete`、`_await`、`_background_loop` 整词匹配必须为空。注释行不算命中。白名单是允许留下的位置，不是把今天的命中抄进去。
 - 测试：一个 `TaskGroup` 里同时发起两次模型调用，重复跑几十遍，两次都返回，没有 `This event loop is already running`。两个线程同时要 MCP 的循环，拿到的是同一个 loop。
 
-`asyncio.run` 的入口：`backend/services/run_worker.py`（worker 执行协程）、`backend/contract/read.py`（命令行 `main`）、`backend/llm/client.py`（`if __name__` 脚本）。`new_event_loop` 只允许 `backend/mcp/runtime.py`。同一文件里的第二处算违反。
+`asyncio.run` 的入口：`backend/services/run_worker.py`（worker 执行协程）、`backend/services/fold_entry.py`（折叠任务；聊天那次循环在回复返回后就关掉，折叠不能留在里面）、`backend/contract/read.py`（命令行 `main`）、`backend/llm/client.py`（`if __name__` 脚本）。`new_event_loop` 只允许 `backend/mcp/runtime.py`。同一文件里的第二处算违反。
 
 ## I-2 互斥只靠数据库状态转换
 
