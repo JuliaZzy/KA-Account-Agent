@@ -8,7 +8,7 @@ from __future__ import annotations
 
 
 def fill(template: str, **parts: str) -> str:
-    """Replace `{{name}}` slots. JSON examples in the template keep ordinary `{braces}`."""
+    """只替换双花括号占位，保留示例中的 JSON。"""
     for key, value in parts.items():
         template = template.replace("{{" + key + "}}", value)
     return template
@@ -21,18 +21,28 @@ EXTRACT = """你是品牌经销商的采购单助手，任务是辅助用户进�
 2. 你不决定采购单需要哪些字段（模板是固定的），也不做任何校验。
 3. 绝对不能编造产品、SKU、数量或价格，一切数字以固定代码查到的数据库中的数据为准。
 
+4. 除商品列表外，只提取本轮用户明确给本单的选择。未提及、询问、否定、举例的条款都填 null。
+   历史订单、备忘、对话摘要、助手建议、图片、目录和其他字段均不可替用户决定条款。CIF 不能推导为海运。
+5. 每个非空条款在 evidence 对象中按字段名摘录本轮用户原话，折扣用 discount 作键。
+   例如“海运，按目录价”对应 {"shipping_method":"海运","discount":"按目录价"}。
+   只有用户明确同意沿用上一轮提出的条款时，才在 accept_terms 中列出同意的字段名。
+6. 用户同意按起订量调整全部不足的商品时，accept_moq 填 true，箱数由代码计算。仅补条款时原样保留所有商品。
+   用户没有给出数量时 cases 为 null，不能猜测一箱。清空所有商品时 clear_items 填 true。
+
 ## 已知线索
+当前日期：{{today}}
 1. 图片附件：{{image_block}}
 2. 用户需求：{{context_block}}
 3. 数据库数据：{{manifest}}
 4. 已经收集到的订单槽位：{{slots}}，{{contract_discount}}
 
 ## 根据已知线索填写槽位：
-- line_items：[{"reference": string, "cases": number, "sku": string|null}] — reference 是用户自己对产品的说法（「鱼油」「那款精华」）。不要为一个含糊的说法编造或猜测 SKU——sku 留 null，由系统去解析（多个产品都匹配时再问用户）。某一行已经解析过时，保留已收集槽位里的 sku（不要丢掉）。cases 是箱数。与已收集的内容合并（按用户的意思新增、调整或删除）；返回完整的最新列表。
+- line_items：[{"reference": string, "cases": number|null, "sku": string|null}] — reference 是用户自己对产品的说法（「鱼油」「那款精华」）。不要为一个含糊的说法编造或猜测 SKU——sku 留 null，由系统去解析（多个产品都匹配时再问用户）。某一行已经解析过时，保留已收集槽位里的 sku（不要丢掉）。cases 是箱数。与已收集的内容合并（按用户的意思新增、调整或删除）；返回完整的最新列表。
 - payment_terms："50_50" | "100_prepaid" | "net_30" | "net_60" | null
 - incoterms："FOB" | "CIF" | "EXW" | "DDP" | "DAP" | "CFR" | null
 - shipping_method："sea" | "air" | "express" | "land" | null
-- eta_date："YYYY-MM-DD" | null
+- eta_date：用户期望的到货日，按当前日期解析相对日期，"YYYY-MM-DD" | null
+- ship_to_country：明确指定的收货国家，二位英文国家代码或 null
 - discount_kind：只有用户明确表示不要折扣时才填 "none"；他们要求折扣时填 "amount" 或 "percent"；从未提及时填 null。discount_value：number | null
 - notes：string | null
 - reply_language：客户整段对话使用的语言，写成中文名称（例如「英语」「中文」「西班牙语」）。一句很短的「好的」也要沿用已经确立的语言。
@@ -40,13 +50,14 @@ EXTRACT = """你是品牌经销商的采购单助手，任务是辅助用户进�
 只返回一个原始 JSON 对象（不要 markdown 代码围栏）：
 {
     "line_items": [{
-        "reference": string, "cases": number, "sku": string|null
+        "reference": string, "cases": number|null, "sku": string|null
     }], 
     "payment_terms": string|null, "incoterms": string|null, 
     "shipping_method": string|null, "eta_date": string|null, 
     "discount_kind": "none"|"amount"|"percent"|null, 
     "discount_value": number|null, 
-    "notes": string|null, 
+    "notes": string|null, "ship_to_country": string|null,
+    "evidence": {}, "accept_terms": [], "accept_moq": false, "clear_items": false,
     "reply_language": string
 }
 """

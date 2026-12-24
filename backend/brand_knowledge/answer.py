@@ -13,7 +13,7 @@ from ..memory import attach, prompt_turns
 from ..orchestrator.prompt import FOLLOWUP
 from .rag import source_label
 
-_SKIP_HISTORY = {"(message)", "(confirm)"}
+_SKIP_HISTORY = frozenset({"(message)", "(confirm)"})
 
 
 def _followup_schema() -> dict[str, Any]:
@@ -27,25 +27,25 @@ def _followup_schema() -> dict[str, Any]:
     }
 
 
-def _prior_turns(history: list[dict[str, Any]], folded_through: int = 0) -> list[dict[str, str]]:
+def _prior_turns(
+    history: list[dict[str, Any]], folded_through: int = 0, *,
+    db: Database | None = None, run_id: str | None = None,
+) -> list[dict[str, str]]:
     turns = []
-    for message in prompt_turns(history, folded_through):
+    for message in prompt_turns(history, folded_through, db=db, run_id=run_id, skip_contents=_SKIP_HISTORY):
         role = message.get("role")
         content = str(message.get("content") or "").strip()
-        if role in ("user", "assistant") and content and content not in _SKIP_HISTORY:
+        if role in ("user", "assistant") and content:
             turns.append({"role": role, "content": content[:500]})
     return turns
 
 
 async def _search_query(
     llm: Any, text: str, history: list[dict[str, Any]], remembered: str = "", folded_through: int = 0,
+    *, db: Database | None = None, run_id: str | None = None,
 ) -> str:
-    """Standalone query for retrieval. The first turn is searched as typed.
-
-    A later turn is rewritten with the recent conversation. A failed or empty rewrite
-    falls back to the user's words so the answer still runs.
-    """
-    prior = _prior_turns(history, folded_through)
+    """首轮直接检索，追问结合最近对话改写，改写失败或为空时仍使用原问题。"""
+    prior = _prior_turns(history, folded_through, db=db, run_id=run_id)
     if not prior:
         return text
     recent = "\n".join(f"{turn['role']}: {turn['content']}" for turn in prior)
@@ -67,7 +67,7 @@ async def _search_query(
 
 
 def _with_sources(db: Database, hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Number retrieved passages and name the file. The model cites [1]; the client shows `source`."""
+    """给检索段落编号并补齐文件名，供模型按编号引用和工作台显示。"""
     named = []
     for n, hit in enumerate(hits, start=1):
         doc_id = str(hit.get("doc") or "")

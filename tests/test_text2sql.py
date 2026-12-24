@@ -262,10 +262,11 @@ def test_a_write_is_refused_and_the_order_stays(db, monkeypatch):
         {"sql": "DELETE FROM purchase_orders"},
         {"sql": "DELETE FROM purchase_orders"},
     ])
+    db.upsert_user("u-a", "dist-1", "Ada")
     result = answer_question(
         db,
         question="delete my orders", partnership_id="ps-1", brand_id="brand-1", distributor_id="dist-1",
-        session_id=db.create_session("sess-1", "ps-1")["id"],
+        session_id=db.create_session("sess-1", "ps-1", "u-a")["id"],
     )
     assert result.ok is False and result.error_type == "validation"
     assert db.po("po-1") is not None
@@ -479,6 +480,31 @@ def test_listing_all_text2sql_logs_requires_explicit_admin_mode(db):
     with pytest.raises(ValueError, match="partnership_id"):
         db.list_text2sql_logs()
     assert db.list_text2sql_logs(admin=True) == []
+
+
+def test_memory_rows_stay_with_one_person_and_shared_notes(db):
+    from backend.memory import remember
+    from backend.text2sql.text2sql import _scope_params
+
+    db.upsert_user("u-a", "dist-1", "Ada")
+    db.upsert_user("u-b", "dist-1", "Bea")
+    db.upsert_user("none", "dist-1", "同名用户")
+    remember(db, "ps-1", "这不是共享行", user_id="none")
+    remember(db, "ps-1", "Ada ships by air", user_id="u-a")
+    remember(db, "ps-1", "Bea wants pallets", user_id="u-b")
+    remember(db, "ps-1", "Warehouse closes in July")
+    ada = db.run_scoped_read(
+        "SELECT content FROM memories ORDER BY content",
+        scope_views(),
+        _scope_params("ps-1", "brand-1", "dist-1", "u-a"),
+    )
+    nobody = db.run_scoped_read(
+        "SELECT content FROM memories ORDER BY content",
+        scope_views(),
+        _scope_params("ps-1", "brand-1", "dist-1", None),
+    )
+    assert [row["content"] for row in ada] == ["Ada ships by air", "Warehouse closes in July"]
+    assert [row["content"] for row in nobody] == ["Warehouse closes in July"]
 
 
 def test_queries_run_as_the_reader_and_cannot_write_or_read_files(db):

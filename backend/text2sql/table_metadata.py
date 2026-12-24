@@ -14,17 +14,19 @@ from __future__ import annotations
 
 from typing import Any
 
-# Tables that exist in the database and must never be queried from here.
+# 查数不可访问的表。
 EXCLUDED_TABLES = frozenset({
     "sessions", "text2sql_logs", "narrative_reports", "users",
     "agent_runs", "agent_steps", "run_events", "checkpoints", "usage_records",
     "model_calls", "tool_calls", "audit_logs", "outbox_jobs", "dead_letter_jobs",
 })
-# Columns that exist on a queryable table but are not in its view.
-# `memories.user_id` is applied in the view, so one person's notes never appear for another.
+# 可查表中对视图隐藏的列。
+# 备忘视图按用户过滤，模型无须读取所有者编号。
 HIDDEN_COLUMNS = {
     "brand_documents": frozenset({"file_bytes"}),
     "memories": frozenset({"user_id"}),
+    # 订单只供查询，确认令牌不进入模型可读视图。
+    "purchase_orders": frozenset({"confirm_token"}),
     # 别名只给鉴权用，不放进查数视图。
     "brands": frozenset({"aliases"}),
 }
@@ -61,7 +63,7 @@ def _table(
 _PARTNER = "partnership_id = :partnership_id"
 _BRAND = "brand_id = :brand_id"
 
-# Join a child table back to the partnership through a parent that carries the scope key.
+# 子表通过带有合作关系编号的父表限定可见范围。
 _PO_CHILD = "public.{table} AS t JOIN public.purchase_orders AS po ON po.id = t.po_id"
 _CONTRACT_CHILD = "public.{table} AS t JOIN public.contracts AS c ON c.id = t.contract_id"
 _REPORT_CHILD = "public.{table} AS t JOIN public.sales_reports AS r ON r.id = t.report_id"
@@ -169,6 +171,7 @@ TABLES: dict[str, dict[str, Any]] = {
         "品牌工作台的默认商业条款和常驻说明。",
         {
             "brand_id": _col("text", "主键。对应 brands.id。"),
+            "explicit_terms": _col("boolean", "新版明确保存的配置。旧记录的 50_50、CIF、sea、60 天可能来自系统兜底，不能视为约定。"),
             "payment_terms": _col("text", "默认付款条件。", ["50_50", "100_prepaid", "net_30", "net_60"]),
             "incoterms": _col("text", "默认贸易术语。", ["FOB", "CIF", "EXW", "DDP", "DAP", "CFR"]),
             "shipping_method": _col("text", "默认运输方式。", ["sea", "air", "express", "land"]),
@@ -195,6 +198,9 @@ TABLES: dict[str, dict[str, Any]] = {
             "effective_from": _col("text", "协议生效的日历日 YYYY-MM-DD，或 null。"),
             "term_start_date": _col("text", "期限开始 YYYY-MM-DD，或 null。"),
             "term_end_date": _col("text", "期限结束 YYYY-MM-DD，或 null。"),
+            "payment_terms": _col("text", "合同约定的付款条件。"),
+            "incoterms": _col("text", "合同约定的贸易术语。"),
+            "shipping_method": _col("text", "合同约定的运输方式。"),
             "auto_renewal": _col("boolean", "期限是否自动续期。"),
             "exclusivity_type": _col("text", "原文所述的独家性，或 null。"),
             "territory_text": _col("text", "协议里的区域措辞。"),
@@ -367,6 +373,7 @@ TABLES: dict[str, dict[str, Any]] = {
             "payment_terms": _col("text", "这张订单怎么付款。", ["50_50", "100_prepaid", "net_30", "net_60"]),
             "incoterms": _col("text", "贸易术语。", ["FOB", "CIF", "EXW", "DDP", "DAP", "CFR"]),
             "shipping_method": _col("text", "怎么运输。", ["sea", "air", "express", "land"]),
+            "requested_date": _col("text", "用户期望到货的日历日 YYYY-MM-DD。"),
             "eta_date": _col("text", "预计到达 YYYY-MM-DD，或 null。不是时间戳。“预计几月到货”按它算。"),
             "ship_to_country": _col("text", "收货国家，ISO alpha-2。"),
             "notes": _col("text", "订单上的自由文本备注。"),
@@ -552,11 +559,11 @@ TABLES: dict[str, dict[str, Any]] = {
             "source": _col("text", "谁写的。", ["user", "chat", "system"]),
             "session_id": _col("text", "在哪场对话里记下的，或 null。"),
             "is_active": _col("boolean", "false 表示已忘掉。"),
-            "last_recalled_at": _col("timestamptz", "上次展示给工作台的时间，UTC，或 null。"),
+            "last_recalled_at": _col("timestamptz", "上次召回时间，UTC，或 null。"),
             "created_at": _col("timestamptz", "存下的时间，UTC。"),
             "updated_at": _col("timestamptz", "最后一次修改的时间，UTC。"),
         },
-        where=f"{_PARTNER} AND (:user_id = 'all' OR user_id = :user_id)",
+        where=f"{_PARTNER} AND (user_id = :user_id OR user_id IS NULL)",
     ),
 }
 

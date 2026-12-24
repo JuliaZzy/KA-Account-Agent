@@ -1,9 +1,4 @@
-"""Run a bounded observe-and-act loop over scoped business data.
-
-The model can inspect the schema, submit a SELECT, and observe errors or rows before
-deciding to retry or finish. Every submitted statement passes the SQL validator and
-the database's isolated reader role. Attempts are logged for review.
-"""
+"""模型在次数限制内查看表结构、查询和复核结果。每条查询先校验，再由隔离的只读角色执行。"""
 
 from __future__ import annotations
 
@@ -35,7 +30,7 @@ _SQL_ATTEMPTS = 3
 _MAX_INSPECTIONS = 2
 _MAX_STEPS = 10  # model calls per question; repair retries and rejected actions each cost one
 _MAX_REPAIRS = 2  # retries after the model's output could not be used
-# A scored result at or above this is kept over a newer, never-scored one: the model was satisfied.
+# 已评分结果达到阈值时，优先采用它，避免被后续未评分的结果替换。
 _ACCEPT_SCORE = 80
 _REPAIR_HINT = (
     "上一步输出不是合法的动作 JSON。只输出一个 JSON 对象，"
@@ -130,7 +125,7 @@ def _json_value(value: Any) -> Any:
     if isinstance(value, Decimal):
         return float(value)
     if isinstance(value, (bytes, memoryview)):
-        # Valid text stays text. Bytes that are not UTF-8 stay in the string via surrogates.
+        # 有效文本原样保留，无法按 UTF-8 解码的字节通过代理转义保留。
         return bytes(value).decode("utf-8", errors="surrogateescape")
     if isinstance(value, dict):
         return {str(key): _json_value(item) for key, item in value.items()}
@@ -226,11 +221,14 @@ def llm_result_view(result: QueryResult, *, max_rows: int = _MAX_ROWS) -> dict[s
     )
 
 
-def _question_text(question: str, history: list[dict[str, Any]] | None, folded_through: int = 0) -> str:
-    """The question, with the raw tail of this chat when it already has some."""
+def _question_text(
+    question: str, history: list[dict[str, Any]] | None, folded_through: int = 0, *,
+    db: Database | None = None, run_id: str | None = None,
+) -> str:
+    """将当前问题和这次会话尚未折叠的原文拼在一起。"""
     recent = "\n".join(
         f"{turn.get('role')}: {str(turn.get('content') or '')[:500]}"
-        for turn in prompt_turns(history, folded_through)
+        for turn in prompt_turns(history, folded_through, db=db, run_id=run_id)
         if turn.get("role") in ("user", "assistant") and str(turn.get("content") or "").strip()
     )
     if not recent:
@@ -266,7 +264,9 @@ async def _next_action_async(
         return chosen
     system = attach(REACT, context)
     user = json.dumps({
-        "original_question": _question_text(question, history, folded_through),
+        "original_question": _question_text(
+            question, history, folded_through, db=trace.db, run_id=trace.run_id,
+        ),
         "catalog": catalog_text(),
         "remaining": remaining,
         "required_columns": required_columns or [],
@@ -325,10 +325,10 @@ def _observation(result: QueryResult) -> dict[str, Any]:
 _RunOutcome = tuple[bool, str | None, str, list[dict[str, Any]] | None]
 
 
-def _run(db: Database, sql: str, params: dict[str, str]) -> _RunOutcome:
+def _run(db: Database, sql: str, params: dict[str, str | None]) -> _RunOutcome:
     ok, message, clean = validate(sql)
     if not ok:
-        # validate() returns no statement on failure. Repair and the log need the text the model wrote.
+        # 校验失败时没有可执行的语句，纠错与日志仍需要原文。
         return False, message, sql, None
     try:
         unlimited = unlimited_statement(sql, clean)
@@ -348,11 +348,10 @@ async def answer_question_async(
     required_columns: list[str] | None = None,
     decide: Callable[..., Any] | None = None,
 ) -> QueryResult:
-    """Inspect schema, run scoped SELECTs, and observe outcomes within fixed limits.
+    """在次数限制内查表、执行限定范围的查询并复核。
 
-    SQL runs on a worker thread. Model calls stay on the caller's event loop.
-    A successful query is retained if a later attempt fails. `reflect=False` returns
-    after the first successful query for callers that do not need semantic review.
+    查询在线程中执行，模型用当前事件循环。后续失败时保留先前的成功结果。
+    reflect=False 时第一次成功就返回。
     """
     original = (question or "").strip()[:_MAX_QUESTION]
     required = [str(column).strip() for column in (required_columns or []) if str(column).strip()]
@@ -360,6 +359,8 @@ async def answer_question_async(
         return QueryResult(False, None, [], 0, "empty question", "generation", [])
     trace = _RunTrace(db=db, run_id=run_id, step_id=step_id)
     person = await asyncio.to_thread(actor_id, db, session_id)
+    if session_id and not person:
+        raise ValueError("user_id is required")
     standing = standing_block(db, partnership_id, person) if person else ""
     context = prompt_context(standing, summary_block(summary))
     observations: list[dict[str, Any]] = []
@@ -373,7 +374,7 @@ async def answer_question_async(
     had_rows = False
     stop_reason = "steps_exhausted"
     for turn in range(1, _MAX_STEPS + 1):
-        # With an unscored success pending, one more call is allowed so the model can score or finish.
+        # 有成功但未评分的结果时，多留一次调用供模型评分或结束。
         if sql_attempts >= _SQL_ATTEMPTS and unrated is None:
             _note(observations, turn, action="run_sql",
                   error=f"sql attempt limit {_SQL_ATTEMPTS} reached; loop stopped")
@@ -479,9 +480,7 @@ async def answer_question_async(
                 entry["aggregation_required"] = _AGGREGATION_HINT
                 continue
             if latest.truncated:
-                # The statement hit the system row cap, so these rows are not the whole answer.
-                # Ask the model to aggregate or filter while it still has attempts; a cut-off
-                # result is kept as a fallback and goes out flagged `truncated` if nothing better comes.
+                # 触及行数上限时要求模型聚合或过滤。没有更好的结果时保留截断标记。
                 oversized = latest
                 if sql_attempts < _SQL_ATTEMPTS:
                     entry["too_many_rows"] = _OVERSIZED_HINT.format(n=latest.row_count)
@@ -579,8 +578,7 @@ def run_statement(
     rows = _json_rows(raw_rows) if ok and raw_rows is not None else []
     truncated = bool(getattr(raw_rows, "truncated", False)) if ok else False
     cap = system_row_cap(sql, clean) if ok else None
-    # The validator's LIMIT stops the reader one row short of seeing a 201st row, so reaching
-    # a cap the system set is the only signal that the statement itself was cut.
+    # 校验器的 LIMIT 让读取器看不到第 201 行，达到系统上限就要标记截断。
     truncated = truncated or (cap is not None and len(rows) >= cap)
     columns = list(getattr(raw_rows, "columns", []) or []) if ok else []
     if not columns and rows:
@@ -649,9 +647,9 @@ def _is_validation_error(error: str | None) -> bool:
 
 def _scope_params(
     partnership_id: str, brand_id: str, distributor_id: str, user_id: str | None = None,
-) -> dict[str, str]:
-    """Scope ids inlined into the views. `all` leaves memories unfiltered — a chat with no person."""
-    person = user_id if user_id and re.fullmatch(r"[A-Za-z0-9_\-]+", user_id) else "all"
+) -> dict[str, str | None]:
+    """没有有效用户时，备忘视图只留共享行。"""
+    person = user_id if user_id and re.fullmatch(r"[A-Za-z0-9_\-]+", user_id) else None
     return {
         "partnership_id": partnership_id,
         "brand_id": brand_id,

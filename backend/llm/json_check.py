@@ -1,7 +1,7 @@
 """输出被截断、解析不了或少了必填字段时，带着问题再问一次。
 
 围栏在解析时已经去掉。期望的形状就是调用方本来要发给模型的 JSON schema。
-查数 ReAct、品牌检索和规划器各自有自己的循环，不走这里。
+查数 ReAct、品牌检索、规划器和会话折叠各自有自己的循环，不走这里。
 次数用完还是不合格，这次模型调用标成失败，子任务把结果交给 answer，在那条子任务的事件上显示。
 整条 Run 被放弃时才写一行死信，并带上导致放弃的那次 model_call。
 """
@@ -44,7 +44,7 @@ def take_repair_recovered() -> bool:
 # 次数用完后桌面显示的那句，和计划生成失败用的是同一句。
 JSON_FAILURE_MESSAGE = "系统出错，请稍后再试。"
 _ISSUE_CAP = 20
-_SKIP_PURPOSES = frozenset({"orchestrator.plan", "brand.query", "brand.answer"})
+_SKIP_PURPOSES = frozenset({"orchestrator.plan", "brand.query", "brand.answer", "memory.fold"})
 
 
 @dataclass(frozen=True)

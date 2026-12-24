@@ -1,4 +1,4 @@
-"""Long-term notes for a partnership."""
+"""合作关系下的常驻备忘，按所有者或召回可见范围查询。"""
 
 from __future__ import annotations
 
@@ -20,13 +20,9 @@ class MemoryMixin:
 
     def memories(
         self, partnership_id: str, *, active_only: bool = True, user_id: str | None = None,
-        visible_to: str | None = None,
+        visible_to: str | None = None, limit: int | None = None,
     ) -> list[Memory]:
-        """Standing notes for a partnership.
-
-        `user_id` is that person only (the memory page). `visible_to` is that person
-        plus notes nobody owns. Another person's notes stay out.
-        """
+        """备忘页只列本人记录，召回还包括共享行。管理查询可以省略这两个筛选条件。"""
         with self.tx() as s:
             q = select(orm.Memory).where(orm.Memory.partnership_id == partnership_id)
             if user_id is not None:
@@ -35,7 +31,10 @@ class MemoryMixin:
                 q = q.where(or_(orm.Memory.user_id == visible_to, orm.Memory.user_id.is_(None)))
             if active_only:
                 q = q.where(orm.Memory.is_active.is_(True))
-            return [Memory(**_row_dict(r)) for r in s.scalars(q.order_by(orm.Memory.id.desc())).all()]
+            q = q.order_by(orm.Memory.id.desc())
+            if limit is not None:
+                q = q.limit(limit)
+            return [Memory(**_row_dict(r)) for r in s.scalars(q)]
 
     def memory(self, id: int) -> Memory | None:
         with self.tx() as s:

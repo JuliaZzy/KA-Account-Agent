@@ -726,7 +726,11 @@ async def _plan_async(
 ) -> tuple[list[SectionPlan], str]:
     recent = "\n".join(
         f"{turn['role']}: {str(turn.get('content') or '')[:500]}"
-        for turn in prompt_turns(history, folded_through)
+        for turn in prompt_turns(
+            history, folded_through,
+            db=None if trace is None else trace.db,
+            run_id=None if trace is None else trace.run_id,
+        )
         if turn.get("role") in ("user", "assistant") and str(turn.get("content") or "").strip()
     )
     user = (
@@ -1392,10 +1396,13 @@ async def _code_wizards_async(
 
 
 
-def _history(history: list[dict[str, Any]], folded_through: int) -> list[dict[str, Any]]:
+def _history(
+    history: list[dict[str, Any]], folded_through: int, *,
+    db: Database | None = None, run_id: str | None = None,
+) -> list[dict[str, Any]]:
     return [
         {"role": turn.get("role"), "content": str(turn.get("content") or "")}
-        for turn in prompt_turns(history, folded_through)
+        for turn in prompt_turns(history, folded_through, db=db, run_id=run_id)
         if turn.get("role") in ("user", "assistant")
     ]
 
@@ -1517,7 +1524,11 @@ async def _write_section_async(
     chart_notes: list[dict[str, Any]] | None = None, evidence_lines: str = "",
 ) -> tuple[str, list[str]]:
     """和 _write_section 同一段正文。模型调用在当前事件循环里等。"""
-    messages = _history(history, folded_through)
+    messages = _history(
+        history, folded_through,
+        db=None if trace is None else trace.db,
+        run_id=None if trace is None else trace.run_id,
+    )
     messages.append({
         "role": "user",
         "content": _section_payload(
@@ -1550,7 +1561,11 @@ async def _write_summary_async(
     evidence_lines: str = "",
 ) -> tuple[str, list[str]]:
     """和 _write_summary 同一段摘要。在已经跑着的事件循环里等模型。"""
-    messages = _history(history, folded_through)
+    messages = _history(
+        history, folded_through,
+        db=None if trace is None else trace.db,
+        run_id=None if trace is None else trace.run_id,
+    )
     numbered = f"\n\n## 数字编号表\n{evidence_lines.strip()}" if evidence_lines.strip() else ""
     messages.append({"role": "user", "content": f"=== 已写章节 ===\n{body}{numbered}"})
     try:

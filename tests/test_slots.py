@@ -1,13 +1,11 @@
-"""Slot merge: an omitted field is unchanged, never cleared. The first version assigned the
-extraction wholesale, so any slot the model left out silently reverted to None and the agent
-re-asked a settled question (llama3.2:3b: eta_date dropped on 3 of 4 follow-up turns)."""
+"""多轮采购省略的字段沿用已收集的值。"""
 
 from __future__ import annotations
 
 from datetime import date
 
-from backend.po.extract import normalize_slots
-from backend.po.slots import Discount, LineItemSlot, PoSlots, merge_slots, with_defaults
+from backend.po.extract import _ground_terms, normalize_slots
+from backend.po.slots import Discount, LineItemSlot, PoSlots, merge_slots, resolve_terms
 from backend.schemas import AgentSettings
 
 SETTLED = PoSlots(
@@ -34,12 +32,15 @@ def test_line_items_follow_the_turn_but_terms_survive():
     assert m.line_items == [] and m.payment_terms == "net_30"
 
 
-def test_with_defaults_fills_only_what_is_unstated():
-    t = with_defaults(PoSlots(incoterms="DDP"), AgentSettings(eta_days=10), today=date(2026, 1, 1))
-    assert (t.payment_terms, t.incoterms, t.shipping_method, t.eta_date) == ("50_50", "DDP", "sea", "2026-01-11")
+def test_resolve_terms_fills_only_what_is_unstated():
+    t = resolve_terms(PoSlots(incoterms="DDP"), AgentSettings(shipping_method="sea", eta_days=10), today=date(2026, 1, 1))
+    assert (t.payment_terms, t.incoterms, t.shipping_method, t.eta_date) == (None, "DDP", "sea", "2026-01-11")
+    assert t.sources["incoterms"] == "customer"
+    assert t.sources["shipping_method"] == "brand_settings"
+    assert t.sources["eta_date"] == "calculated"
 
 
-# --- model output is never trusted -------------------------------------------
+# 抽取结果的合法性检查
 
 def test_normalize_rejects_bad_enums_dates_and_quantities():
     s = normalize_slots({
@@ -54,7 +55,7 @@ def test_normalize_rejects_bad_enums_dates_and_quantities():
 
 def test_normalize_discount_three_states():
     assert normalize_slots({"discount_kind": None}).discount is None
-    # What the customer says is marked as theirs — it outranks a contract pre-fill.
+    # 用户明确表达的折扣单独记录来源。
     assert normalize_slots({"discount_kind": "none"}).discount == Discount(kind="none", source="customer")
     assert normalize_slots({"discount_kind": "amount", "discount_value": 50}).discount == Discount(kind="amount", value=50, source="customer")
     assert normalize_slots({"discount_kind": "percent", "discount_value": -3}).discount is None
@@ -68,3 +69,15 @@ def test_echoed_contract_rate_keeps_its_provenance():
     assert changed.discount.source == "customer" and changed.discount.value == 5
     dropped = merge_slots(prev, PoSlots(discount=Discount(kind="none", source="customer")))
     assert dropped.discount.kind == "none" and dropped.discount.source == "customer"
+
+
+def test_line_names_and_unrelated_quotes_do_not_authorize_terms():
+    slots = PoSlots(
+        line_items=[LineItemSlot(reference="Deep Sea Fish Oil", cases=1)],
+        shipping_method="sea", incoterms="CIF", payment_terms="50_50", eta_date="2030-03-01",
+        discount=Discount(kind="none"),
+    )
+    raw = {"evidence": {"shipping_method": "Sea", "discount": "一箱", "eta_date": "一箱"}}
+    _ground_terms(raw, "Deep Sea Fish Oil 一箱，不要 CIF，能优惠 50% 吗？", slots, PoSlots())
+    assert not slots.evidence
+    assert not any((slots.payment_terms, slots.shipping_method, slots.incoterms, slots.eta_date, slots.discount))

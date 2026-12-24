@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { ReportChart } from "./format";
-import { parseMarkdown, shapeProse, type Inline } from "./markdown";
+import { parseMarkdown, shapeProse, type Inline, type ListBlock } from "./markdown";
 import { ReportFigure } from "./ui";
 
 function renderInlines(parts: Inline[], keyPrefix: string, chartIds: Set<string>): ReactNode[] {
@@ -35,7 +35,25 @@ function chartOnly(lines: Inline[][], chartIds: Set<string>): boolean {
   return parts.length > 0 && parts.every((part) => part.kind === "link" && chartIds.has(part.href));
 }
 
-/** Assistant text, including a report draft, drawn as headings, tables, and charts. */
+function renderList(block: ListBlock, prefix: string, chartIds: Set<string>, lines: Inline[][]): ReactNode {
+  const Tag = block.ordered ? "ol" : "ul";
+  return (
+    <Tag key={prefix} start={block.start}>
+      {block.items.map((item, index) => {
+        lines.push(item);
+        const key = `${prefix}-${index}`;
+        return (
+          <li key={key}>
+            {renderInlines(item, key, chartIds)}
+            {block.children?.[index]?.map((child, i) => renderList(child, `${key}-${i}`, chartIds, lines))}
+          </li>
+        );
+      })}
+    </Tag>
+  );
+}
+
+/** 聊天与报告共用的正文、表格及图表。 */
 export function Markdown({ text, charts, prose }: { text: string; charts?: ReportChart[]; prose?: boolean }) {
   const blocks = parseMarkdown(prose ? shapeProse(text) : text);
   const byId = new Map<string, ReportChart>();
@@ -61,15 +79,12 @@ export function Markdown({ text, charts, prose }: { text: string; charts?: Repor
           );
         }
         if (block.kind === "list") {
-          const Tag = block.ordered ? "ol" : "ul";
-          const found = chartsIn(block.items, byId, used);
+          const lines: Inline[][] = [];
+          const list = renderList(block, String(index), chartIds, lines);
+          const found = chartsIn(lines, byId, used);
           return (
             <div key={index}>
-              <Tag>
-                {block.items.map((item, itemIndex) => (
-                  <li key={itemIndex}>{renderInlines(item, `${index}-${itemIndex}`, chartIds)}</li>
-                ))}
-              </Tag>
+              {list}
               {figures(found)}
             </div>
           );

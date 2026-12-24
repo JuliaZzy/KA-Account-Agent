@@ -1,4 +1,4 @@
-"""A submitted purchase order and its lines. Chat gathers slots; this is the row."""
+"""已提交的采购单和明细。"""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ class PurchaseOrder(BaseModel):
     payment_terms: str
     incoterms: str
     shipping_method: str
+    requested_date: str | None = None
     eta_date: str | None
     ship_to_country: str | None
     notes: str | None

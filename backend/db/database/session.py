@@ -7,12 +7,25 @@ import logging
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import case, func, or_, select, update
 
 from .. import orm
 from .support import _history_ids, _row_dict, utcnow
 
 log = logging.getLogger(__name__)
+
+
+def _fold_delay(attempt):
+    """把同一条退避曲线用于认领和失败收尾，次数再大也只生成有限个分支。"""
+    from ...memory import FOLD_BACKOFF_CAP_SECONDS, fold_backoff_seconds
+
+    cap = timedelta(seconds=FOLD_BACKOFF_CAP_SECONDS)
+    choices = []
+    count = 1
+    while (delay := fold_backoff_seconds(count)) < cap:
+        choices.append((attempt <= count, delay))
+        count += 1
+    return case(*choices, else_=cap)
 
 
 class SessionMixin:
@@ -30,11 +43,13 @@ class SessionMixin:
             row = s.get(orm.ChatSession, id)
             return _row_dict(row) if row else None
 
-    def list_sessions(self, partnership_id: str, limit: int = 50, user_id: str | None = None) -> list[dict[str, Any]]:
-        """A partnership's chats, most recently touched first (the sidebar's chat list).
+    def session_user_id(self, session_id: str) -> str | None:
+        """查数和报表只补查身份，避免为此再次读取会话全文、摘要和游标。"""
+        with self.tx() as s:
+            return s.scalar(select(orm.ChatSession.user_id).where(orm.ChatSession.id == session_id))
 
-        Pass `user_id` to see one person's chats. Omit it and every chat on the partnership comes back.
-        """
+    def list_sessions(self, partnership_id: str, limit: int = 50, user_id: str | None = None) -> list[dict[str, Any]]:
+        """侧栏按最近活动排序。指定用户时只列个人会话。"""
         with self.tx() as s:
             q = select(orm.ChatSession).where(orm.ChatSession.partnership_id == partnership_id)
             if user_id is not None:
@@ -45,7 +60,7 @@ class SessionMixin:
             return [_row_dict(r) for r in rows]
 
     def drop_session_chart(self, session_id: str, history_index: int, chart_id: str) -> None:
-        """Take one standalone chart off a saved reply. A report's own charts stay."""
+        """只删除独立图表，保留报告自带的图。"""
         chart_id = str(chart_id or "").strip()
         if not chart_id:
             raise ValueError("chart_id is required")
@@ -71,29 +86,39 @@ class SessionMixin:
                 setattr(row, k, v)
             row.updated_at = utcnow()
 
-    def claim_session_fold(self, session_id: str) -> datetime | None:
-        """窗口已过才认领。次数加一，窗口设为 max(80 秒, backoff)。没有返回值表示没占到。"""
-        from ...memory import FOLD_CLAIM_WINDOW_SECONDS, fold_backoff_seconds, unfolded_tokens
+    def claim_session_fold(
+        self, session_id: str, *, expected_through: int | None = None, expected_failures: int | None = None,
+    ) -> datetime | None:
+        """用一次条件更新占住窗口。算前缀之后游标或次数已变，就放弃这份快照。"""
+        from ...memory import FOLD_CLAIM_WINDOW_SECONDS, unfolded_tokens
 
+        chat = orm.ChatSession
+        now = utcnow()
+        attempt = chat.fold_failures + 1
+        window = func.greatest(timedelta(seconds=FOLD_CLAIM_WINDOW_SECONDS), _fold_delay(attempt))
+        claim = update(chat).where(
+            chat.id == session_id, or_(chat.fold_not_before.is_(None), chat.fold_not_before <= now),
+        )
+        if expected_through is not None:
+            claim = claim.where(chat.folded_through == expected_through)
+        if expected_failures is not None:
+            claim = claim.where(chat.fold_failures == expected_failures)
         with self.tx() as s:
-            row = s.get(orm.ChatSession, session_id, with_for_update=True)
-            if row is None:
-                return None
-            now = utcnow()
-            if row.fold_not_before is not None and row.fold_not_before > now:
-                return None
-            failures = int(row.fold_failures or 0) + 1
-            until = now + max(timedelta(seconds=FOLD_CLAIM_WINDOW_SECONDS), fold_backoff_seconds(failures))
-            row.fold_failures = failures
-            row.fold_not_before = until
-            row.updated_at = now
-            if failures >= 4:
-                history = list(row.history or [])
-                log.error(
-                    "fold still failing session_id=%s failures=%s unfolded_tokens=%s",
-                    session_id, failures, unfolded_tokens(history, int(row.folded_through or 0)),
+            row = s.execute(
+                claim.values(fold_failures=attempt, fold_not_before=now + window).returning(
+                    chat.fold_not_before, chat.fold_failures, chat.folded_through,
+                    case((chat.fold_failures >= 4, chat.history)),
                 )
-            return until
+            ).one_or_none()
+        if row is None:
+            return None
+        until, failures, cursor, history = row
+        if failures >= 4:
+            log.error(
+                "fold still failing session_id=%s failures=%s unfolded_tokens=%s",
+                session_id, failures, unfolded_tokens(history, cursor),
+            )
+        return until
 
     def hold_fold_window(self, session_id: str, *, expected_failures: int | None = None) -> datetime | None:
         """开工时只延长窗口，不缩短，也不在窗口已经被清掉之后再造一个。
@@ -102,30 +127,24 @@ class SessionMixin:
         """
         from ...memory import FOLD_CLAIM_WINDOW_SECONDS
 
+        chat = orm.ChatSession
+        hold = update(chat).where(chat.id == session_id, chat.fold_not_before.is_not(None))
+        if expected_failures is not None:
+            hold = hold.where(chat.fold_failures == expected_failures)
+        # 排队可能比认领窗口更久。只要还没被再次认领，原任务仍能开工。
+        floor = utcnow() + timedelta(seconds=FOLD_CLAIM_WINDOW_SECONDS)
         with self.tx() as s:
-            row = s.get(orm.ChatSession, session_id, with_for_update=True)
-            if row is None or row.fold_not_before is None:
-                return None
-            if expected_failures is not None and int(row.fold_failures or 0) != int(expected_failures):
-                return None
-            now = utcnow()
-            if row.fold_not_before <= now:
-                return None
-            floor = now + timedelta(seconds=FOLD_CLAIM_WINDOW_SECONDS)
-            if row.fold_not_before < floor:
-                row.fold_not_before = floor
-                row.updated_at = now
-            return row.fold_not_before
+            return s.scalar(hold.values(
+                fold_not_before=func.greatest(chat.fold_not_before, floor),
+            ).returning(chat.fold_not_before))
 
     def release_fold_claim(self, session_id: str, *, expected_not_before: datetime) -> None:
         """前缀已经不够折。窗口仍是自己开工时的值才清掉。"""
+        chat = orm.ChatSession
         with self.tx() as s:
-            row = s.get(orm.ChatSession, session_id, with_for_update=True)
-            if row is None or row.fold_not_before != expected_not_before:
-                return
-            row.fold_failures = 0
-            row.fold_not_before = None
-            row.updated_at = utcnow()
+            s.execute(update(chat).where(
+                chat.id == session_id, chat.fold_not_before == expected_not_before,
+            ).values(fold_failures=0, fold_not_before=None))
 
     def note_fold_result(
         self, session_id: str, *, folded_through: int, summary: str, failed: bool,
@@ -136,35 +155,26 @@ class SessionMixin:
         次数在认领时已经加过。失败只在窗口仍是开工时写下的值时改退避，不再加次数。
         对不上就不动次数和窗口。
         """
-        from ...memory import fold_backoff_seconds
-
-        with self.tx() as s:
-            row = s.get(orm.ChatSession, session_id, with_for_update=True)
-            if row is None or int(row.folded_through or 0) != int(expected_through):
+        chat = orm.ChatSession
+        write = update(chat).where(chat.id == session_id, chat.folded_through == expected_through)
+        if failed:
+            if expected_not_before is None:
                 return False
-            now = utcnow()
-            if failed:
-                if expected_not_before is None or row.fold_not_before != expected_not_before:
-                    return False
-                row.fold_not_before = now + fold_backoff_seconds(int(row.fold_failures or 0))
-                row.updated_at = now
-                return True
-            if folded_through > int(row.folded_through or 0):
-                row.folded_through = folded_through
-            text = summary or ""
-            if text != (row.summary or ""):
-                row.summary = text or None
-            row.fold_failures = 0
-            row.fold_not_before = None
-            row.updated_at = now
-            return True
+            write = write.where(chat.fold_not_before == expected_not_before).values(
+                fold_not_before=utcnow() + _fold_delay(chat.fold_failures),
+            )
+        elif folded_through > expected_through:
+            write = write.values(
+                folded_through=folded_through, summary=summary or None, fold_failures=0, fold_not_before=None,
+            )
+        else:
+            return False
+        # PostgreSQL 条件更新在行锁内复查游标，和追加 history 的写入互不覆盖。
+        with self.tx() as s:
+            return s.scalar(write.returning(chat.id)) is not None
 
     def delete_session(self, id: str) -> None:
-        """Remove the chat. What it filed stays: the order, the agreement, the write-up.
-
-        A memory or query log that pointed here keeps its row and loses the link.
-        The order stays because `po_id` points from the chat at the order, not the other way.
-        """
+        """只移除会话。订单、合同和报告保留，备忘和查询日志解除关联。"""
         with self.tx() as s:
             row = s.get(orm.ChatSession, id)
             if row is None:
@@ -172,12 +182,7 @@ class SessionMixin:
             s.delete(row)
 
     def purge_session(self, id: str) -> None:
-        """Remove the chat and the records it filed.
-
-        That is the order on `po_id`, agreements named in the transcript, and write-ups
-        tied to this chat. Rules derived from those agreements go with them. A memory or
-        query log keeps its row and loses the link. Another chat's records stay.
-        """
+        """删除会话及其订单、合同、规则和报告。备忘和查询日志只解除关联。"""
         with self.tx() as s:
             row = s.get(orm.ChatSession, id)
             if row is None:
@@ -194,7 +199,7 @@ class SessionMixin:
                 contracts = s.scalars(select(orm.Contract).where(orm.Contract.id.in_(contract_ids)))
                 for contract in contracts:
                     s.delete(contract)
-            # The chat points at the order. Clear that before the order row goes.
+            # 会话引用订单，删除订单前先清掉外键。
             if po_id:
                 row.po_id = None
                 s.flush()

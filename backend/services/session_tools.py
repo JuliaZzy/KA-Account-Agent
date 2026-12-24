@@ -42,7 +42,7 @@ def tools(
     images: list[str] | None = None,
     documents:list[tuple[str, bytes]] | None = None,
 ) -> ToolRegistry:
-    """Native tools, MCP and agents."""
+    """本地工具、MCP 和领域代理。"""
     images = images or []
     documents = documents or []
     bundle = load_bundle(db, session["partnership_id"], session.get("user_id"))
@@ -136,7 +136,8 @@ def _po_draft(db, llm, session, text, images, bundle):
         run_id = ctx.get("run_id") if isinstance(ctx.get("run_id"), str) else None
         step_id = ctx.get("step_id") if isinstance(ctx.get("step_id"), str) else None
         return await collect_order(
-            db, llm, session, _asked(args, text), images, bundle, 
+            # 采购条款的证据必须来自用户原话，计划中的改写不能作为依据。
+            db, llm, session, text, images, bundle,
             emit=lambda _event:None, run_id=run_id, step_id=step_id
         )
     return run
@@ -156,23 +157,18 @@ def _contract_read(db, session, documents):
     return run
 
 def _report_draft(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
-    """Catalog entry only. The worker runs this tool through execute_report."""
+    """只供注册，实际由工作进程通过 execute_report 执行。"""
     raise RuntimeError("report.draft is executed by execute_report")
 
 
 def _scope(db, partnership, text: str) -> dict[str, Any]:
-    """Whose numbers a query returns, plus any other party the user named.
-
-    The model is told to open with "I can only see X" when the user names someone else, but it
-    skips that when nothing looks wrong (the numbers come back fine, just for the wrong party).
-    Matching names against the other partnerships is deterministic, so the answer gets a field to
-    act on instead of having to notice the mismatch itself."""
+    """判断查询结果归属，并明确标出用户点名的其他合作方，避免把当前范围的数字归到别人名下。"""
     scope: dict[str, Any] = {"brand": partnership.brand_name, "distributor": partnership.distributor_name}
     own = {partnership.brand_name, partnership.distributor_name}
     named: list[str] = []
     try:
         others = db.partnerships()
-    except Exception:  # scope is advisory; never fail a query over it
+    except Exception:  # 范围提示失败不影响查询。
         others = []
     for other in others:
         for name in (other.distributor_name, other.brand_name):
@@ -222,7 +218,7 @@ def _data_query(db, llm, session, text, bundle):
             "ok": result.ok and not result.missing_columns,
             "complete": result.ok and not result.missing_columns,
             "deliver": str(args.get("deliver") or "data"),
-            # Whose numbers these are: the answer must not present them as another party's.
+            # 回复中必须明确数字所属的合作方。
             "scope": _scope(db, partnership, text),
             "chart": {"requested": asked_chart, "produced": bool(charts), "error": chart_error} if asked_chart else None,
             "charts": charts,
@@ -245,8 +241,7 @@ def _data_query(db, llm, session, text, bundle):
 
 
 def _required_columns(args: dict[str, Any]) -> list[str]:
-    # `answer` is a direct conversational result. Its columns are not a downstream handoff
-    # contract, and forcing planner-selected aliases here can reject a correct aggregate.
+    # 直接用于回复的查询不需要向下游交付指定列，强制别名会误拒正确的聚合结果。
     if str(args.get("deliver") or "data").strip().lower() == "answer":
         return []
     raw = args.get("columns", args.get("required_columns", []))
@@ -257,13 +252,15 @@ def _required_columns(args: dict[str, Any]) -> list[str]:
 
 def _brand_search(db, llm, session, text, bundle):
     async def run(args: dict[str, Any], context: dict[str, Any] | None = None) -> dict[str, Any]:
-        del context 
+        ctx = context or {}
         asked = _asked(args, text)
         folded = int(session.get("folded_through") or 0)
-        user_id = session.get("user_id")
-        standing = standing_block(db, session["partnership_id"], user_id) if user_id else ""
+        standing = standing_block(db, session["partnership_id"], session.get("user_id"))
         remembered = prompt_context(standing, summary_block(session.get("summary")))
-        query = await _search_query(llm, asked, list(session.get("history") or []), remembered, folded)
+        query = await _search_query(
+            llm, asked, list(session.get("history") or []), remembered, folded,
+            db=db, run_id=ctx.get("run_id") if isinstance(ctx.get("run_id"), str) else None,
+        )
         try:
             # 检索的 brand_id 同样只取当前会话，不取模型参数。
             hits = await isolated_sync(retrieve, query, bundle.partnership.brand_id)

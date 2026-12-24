@@ -1,10 +1,10 @@
-"""Tables for `schemas/brand.py`."""
+"""品牌及其工作台配置。"""
 
 from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Float, ForeignKey, Index, Integer, String, Text, text
+from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -30,6 +30,8 @@ class BrandAgentSettings(Base):
     __tablename__ = "brand_agent_settings"
 
     brand_id: Mapped[str] = mapped_column(ForeignKey("brands.id"), primary_key=True)
+    # 旧版保存配置时会顺带写入系统默认值，须与新版主动填写的同值区分。
+    explicit_terms: Mapped[bool | None] = mapped_column(Boolean)
     payment_terms: Mapped[str | None] = mapped_column(String(16))
     incoterms: Mapped[str | None] = mapped_column(String(8))
     shipping_method: Mapped[str | None] = mapped_column(String(16))

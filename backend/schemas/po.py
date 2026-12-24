@@ -10,13 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field
 class LineItemSlot(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    # The user's own wording ("fish oil", "the serum"). The model extracts this — it does
-    # NOT pick a SKU. Resolution + disambiguation happen in code (check.py).
+    # 保留用户说法，SKU 由代码解析，数量单位为箱。
     reference: str
-    # Number of CASES (not units).
     cases: int
-    # Resolved catalog SKU. None until code resolves `reference`; once set it persists
-    # across turns (the model keeps it) so a resolved line isn't re-searched.
     sku: str | None = None
 
 
@@ -25,10 +21,9 @@ class Discount(BaseModel):
 
     kind: Literal["none", "amount", "percent"]
     value: float | None = None
-    # Who settled it: the customer in chat, or the partnership's contract (pre-filled by
-    # code). Shown in the draft so a contract rate reads as a given, not an offer.
+    # 保留合同折扣的条款依据。
     source: Literal["customer", "contract"] | None = None
-    note: str | None = None  # e.g. "3rd container of the contract year → 5% (§5.01(b))"
+    note: str | None = None
 
     def describe(self, currency: str = "") -> str:
         if self.kind == "none":
@@ -44,19 +39,26 @@ class PoSlots(BaseModel):
     payment_terms: str | None = None
     incoterms: str | None = None
     shipping_method: str | None = None
-    eta_date: str | None = None  # YYYY-MM-DD
-    discount: Discount | None = None  # None = not settled by contract or customer yet
+    # 沿用旧会话中的字段名。用户给出的是期望日期，预计日期由系统另算。
+    eta_date: str | None = None
+    ship_to_country: str | None = None
+    proposals: dict[str, str] = Field(default_factory=dict)
+    evidence: dict[str, str] = Field(default_factory=dict)
+    discount: Discount | None = None
     notes: str | None = None
 
 
 class EffectiveTerms(BaseModel):
-    """Slots with every defaultable term filled, so the draft always shows a concrete
-    proposal. Defaults come from brand settings; anything the customer stated wins."""
+    """本次核对采用的条款和依据，供草稿、确认校验和下单共用。"""
 
-    line_items: list[LineItemSlot]
-    payment_terms: str
-    incoterms: str
-    shipping_method: str
-    eta_date: str
-    discount: Discount | None
-    notes: str | None
+    payment_terms: str | None = None
+    incoterms: str | None = None
+    shipping_method: str | None = None
+    requested_date: str | None = None
+    eta_date: str | None = None
+    ship_to_country: str | None = None
+    discount: Discount | None = None
+    notes: str | None = None
+    sources: dict[str, str] = Field(default_factory=dict)
+    evidence: dict[str, str] = Field(default_factory=dict)
+    conflicts: list[str] = Field(default_factory=list)

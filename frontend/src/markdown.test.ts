@@ -13,6 +13,25 @@ const REPORT = `## 本期情况
 `;
 
 describe("parseMarkdown", () => {
+  it("商品明细嵌入第一项，折扣是同一个有序列表的第二项", () => {
+    const reply = "1. **起订量不足**\n   - 玉米方块\n   - Life 谷物\n   - 燕麦\n   - 快熟燕麦片\n\n2. **折扣未定**";
+    for (const input of [reply, shapeProse(reply)]) {
+      const blocks = parseMarkdown(input);
+      expect(blocks).toHaveLength(1);
+      const list = blocks[0];
+      if (list.kind !== "list") throw new Error("缺少主列表");
+      expect(list.ordered).toBe(true);
+      expect(list.items).toHaveLength(2);
+      expect(list.children?.[0][0].items).toHaveLength(4);
+    }
+  });
+
+  it("被段落或独立明细打断后，保留显式起始序号", () => {
+    const blocks = parseMarkdown("1. 起订量\n- 玉米方块\n2. 折扣\n说明\n3. 到货");
+    expect(blocks[2]).toMatchObject({ kind: "list", start: 2 });
+    expect(blocks[4]).toMatchObject({ kind: "list", start: 3 });
+  });
+
   it("turns a report draft into headings, paragraphs, and a numbered list", () => {
     expect(parseMarkdown(REPORT)).toEqual([
       { kind: "heading", level: 2, inlines: [{ kind: "text", text: "本期情况" }] },

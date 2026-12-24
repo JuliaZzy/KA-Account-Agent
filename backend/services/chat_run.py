@@ -72,7 +72,8 @@ def enqueue_chat_run(
     run, _created = create_agent_run(
         db, partnership.distributor_id, user_id, RunType.CHAT, key, {
             "session_id": session["id"],
-            "message": (message or "")[:4000],
+            # 会话要回显完整原文。各模型只在组装自己的提示词时裁剪。
+            "message": message or "",
             "images": [url for url in (images or []) if isinstance(url, str)],
             "documents": filed,
             "attachments": attachments,
@@ -269,15 +270,9 @@ def _quota_scope(results: list[Any]) -> str | None:
 async def _close_over_quota(
     db: Database, llm: Any, run: dict[str, Any], session: dict[str, Any], text: str, exc: ModelBudgetExceeded,
 ) -> dict[str, Any]:
-    """Answer from finished children, or stop the run when there is nothing to say.
-
-    The closing answer is exempt from the cap. The quota sentence is not part of
-    that answer; the desk reads `quota_exhausted`.
-    """
+    """还有子任务结果时用它们回答，交给父任务统一保存，避免重复拿锁和入队。"""
     from ..orchestrator.gather import checkpoint_state, load_state
     from ..orchestrator.parent import compose_answer
-    from ..orchestrator.speak import save_reply
-    from ..turn_lock import hold_session
     from .run_worker import PermanentRunError
 
     state = load_state(latest_checkpoint(db, run["id"]))
@@ -295,10 +290,6 @@ async def _close_over_quota(
             extra={"phase": "answer_done", "answer": answer},
         ),
     )
-    extra, fields, _side = desk_from_results(results)
-    with hold_session(str(session["id"])):
-        current = db.session(str(session["id"])) or session
-        await save_reply(db, current, text, reply, extra, llm=llm, session_fields=fields, run_id=run["id"])
     return {"text": reply, "quota_exhausted": scope, "quota_message": budget_text(scope)}
 
 

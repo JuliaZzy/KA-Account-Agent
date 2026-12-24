@@ -10,8 +10,10 @@ from __future__ import annotations
 import logging
 import os
 import random
+import time
 import uuid
 
+from ..memory import FOLD_HARD_LIMIT_SECONDS, FOLD_SOFT_LIMIT_SECONDS
 from ..resilience.attempts import MAX_ATTEMPTS, MAX_RETRIES
 from .worker import celery
 
@@ -40,13 +42,14 @@ def _database():
 
 @celery.task(
     name="ka_account.fold_session", acks_late=True, max_retries=0,
-    soft_time_limit=55, time_limit=65,
+    soft_time_limit=FOLD_SOFT_LIMIT_SECONDS, time_limit=FOLD_HARD_LIMIT_SECONDS,
 )
 def fold_session(session_id: str, run_id: str | None = None, failures: int | None = None) -> None:
     """回复已经落库之后再折叠。失败留在任务里，不回到聊天那一轮。"""
+    started = time.monotonic()
     from ..services.fold_entry import run_fold
 
-    run_fold(_database(), session_id, run_id, failures)
+    run_fold(_database(), session_id, run_id, failures, started=started)
 
 
 @celery.task(name="ka_account.ping")

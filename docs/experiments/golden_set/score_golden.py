@@ -11,6 +11,7 @@ A check whose input field is missing is reported as 'n/a' (not pass) -- coverage
 月报分两层。chart_values、handoff_columns、no_data_stated、report_chapters、report_period、
 report_numbers 是硬检查，决定这题对不对。judge 不进通过数：先单独列出，等大约 20 条人工校准
 之后再决定要不要信。判分不要用写月报的那个模型。
+环比下降的百分比对上一种写法即可：带负号，或下降、降低、减少、降幅加上正数。
 Usage: python score_golden.py --cases golden_v2.jsonl --results results.jsonl
         python score_golden.py --cases ... --results ... --emit-judge judge-prompts.jsonl
 """
@@ -56,7 +57,18 @@ def close(a, b, tol_abs=None):
     if tol_abs is not None: return abs(a - b) <= tol_abs
     return abs(a - b) <= max(0.01, 0.0005 * abs(b))   # allows "约3313" for 3312.72
 
+# 环比下降常写成「下降了45.24%」「降幅为45.2%」，不带负号。金标仍是负数。
+DROP_WORDS = ("下降", "降低", "减少", "下滑", "降幅", "下跌", "跌了")
+
 def has_num(text, v, tol_abs=None): return any(close(n, v, tol_abs) for n in nums(text))
+
+def has_drop_num(text, v, tol_abs=None):
+    """负数金标：带负号的数，或下降用语旁边的正数，对上一个即可。"""
+    if has_num(text, v, tol_abs):
+        return True
+    if v < 0 and any(word in (text or "") for word in DROP_WORDS):
+        return has_num(text, abs(v), tol_abs)
+    return False
 
 def _charts(r):
     """All charts of a result, or None when the collector did not look (old `chart` field still accepted)."""
@@ -151,7 +163,20 @@ def run_check(c, r):
         return status
     if t == "numbers_present":
         if not ans: return "n/a"
-        return "pass" if all(has_num(ans, v, c.get("tol_abs")) for v in c["values"]) else "fail"
+        # any_of：列出的写法对上一个就算过。values 仍是全部都要出现。
+        if c.get("any_of"):
+            wanted = c["any_of"]
+            hit = False
+            for v in wanted:
+                if v < 0 or c.get("unsigned_drop"):
+                    # 正数备选也要带下降用语，否则「上升了45.24%」也会过。
+                    target = v if v < 0 else -abs(v)
+                    hit = hit or has_drop_num(ans, target, c.get("tol_abs"))
+                else:
+                    hit = hit or has_num(ans, v, c.get("tol_abs"))
+            return "pass" if hit else "fail"
+        match = has_drop_num if c.get("unsigned_drop") else has_num
+        return "pass" if all(match(ans, v, c.get("tol_abs")) for v in c["values"]) else "fail"
     if t == "numbers_absent":
         if not ans: return "n/a"
         if any(has_num(ans, v) for v in c["values"]): return "fail"

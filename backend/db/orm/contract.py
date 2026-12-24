@@ -1,9 +1,4 @@
-"""Tables for `schemas/contract.py`.
-
-One `contracts` row per agreement; every extraction of it is kept verbatim in
-`contract_extractions`, and the terms the agent acts on are normalized into the child
-tables below. Rules derived from a contract point back at it via `commercial_rules.contract_id`.
-"""
+"""合同及其条款。保留每一次原始抽取，业务规则通过合同编号追溯依据。"""
 
 from __future__ import annotations
 
@@ -31,6 +26,9 @@ class Contract(Base):
     effective_from: Mapped[str | None] = mapped_column(String(10))
     term_start_date: Mapped[str | None] = mapped_column(String(10))
     term_end_date: Mapped[str | None] = mapped_column(String(10))
+    payment_terms: Mapped[str | None] = mapped_column(String(16))
+    incoterms: Mapped[str | None] = mapped_column(String(8))
+    shipping_method: Mapped[str | None] = mapped_column(String(16))
     auto_renewal: Mapped[bool | None] = mapped_column(Boolean)
     exclusivity_type: Mapped[str | None] = mapped_column(String(64))
     territory_text: Mapped[str | None] = mapped_column(Text)
@@ -45,7 +43,7 @@ class Contract(Base):
 
 
 class ContractExtraction(Base):
-    """A run of the contract reader over the agreement — the raw output, verbatim."""
+    """每次读取协议的原始输出。"""
 
     __tablename__ = "contract_extractions"
 
@@ -55,7 +53,7 @@ class ContractExtraction(Base):
     confidence_score: Mapped[float | None] = mapped_column(Float)
     extraction_notes: Mapped[str | None] = mapped_column(Text)
     raw: Mapped[dict[str, Any]] = mapped_column(JSONCol)
-    # What the mapping could not place — reported, never silently dropped.
+    # 保留无法映射的条款供人工核对。
     skipped: Mapped[list[str]] = mapped_column(JSONCol, default=list)
     extracted_at: Mapped[datetime] = mapped_column(TimestampCol)
 
@@ -132,7 +130,7 @@ class ContractTerritory(Base):
 
 
 class ContractEvidence(Base):
-    """Where in the document a field came from — the quotes the reader cited."""
+    """保留合同字段在原文中的位置和引文。"""
 
     __tablename__ = "contract_evidence"
 
@@ -146,7 +144,7 @@ class ContractEvidence(Base):
 
 
 class ContractChunk(Base):
-    """Heading tree for one agreement — deterministic from `contract.chunks.split_chunks`."""
+    """由 contract.chunks.split_chunks 确定性拆分的单份协议标题树。"""
 
     __tablename__ = "contract_chunks"
     __table_args__ = (UniqueConstraint("contract_id", "chunk_id", name="uq_contract_chunk"),)

@@ -1,13 +1,6 @@
-"""Versioned model routing policy.
+"""按用途选择主模型和备用模型。策略不含密钥和提示词，llm.calls 把选择写进任务轨迹。
 
-The policy chooses a primary model and optional fallback for a model purpose. It
-does not contain secrets or prompt text; runtime decisions are written to Run
-events by ``llm.calls`` so they remain visible in the existing trace.
-
-Cheap short text uses official ``qwen3.7-flash``. Structured JSON, tools, vision,
-and longer report prose use official ``deepseek-flash``. Report scoring stays on
-Qwen first. Rewrites (``report.revise``) use DeepSeek, same as the section writer.
-There is no campus path.
+短文本和报表评分优先走千问，结构化抽取、工具、视觉、长报告正文和改写优先走 DeepSeek。
 """
 
 from __future__ import annotations
@@ -64,7 +57,7 @@ class RoutePolicy:
         return (self.primary, *self.fallbacks)
 
 
-def _cheap_text(task: str, *, max_tokens: int = 1600, max_model_calls: int = 4) -> RoutePolicy:
+def _cheap_text(task: str, *, max_tokens: int = 1600, max_model_calls: int | None = 4) -> RoutePolicy:
     return RoutePolicy(
         task=task,
         primary=QWEN_FLASH,
@@ -72,7 +65,7 @@ def _cheap_text(task: str, *, max_tokens: int = 1600, max_model_calls: int = 4) 
         max_tokens=max_tokens,
         max_model_calls=max_model_calls,
         quality_gate="response_parsed",
-        # Bad JSON goes back to the same model. A vendor failure still changes model.
+        # JSON 格式问题由调用方纠错，厂商和容量问题才换模型。
         fallback_on=(KIND_PROVIDER, KIND_CAPACITY),
     )
 
@@ -124,7 +117,8 @@ ROUTES: dict[str, RoutePolicy] = {
         quality_gate="non_empty_answer",
         fallback_on=(KIND_PROVIDER, KIND_CAPACITY),
     ),
-    "memory.fold": _cheap_text("memory.fold", max_tokens=4500),
+    # 同一次回复可能连续折多批。每批最多三次，跨批共享聊天调用次数和本用途的输出额度。
+    "memory.fold": _cheap_text("memory.fold", max_tokens=4500, max_model_calls=None),
     "contract.select": _cheap_text("contract.select"),
     "contract.reflect": _cheap_text("contract.reflect"),
     "run.answer": RoutePolicy(
@@ -137,14 +131,13 @@ ROUTES: dict[str, RoutePolicy] = {
         fallback_on=(KIND_PROVIDER, KIND_CAPACITY),
     ),
     "po.extract": _structured("po.extract"),
-    # Three classifiers on one run, each allowed a draft and two repairs.
+    # 同一任务三次分类，每次允许一次生成和两次修复。
     "po.claim": _cheap_text("po.claim", max_model_calls=9),
     # 一节一次抽取，最多三遍（read.MAX_READ_PASSES）。默认 4 次 / 1200 token
     # 会在第 5 节拒绝：家乐氏经销协议选出 10 节，前 4 节已用掉约 1179 个输出 token。
     # 24 次、12000 token 盖住首遍十几节再加两遍补读，仍低于 contract run 的 96 / 192000。
     "contract.extract": _structured("contract.extract", max_tokens=12_000, max_model_calls=24),
-    # Catch-all if a report call forgets a graded purpose. Graded caps are per purpose, not a
-    # shared 24. Writes ~7, scores ~3, rewrites ~3, optional (plan/charts/wizards) ~4–8.
+    # 报表漏写细分用途时的兜底。正文、评分、改写和可选步骤分别计算额度。
     "report": _structured("report", max_tokens=24_000, max_model_calls=26),
     "report.write": _structured("report.write", max_tokens=16_000, max_model_calls=14),
     # 只打分。改写走 report.revise，不和这次的 10 次额度混在一起。
@@ -178,14 +171,14 @@ def policy_for(
     requested_model: str = "",
     requested_provider: str = "",
 ) -> RoutePolicy | None:
-    """Return a policy for every named purpose without changing unconfigured models."""
+    """为每个有名称的用途返回策略，未配置时保留调用方指定的模型。"""
     task = str(purpose or "")
     if not task:
         return None
     policy = ROUTES.get(task)
     if policy is not None:
         return policy
-    # Unknown named purpose: keep the caller's model, fall back across official brands.
+    # 未知用途仍可回退到另一家厂商。
     fallback_by_provider = {
         "deepseek": QWEN_FLASH,
         "qwen": DEEPSEEK_FLASH,
@@ -201,9 +194,9 @@ def policy_for(
 
 
 def quality_check(policy: RoutePolicy, body: Any) -> tuple[bool, str]:
-    """Apply cheap deterministic gates before accepting a routed response."""
+    """接受响应前按路由检查基本格式。"""
     if policy.quality_gate == "response_parsed":
-        # `_interpret` already rejected malformed JSON before this function runs.
+        # 非法 JSON 已由 _interpret 拒绝。
         return True, "response_parsed"
     if policy.quality_gate == "non_empty_answer":
         return (bool(str(body or "").strip()), "non_empty_answer")
@@ -220,7 +213,7 @@ def quality_check(policy: RoutePolicy, body: Any) -> tuple[bool, str]:
             return False, "invalid_task_id"
         known = set(ids)
         for item in items:
-            # `kind` is derived from the name by code; an older plan may still carry one.
+            # 新计划从名称推导类型，旧计划可能自带类型。
             if not isinstance(item, dict) or item.get("kind") not in {None, "", "agent", "tool"}:
                 return False, "invalid_task_kind"
             if not str(item.get("name") or "").strip():
@@ -231,9 +224,7 @@ def quality_check(policy: RoutePolicy, body: Any) -> tuple[bool, str]:
             dependency_ids = [str(dep) for dep in dependencies]
             if any(dep not in known for dep in dependency_ids):
                 return False, "unknown_dependency"
-        # Cycles stay for make_plan.reject_plan → InvalidPlan(plan_cycle).
-        # Rejecting them here would fall back to another model (often an empty
-        # plan in tests) and the run would succeed without a plan_cycle failure.
+        # 依赖环交给规划器报告 plan_cycle。在这里回退可能用一份空计划掩盖错误。
         return True, "valid_task_plan"
     if policy.quality_gate == "valid_po_slots":
         if not isinstance(body, dict) or not isinstance(body.get("line_items"), list):
@@ -256,7 +247,7 @@ def route_payload(
     reason_detail: str | None = None,
     fallback_from: str | None = None,
 ) -> dict[str, Any]:
-    """Build non-sensitive trace metadata for one routing decision."""
+    """为一次路由决策构造不含敏感信息的轨迹。"""
     return {
         "route_task": policy.task,
         "policy_version": ROUTING_POLICY_VERSION,

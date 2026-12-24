@@ -1,4 +1,4 @@
-"""Purchase orders, their lines, and the events recorded against them."""
+"""采购单、明细与订单事件。"""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ class OrderMixin:
         ts = utcnow()
         with self.tx() as s:
             s.add(orm.PurchaseOrder(**po.model_dump(), created_at=ts, updated_at=ts))
-            s.flush()  # items and the snapshot reference it
+            s.flush()  # 订单明细与快照引用主表。
             s.add_all(orm.PurchaseOrderItem(po_id=po.id, **{k: i[k] for k in ("product_id", "sku", "product_name", "quantity", "case_price", "line_total", "case_pack")}) for i in items)
             if rule_snapshot:
                 s.add(orm.PoRuleEvaluation(po_id=po.id, evaluation_context="submission", submit_cycle_version=po.submit_cycle_version, snapshot=rule_snapshot, created_at=ts))
@@ -39,11 +39,19 @@ class OrderMixin:
                 q = q.where(orm.PurchaseOrder.partnership_id == partnership_id)
             return [PurchaseOrder(**_row_dict(r)) for r in s.scalars(q.order_by(orm.PurchaseOrder.created_at.desc(), orm.PurchaseOrder.po_number.desc()))]
 
-    def count_submitted_pos(self, partnership_id: str, since: date | None = None) -> int:
-        """Orders this partnership has placed (submitted_at set), optionally from a day.
+    def recent_order_terms(self, partnership_id: str) -> list[dict[str, str]]:
+        """只为当前合作关系提供最近三单的条款，供对话询问是否沿用。"""
+        po = orm.PurchaseOrder
+        with self.tx() as s:
+            query = (
+                select(po.payment_terms, po.incoterms, po.shipping_method)
+                .where(po.partnership_id == partnership_id, po.submitted_at.is_not(None), po.status != "cancelled")
+                .order_by(po.submitted_at.desc(), po.id.desc()).limit(3)
+            )
+            return [dict(row) for row in s.execute(query).mappings()]
 
-        `since` is a calendar date and the column an instant, so the bound is that day's
-        UTC midnight — the same cut the ISO-text comparison used to make lexically."""
+    def count_submitted_pos(self, partnership_id: str, since: date | None = None) -> int:
+        """按 UTC 零点计算指定日期以来已提交的订单数。"""
         with self.tx() as s:
             q = select(func.count()).select_from(orm.PurchaseOrder).where(
                 orm.PurchaseOrder.partnership_id == partnership_id, orm.PurchaseOrder.submitted_at.is_not(None),

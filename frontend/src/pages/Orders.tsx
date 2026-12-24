@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { api, withUser } from "../api";
 import { NeedPartnership, useDesk } from "../desk";
-import { money, shortDate } from "../format";
+import { money, shortDate, sourceLabels } from "../format";
 import { Badge, DataTable, Metrics, PageHead } from "../ui";
 
 type OrderItem = {
@@ -27,6 +27,7 @@ type Order = {
   items: OrderItem[];
   events: OrderEvent[];
   submitted_at: string | null;
+  requested_date?: string | null;
   eta_date: string | null;
   payment_terms: string;
   incoterms: string;
@@ -117,7 +118,7 @@ function OrdersDesk() {
                 {chosen.discount_percentage ? `${chosen.discount_percentage}%` : chosen.discount_amount ? money(cur, chosen.discount_amount) : "none"}
                 {" "}· <strong>Total</strong> {money(cur, chosen.total_amount)}
                 <br />
-                <strong>Payment</strong> {chosen.payment_terms} · <strong>Incoterms</strong> {chosen.incoterms} · <strong>Shipping</strong> {chosen.shipping_method} · <strong>ETA</strong> {chosen.eta_date || "—"} · <strong>Ship to</strong> {chosen.ship_to_country || "—"}
+                <strong>Payment</strong> {chosen.payment_terms} · <strong>Incoterms</strong> {chosen.incoterms} · <strong>Shipping</strong> {chosen.shipping_method} · {chosen.requested_date && <><strong>期望到货日</strong> {chosen.requested_date} · </>}<strong>ETA</strong> {chosen.eta_date || "—"} · <strong>Ship to</strong> {chosen.ship_to_country || "—"}
                 {chosen.notes ? <><br /><strong>Notes</strong> {chosen.notes}</> : null}
               </p>
               {(chosen.prepaid_amount || chosen.balance_paid) ? (
@@ -137,7 +138,7 @@ function OrdersDesk() {
 
 function Timeline({ order }: { order: Order }) {
   const events = [
-    ...(order.submitted_at ? [{ kind: "submitted", created_at: order.submitted_at, data: {} }] : []),
+    ...(order.submitted_at && !order.events.some(event => event.kind === "submitted") ? [{ kind: "submitted", created_at: order.submitted_at, data: {} }] : []),
     ...order.events,
   ];
   if (!events.length) return <p className="muted">Nothing yet.</p>;
@@ -145,11 +146,41 @@ function Timeline({ order }: { order: Order }) {
     <ul className="timeline">
       {events.map((event, index) => {
         const detail = Object.entries(event.data || {})
-          .filter(([, value]) => value != null && value !== "" && !(Array.isArray(value) && value.length === 0))
+          .filter(([key, value]) => !["sources", "evidence", "prices"].includes(key)
+            && value != null && value !== "" && !(Array.isArray(value) && value.length === 0))
           .map(([key, value]) => `${key} ${String(value)}`)
           .join(", ");
-        return <li key={index}><span className="mono">{shortDate(event.created_at)}</span> <strong>{event.kind}</strong>{detail ? ` — ${detail}` : ""}</li>;
+        return (
+          <li key={index}>
+            <span className="mono">{shortDate(event.created_at)}</span> <strong>{event.kind}</strong>
+            {detail ? ` — ${detail}` : ""}
+            <OrderSources data={event.data} />
+          </li>
+        );
       })}
     </ul>
+  );
+}
+
+
+function OrderSources({ data }: { data: Record<string, unknown> }) {
+  const sources = data.sources as Record<string, string> | undefined;
+  if (!sources) return null;
+  const evidence = data.evidence as Record<string, string> | undefined;
+  const prices = data.prices as Record<string, string> | undefined;
+  const labels: Record<string, string> = {
+    currency: "币种", payment_terms: "付款条件", incoterms: "贸易术语", shipping_method: "运输方式",
+    requested_date: "期望到货日", eta_date: "预计到货日", discount: "折扣", ship_to_country: "收货国家", notes: "备注",
+  };
+  return (
+    <details>
+      <summary>查看下单依据</summary>
+      {Object.entries(sources).map(([key, source]) => (
+        <div key={key}>{labels[key] ?? key} · {sourceLabels[source] ?? source} {evidence?.[key]}</div>
+      ))}
+      {Object.entries(prices ?? {}).map(([sku, source]) => (
+        <div key={sku}>{sku} · {sourceLabels[source] ?? source}</div>
+      ))}
+    </details>
   );
 }

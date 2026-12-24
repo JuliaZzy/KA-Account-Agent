@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 
 from ...llm.pricing import estimate_cost_cents
 from ...services.activity import copy_targets, tool_error_kind
-from ...services.run_names import RunStatus, StepEvent, StepStatus, StepType, ToolCallStatus
+from ...services.run_names import RunStatus, RunType, StepEvent, StepStatus, StepType, ToolCallStatus
 from .. import orm
 from .support import _row_dict, utcnow
 
@@ -144,7 +144,7 @@ class RecordMixin:
         now = utcnow()
         with self.tx() as s:
             run = self._lock_run(s, run_id)
-            # A wake that already left `waiting_for_tasks` is writing its own checkpoint.
+            # 已离开 waiting_for_tasks 的任务会自行写入检查点。
             if run is None or run.status != RunStatus.WAITING_FOR_TASKS:
                 return 0
             previous = s.scalars(
@@ -178,11 +178,7 @@ class RecordMixin:
         name: str, 
         step_input: dict[str, Any]
     ) -> dict[str, Any]:
-        """Open one iteration as `running` and append `step_started`.
-
-        None when the run is missing or is not `running`. The caller picks
-        `name` with `step_name` before this write. 
-        """
+        """普通步骤只在运行中开启。异步折叠可以在聊天收口后补记，不改变聊天状态。"""
         if step_type not in _STEP_TYPES:
             raise ValueError(f"Invalid step type: {step_type}")
         if not isinstance(name, str) or not name:
@@ -190,7 +186,13 @@ class RecordMixin:
         now = utcnow()
         with self.tx() as s:
             run = self._lock_run(s, run_id)
-            if run is None or run.status != RunStatus.RUNNING:
+            if run is None:
+                return None
+            late_fold = (
+                run.run_type == RunType.CHAT and step_type == StepType.TOOL and name == "memory.fold"
+                and run.status in (RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED)
+            )
+            if run.status != RunStatus.RUNNING and not late_fold:
                 return None
             current = s.scalar(
                 select(func.max(orm.AgentStep.step_index))
@@ -224,11 +226,9 @@ class RecordMixin:
         extra_event: str | None = None,
         extra_payload: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
-        """Close a running step. A second call returns the row and does not append again.
+        """结束步骤。重复调用返回已有记录，不重复追加事件。
 
-        `checkpoint` and `extra_event` are written in this same transaction.
-        A call that does not call a tool (unknown tool, or over the tool budget)
-        uses them so the step, the checkpoint, and `tool.failed` commit together.
+        工具不存在或额度已用完时，步骤、检查点和 tool.failed 也能在同一事务里提交。
         """
         if status not in _STEP_DONE:
             raise ValueError(f"Invalid step status: {status}")
@@ -380,10 +380,7 @@ class RecordMixin:
             return row.id
 
     def model_budget(self, run_id: str) -> dict[str, Any] | None:
-        """Caps and spend already stored for this run. None when the run is missing.
-
-        A null cap is not a limit. A refused call is not in these totals.
-        """
+        """只统计这条任务已落库的用量。被拒绝的调用不计入，空上限表示不限制。"""
         with self.tx() as s:
             run = s.get(orm.AgentRun, run_id)
             if run is None:
@@ -427,10 +424,9 @@ class RecordMixin:
         step_output: dict[str, Any] | None = None,
         step_error: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
-        """Record one finished tool call.
+        """记录一次已完成的工具调用，重放不重复写事件。步骤不属于当前任务时返回 None。
 
-        A replay does not append another tool event. None when the step is not on this run.
-        When `checkpoint` or `step_status` is set, that close happens in this same transaction.
+        传入检查点或步骤状态时，在同一事务中更新。
         """
         if status not in _TOOL_DONE:
             raise ValueError("tool call status must be succeeded or failed")

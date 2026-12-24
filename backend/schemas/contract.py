@@ -1,4 +1,4 @@
-"""What an agreement read produces: the contract, its normalized terms, and one ingestion."""
+"""合同、结构化条款和单次归档记录。"""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .brand import Incoterms, PaymentTerms, ShippingMethod
 from .catalog import CommercialRule
 
 
@@ -14,9 +15,9 @@ class ContractDiscountTier(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     position: int = 0
-    from_container: int | None = None  # 1-based; None = from the first
-    to_container: int | None = None  # inclusive; None = "and all further"
-    discount_percent: float | None = None  # 0 = list price for this band
+    from_container: int | None = None  # 从 1 开始，空值表示从第一柜开始
+    to_container: int | None = None  # 含本柜，空值表示往后全部
+    discount_percent: float | None = None  # 0 表示此档按目录价
     notes: str | None = None
 
     def covers(self, n: int) -> bool:
@@ -85,7 +86,7 @@ class ContractEvidence(BaseModel):
 
 
 class ContractChunk(BaseModel):
-    """One node from `split_chunks`, stored for reference and UI outline."""
+    """保留拆分后的章节节点，供引用和展示大纲。"""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -122,6 +123,9 @@ class Contract(BaseModel):
     effective_from: str | None = None  # YYYY-MM-DD
     term_start_date: str | None = None
     term_end_date: str | None = None
+    payment_terms: PaymentTerms | None = None
+    incoterms: Incoterms | None = None
+    shipping_method: ShippingMethod | None = None
     auto_renewal: bool | None = None
     exclusivity_type: str | None = None
     territory_text: str | None = None
@@ -131,7 +135,7 @@ class Contract(BaseModel):
 
 
 class ContractRecord(BaseModel):
-    """Contract, extraction and derived terms, plus the optional import run reference."""
+    """合同、抽取结果、派生条款及可选的导入任务引用。"""
 
     contract: Contract
     ingestion_run_id: str | None = None

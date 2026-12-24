@@ -361,8 +361,7 @@ def _take_draft(items: Any) -> ReportDraft | None:
 
 
 def _remembered(db: Database, session: dict[str, Any]) -> str:
-    user_id = actor_id(db, session["id"])
-    standing = standing_block(db, session["partnership_id"], user_id) if user_id else ""
+    standing = standing_block(db, session["partnership_id"], actor_id(db, session["id"]))
     return prompt_context(standing, summary_block(session.get("summary")))
 
 

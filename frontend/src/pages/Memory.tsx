@@ -18,7 +18,9 @@ type Memory = {
 type Bundle = { active: Memory[]; inactive: Memory[]; block: string };
 
 export function MemoryPage() {
-  return <NeedPartnership><MemoryDesk /></NeedPartnership>;
+  const { partnership, user } = useDesk();
+  // 切换身份时清掉旧列表和草稿，避免上一位用户的延迟响应覆盖当前页面。
+  return <NeedPartnership><MemoryDesk key={JSON.stringify([partnership?.id, user?.id])} /></NeedPartnership>;
 }
 
 function MemoryDesk() {

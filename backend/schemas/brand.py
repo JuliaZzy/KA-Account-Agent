@@ -11,8 +11,7 @@ Incoterms = Literal["FOB", "CIF", "EXW", "DDP", "DAP", "CFR"]
 ShippingMethod = Literal["sea", "air", "express", "land"]
 
 PAYMENT_TERMS_VALUES: tuple[str, ...] = ("50_50", "100_prepaid", "net_30", "net_60")
-# What each code means — the semantics claims.py settles money by. Spelled out wherever a
-# model might otherwise improvise ("50/50" was read back to a customer as "50% before shipment").
+# 明确预付款和尾款的支付节点，避免模型自行解释。
 PAYMENT_TERMS_LABELS: dict[str, str] = {
     "50_50": "下单时预付 50%，货到验收后再付 50% 尾款",
     "100_prepaid": "下单时 100% 预付",
@@ -23,16 +22,22 @@ INCOTERMS_VALUES: tuple[str, ...] = ("FOB", "CIF", "EXW", "DDP", "DAP", "CFR")
 SHIPPING_METHOD_VALUES: tuple[str, ...] = ("sea", "air", "express", "land")
 
 
+ORDER_TERMS = {
+    "payment_terms": PAYMENT_TERMS_VALUES,
+    "incoterms": INCOTERMS_VALUES,
+    "shipping_method": SHIPPING_METHOD_VALUES,
+}
+
+
 class AgentSettings(BaseModel):
-    """Per-brand knobs, resolved against the constants the code used before they existed —
-    a missing row and a row full of NULLs must read identically."""
+    """未明确维护的品牌条款保留空值。"""
 
     model_config = ConfigDict(extra="ignore")
 
-    payment_terms: PaymentTerms = "50_50"
-    incoterms: Incoterms = "CIF"
-    shipping_method: ShippingMethod = "sea"
-    eta_days: int = 60
+    payment_terms: PaymentTerms | None = None
+    incoterms: Incoterms | None = None
+    shipping_method: ShippingMethod | None = None
+    eta_days: int | None = None
     operating_context: str | None = None
     min_po_confidence: float = 0.0
     tone: str = "语气温暖、直接、专业。句子短。不说空话。"

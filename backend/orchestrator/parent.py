@@ -374,8 +374,7 @@ async def compose_answer(
 
 
 def _session_memory(db: Database, session: dict[str, Any]) -> str:
-    user_id = session.get("user_id")
-    standing = standing_block(db, session["partnership_id"], user_id) if user_id else ""
+    standing = standing_block(db, session["partnership_id"], session.get("user_id"))
     return prompt_context(standing, summary_block(session.get("summary")))
 
 

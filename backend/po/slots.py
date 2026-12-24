@@ -1,21 +1,4 @@
-"""代理在对话里填的固定采购单槽位模板。
-
-模板事先就是知道的——它对应创建采购单的字段——所以模型绝不决定采购单需要哪些值；
-它只把用户的消息抽进这些槽位。然后确定性的代码检查（check.py）决定这些槽位是否足够
-做成一张有效、符合规则的采购单。
-
-哪些槽位卡住对话，哪些自动用默认值：
-  - line_items ........ 必需——必须解析到目录 SKU、有价格，并通过起订量和规则。
-  - discount .......... 必须被处理——None 表示「还没有任何东西把它定下来」。
-                        合作关系的合同在第一轮下单、任何产品被点名之前就把它定下
-                        （turn.py 预填约定费率，source="contract"，抽取和回复两个模型都会被告知）。
-                        只有没有合同费率时，代理才去问（这跟钱有关）。客户随后说的
-                        （source="customer"）覆盖预填；他们说这张单按目录价时，用 {"kind": "none"}。
-  - payment_terms / incoterms / shipping_method / eta_date .... 有默认值；
-                        显示在草稿表里，由用户的确认一并认可。
-  - notes ............. 可选。
-系统字段（采购单号、货币、收货地、总额）从来不是槽位——它们是推导出来的。
-"""
+"""会话保留用户已明确的槽位。每次核对时重新读取适用条款，避免把自动预填误记为用户选择。"""
 
 from __future__ import annotations
 
@@ -26,11 +9,13 @@ from ..schemas import (
     PAYMENT_TERMS_VALUES,
     SHIPPING_METHOD_VALUES,
     AgentSettings,
+    Contract,
     Discount,
     EffectiveTerms,
     LineItemSlot,
     PoSlots,
 )
+from ..schemas.brand import ORDER_TERMS
 
 
 def empty_slots() -> PoSlots:
@@ -38,19 +23,11 @@ def empty_slots() -> PoSlots:
 
 
 def merge_slots(prev: PoSlots, nxt: PoSlots) -> PoSlots:
-    """Merge one turn's extraction over the slots already gathered.
-
-    A None scalar coming back from the model means "the customer didn't mention this
-    turn", NOT "the customer cleared it". Assigning the extraction wholesale erased any
-    field the model left out of its JSON — a settled ETA or an agreed discount would
-    vanish and the agent re-asked a question the user had already answered. Measured on
-    llama3.2:3b: eta_date dropped on 3 of 4 follow-up turns.
-
-    `line_items` is the deliberate exception: the prompt requires the model to return the
-    full up-to-date list every turn, so it is the one field a turn may legitimately shrink.
-    """
+    """省略的标量沿用之前的答复，商品列表由抽取返回完整版本。"""
     return PoSlots(
         line_items=nxt.line_items,
+        ship_to_country=nxt.ship_to_country or prev.ship_to_country,
+        evidence={**prev.evidence, **nxt.evidence},
         payment_terms=nxt.payment_terms if nxt.payment_terms is not None else prev.payment_terms,
         incoterms=nxt.incoterms if nxt.incoterms is not None else prev.incoterms,
         shipping_method=nxt.shipping_method if nxt.shipping_method is not None else prev.shipping_method,
@@ -61,9 +38,7 @@ def merge_slots(prev: PoSlots, nxt: PoSlots) -> PoSlots:
 
 
 def _merge_discount(prev: Discount | None, nxt: Discount | None) -> Discount | None:
-    """The model reads the gathered slots and tends to echo the pre-filled contract rate
-    back as if the customer had said it. Same kind and value → not a change: the contract
-    keeps the provenance (and the draft keeps saying "per contract")."""
+    """复述合同折扣时保留合同来源。"""
     if nxt is None:
         return prev
     if prev is not None and prev.source == "contract" and (nxt.kind, nxt.value) == (prev.kind, prev.value):
@@ -71,20 +46,58 @@ def _merge_discount(prev: Discount | None, nxt: Discount | None) -> Discount | N
     return nxt
 
 
-def default_eta_date(days: int, today: date | None = None) -> str:
-    return ((today or date.today()) + timedelta(days=days)).isoformat()
+TERM_NAMES = {
+    "payment_terms": "付款条件",
+    "incoterms": "国际贸易术语",
+    "shipping_method": "运输方式",
+}
 
 
-def with_defaults(slots: PoSlots, settings: AgentSettings, today: date | None = None) -> EffectiveTerms:
-    return EffectiveTerms(
-        line_items=slots.line_items,
-        payment_terms=slots.payment_terms or settings.payment_terms,
-        incoterms=slots.incoterms or settings.incoterms,
-        shipping_method=slots.shipping_method or settings.shipping_method,
-        eta_date=slots.eta_date or default_eta_date(settings.eta_days, today),
-        discount=slots.discount,
-        notes=slots.notes,
+def resolve_terms(
+    slots: PoSlots, settings: AgentSettings, today: date | None = None, *,
+    ship_to_country: str | None = None, contract: Contract | None = None,
+    citations: dict[str, str] | None = None,
+) -> EffectiveTerms:
+    """品牌设置仅补缺。客户要求和有效合同冲突时，保留双方信息供核对。"""
+    terms = EffectiveTerms(
+        requested_date=slots.eta_date, discount=slots.discount, notes=slots.notes,
+        ship_to_country=ship_to_country or slots.ship_to_country, evidence=slots.evidence.copy(),
+        sources={"currency": "partnership"},
     )
+    if terms.ship_to_country:
+        terms.sources["ship_to_country"] = "partnership" if ship_to_country else "customer"
+    if ship_to_country and slots.ship_to_country and slots.ship_to_country != ship_to_country:
+        terms.conflicts.append(f"收货国家与当前合作关系（{ship_to_country}）不一致，请核对。")
+    if terms.requested_date:
+        terms.sources["requested_date"] = "customer"
+    if terms.notes:
+        terms.sources["notes"] = "customer"
+    if terms.discount:
+        terms.sources["discount"] = terms.discount.source or "customer"
+        if terms.discount.note:
+            terms.evidence["discount"] = terms.discount.note
+    for key, allowed in ORDER_TERMS.items():
+        stated = enum_or_none(getattr(slots, key), allowed)
+        agreed = getattr(contract, key) if contract else None
+        value = stated or agreed or getattr(settings, key)
+        if not value:
+            continue
+        setattr(terms, key, value)
+        if agreed and agreed != stated and stated:
+            terms.conflicts.append(f"{TERM_NAMES[key]}要求 {stated}，合同约定 {agreed}，请核对。")
+        if agreed and value == agreed:
+            terms.sources[key] = "contract"
+            terms.evidence[key] = (citations or {}).get(key, "")
+        else:
+            terms.sources[key] = "customer" if stated else "brand_settings"
+    # 配置的履约周期只适用于对应运输方式，用户换运输方式后不能照搬。
+    if (settings.eta_days is not None and settings.eta_days >= 0 and terms.shipping_method
+            and settings.shipping_method in (None, terms.shipping_method)):
+        anchor = today or date.today()
+        terms.eta_date = (anchor + timedelta(days=settings.eta_days)).isoformat()
+        terms.sources["eta_date"] = "calculated"
+        terms.evidence["eta_date"] = f"按品牌配置，从 {anchor} 起算 {settings.eta_days} 天"
+    return terms
 
 
 def enum_or_none(value: object, allowed: tuple[str, ...]) -> str | None:
@@ -100,9 +113,8 @@ __all__ = [
     "EffectiveTerms",
     "LineItemSlot",
     "PoSlots",
-    "default_eta_date",
     "empty_slots",
     "enum_or_none",
     "merge_slots",
-    "with_defaults",
+    "resolve_terms",
 ]

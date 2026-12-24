@@ -42,6 +42,15 @@ ANSWER_BLOCKS = {
         "- 只有 `scope.user_named_other` 非空时，第一句说明只能查看当前经销商和品牌的数据，看不到点名的另一方。"
         "之后的数字必须标明属于当前范围。\n"
     ),
+    "purchase": (
+        "- 采购单以 draft 为准，只追问 gaps_detail 中本轮的缺项。条款缺失时按类别合并，用户可逐项补充。"
+        "先解决商品匹配、箱数、起订量或价格问题，下一轮再问商业条款。"
+        "有 moq_total_cases 时列出各商品当前数量和起订量，询问是否调到最低起订量，并引用调整后的总箱数。"
+        "draft.proposals 仅为最近三单一致的历史建议，可问是否沿用。备忘只可作为建议，要求用户明确说出选择。"
+        "有合同冲突时指出条款与依据。requested_date 是期望日，eta_date 是预计日，不得混淆。"
+        "total 为空只说折前小计，不能说最终金额。gathering 阶段请用户直接在对话里补充，右侧仅供查看。"
+        "仅 confirm 阶段可以请用户点击右侧确认下单。使用有序列表时，子项缩进并保持上层序号连续。\n"
+    ),
     "draft": (
         "- 采购单、合同、报表如果只是草稿，说明结果在右侧。对话里不能下单、入库或保存报表。"
         "`submitted` 为 false 就是还没下单，不要写成已经完成。\n"
@@ -57,6 +66,7 @@ def build_answer_prompt(materials: str = "") -> str:
         "empty_month": "named_period_empty" in text or "no_matching_records" in text,
         "chart": "chart" in text,
         "cross_scope": "user_named_other" in text,
+        "purchase": "gaps_detail" in text,
         "draft": "submitted" in text or "草稿" in text,
     }
     extra = "".join(ANSWER_BLOCKS[key] for key, hit in hits.items() if hit)
@@ -65,11 +75,11 @@ def build_answer_prompt(materials: str = "") -> str:
 
 # 兼容仍引用完整作答提示的地方。真正发给模型的是 build_answer_prompt。
 ANSWER = build_answer_prompt(
-    "truncated shown_rows named_period_empty no_matching_records chart user_named_other submitted 草稿"
+    "truncated shown_rows named_period_empty no_matching_records chart user_named_other submitted gaps_detail 草稿"
 )
 
 def plan_system(*, include_mcp: bool | None = None) -> str:
-    """Orchestrator PLAN system string (docs/orchestrator.md 里的 PLAN). Tool JSON from `all_schemas()`."""
+    """生成编排计划提示，工具清单来自 all_schemas()。"""
     tool_catalog = json.dumps(all_schemas(include_mcp=include_mcp), ensure_ascii=False, indent=2)
     return f"""你是品牌经销商工作台的编排器。你不跟用户聊天或查询工具，只根据现在已有的工具（包含原生 tools，agent，MCP 等）输出运行时要执行的计划。
 

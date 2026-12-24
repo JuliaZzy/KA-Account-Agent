@@ -1,4 +1,4 @@
-"""The desk's HTTP surface: the pages the web client renders, against the same database."""
+"""通过 HTTP 校验前端使用的桌面数据。"""
 
 from __future__ import annotations
 
@@ -130,8 +130,11 @@ def test_orders_include_the_submitted_day(db):
     from backend.po.submit import create_and_submit_po
     from backend.po.turn import load_bundle
 
-    bundle = load_bundle(db, "ps-1")
-    slots = PoSlots(line_items=[LineItemSlot(reference="FO-100", cases=20)], discount=Discount(kind="none"))
+    bundle = load_bundle(db, "ps-1", "u-a")
+    slots = PoSlots(
+        line_items=[LineItemSlot(reference="FO-100", cases=20)], discount=Discount(kind="none"),
+        payment_terms="net_30", incoterms="FOB", shipping_method="sea", eta_date="2030-04-01",
+    )
     check = run_code_check(slots=slots, catalog=bundle.catalog, rules=bundle.rules, partnership_id="ps-1", ship_to_country="US")
     result = create_and_submit_po(db, partnership=bundle.partnership, settings=bundle.settings, slots=slots, check=check)
     submitted_at = db.po(result.po_id).submitted_at
@@ -249,6 +252,46 @@ def test_memory_round_trip(db):
     assert c.post("/api/partnerships/ps-1/memories", json={"content": "  ", "kind": "fact"}, headers={"X-User-Id": "u-a"}).status_code == 400
 
 
+def test_memory_http_uses_the_header_and_refuses_other_people(db):
+    from backend.memory import remember
+
+    db.upsert_user("u-a", "dist-1", "Ada")
+    db.upsert_user("u-b", "dist-1", "Bea")
+    db.upsert_partnership(Partnership(
+        id="ps-other", brand_id="brand-1", distributor_id="dist-2",
+        brand_name="Brand", distributor_name="Other", ship_to_country="US", currency="USD",
+    ))
+    db.upsert_user("u-other", "dist-2", "Other")
+    c = client(db)
+    ada = c.post(
+        "/api/partnerships/ps-1/memories",
+        json={"content": "Ada ships by air", "kind": "fact", "user_id": "u-b"},
+        headers={"X-User-Id": "u-a"},
+    ).json()
+    bea = c.post(
+        "/api/partnerships/ps-1/memories",
+        json={"content": "Bea wants pallets", "kind": "fact"},
+        headers={"X-User-Id": "u-b"},
+    ).json()
+    shared = remember(db, "ps-1", "Warehouse closes in July")
+    seen = c.get("/api/partnerships/ps-1/memories", params={"user_id": "u-b"}, headers={"X-User-Id": "u-a"}).json()
+    assert [row["content"] for row in seen["active"]] == ["Ada ships by air"]
+    assert shared.content in seen["block"] and bea["content"] not in seen["block"]
+    assert db.memory(shared.id).last_recalled_at is None
+    assert c.get("/api/partnerships/ps-1/memories", params={"user_id": "u-a"}).status_code == 422
+    ignored = c.post(
+        "/api/partnerships/ps-1/memories", headers={"X-User-Id": "u-a"},
+        json={"content": "仅看头部", "user_id": ["u-b"]},
+    )
+    assert ignored.status_code == 200 and ignored.json()["user_id"] == "u-a"
+    assert c.get("/api/partnerships/ps-1/memories", headers={"X-User-Id": "u-other"}).status_code == 400
+    assert c.patch(f"/api/memories/{bea['id']}", json={"active": False}, headers={"X-User-Id": "u-a"}).status_code == 404
+    assert c.delete(f"/api/memories/{bea['id']}", headers={"X-User-Id": "u-a"}).status_code == 404
+    assert c.patch(f"/api/memories/{shared.id}", json={"active": False}, headers={"X-User-Id": "u-a"}).status_code == 404
+    assert c.delete(f"/api/memories/{shared.id}", headers={"X-User-Id": "u-a"}).status_code == 404
+    assert c.patch(f"/api/memories/{ada['id']}", json={"active": False}, headers={"X-User-Id": "u-a"}).status_code == 200
+
+
 def test_report_confirm_and_delete(db, partnership: Partnership):
     db.upsert_user("u-a", "dist-1", "Ada")
     db.upsert_partnership(Partnership(
@@ -349,3 +392,50 @@ def test_confirming_chat_drafts_files_them(db):
     }).json()
     assert again["id"] == saved["id"]
     assert len(c.get("/api/partnerships/ps-1/narratives", params={"user_id": "u-a"}).json()) == 1
+
+
+def test_purchase_draft_reload_preserves_only_supported_terms(db):
+    from backend.services.chat_run import work_chat
+
+    products = [
+        ("玉米方块", 51.99, 10), ("Life 谷物", 46.96, 5),
+        ("金脆风味燕麦", 49.97, 10), ("快熟燕麦片", 43.58, 2),
+    ]
+    for i, (name, price, minimum) in enumerate(products):
+        db.upsert_product("brand-1", Product(
+            id=f"oats-{i}", sku=f"Q-{i}", product_name_native=name, case_price=price, case_pack=1,
+            moq_units=minimum,
+        ))
+    db.upsert_user("u-a", "dist-1", "Ada")
+    db.create_session("oats", "ps-1", "u-a")
+    db.update_session("oats", title="采购", tags=[])
+    plan = {"tasks": [{"id": "p", "name": "po_agent", "input": {"message": "CIF, sea, 50_50"}, "depends_on": []}]}
+    llm = FakeLLM(json_replies=[
+        plan,
+        {"line_items": [{"reference": name, "cases": 1, "sku": None} for name, _, _ in products],
+         "incoterms": "CIF", "shipping_method": "sea", "payment_terms": "50_50", "reply_language": "中文"},
+        plan,
+        {"line_items": [], "accept_moq": True, "reply_language": "中文"},
+    ], text_reply="已整理采购草稿。")
+    http = client(db, llm)
+    params = {"user_id": "u-a"}
+
+    def turn(message):
+        opened = http.post("/api/sessions/oats/message", params=params, json={"message": message})
+        assert opened.status_code == 202
+        assert work_chat(db, llm, opened.json()["run_id"])
+        session = http.get("/api/sessions/oats", params=params).json()
+        assert session["stage"] == "gathering" and not session["confirm_token"]
+        return session["history"][-1]["order_draft"]
+
+    first = turn("我要采购玉米方块、Life 谷物、金脆风味燕麦、快熟燕麦片各一箱")
+    assert first["subtotal"] == 192.50 and first["total"] is None
+    assert not any(first[k] for k in ("payment_terms", "shipping_method", "incoterms", "eta_date"))
+    assert [gap["kind"] for gap in first["gaps"]] == ["below_moq"] * 4
+    answer = llm.calls[-1]
+    assert "只追问 gaps_detail" in answer["system"]
+    assert '"moq_total_cases": 27' in answer["messages"][-1]["content"]
+    second = turn("好的，就按最低起订量来")
+    assert [row["cases"] for row in second["lines"]] == [10, 5, 10, 2]
+    assert len(second["gaps"]) == 5
+    assert not db.list_pos()

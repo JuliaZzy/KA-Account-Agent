@@ -1,4 +1,4 @@
-"""Brands, distributors, users, partnerships, products, and the shared catalog."""
+"""品牌、经销商、用户、合作关系、产品及共享目录。"""
 
 from __future__ import annotations
 
@@ -50,8 +50,7 @@ class BrandMixin:
             self._upsert(s, orm.User, id, {"id": id, "distributor_id": distributor_id, "name": name})
 
     def upsert_partnership(self, p: Partnership) -> None:
-        """Creates the brand and distributor rows from the names on the model when they
-        don't exist yet, so a partnership can be written from one record."""
+        """品牌或经销商尚未建档时，按合作关系中的名称一并创建。"""
         with self.tx() as s:
             if s.get(orm.Brand, p.brand_id) is None:
                 self._upsert(s, orm.Brand, p.brand_id, {"id": p.brand_id, "name": p.brand_name, "preferred_currency": p.currency})
@@ -63,9 +62,9 @@ class BrandMixin:
         self.upsert_products(brand_id, [p])
 
     def upsert_products(self, brand_id: str, products: list[Product]) -> None:
-        """One transaction for a batch of products."""
+        """整批商品在同一事务内写入。"""
         with self.tx() as s:
-            # Load the existing rows up front so `_upsert`'s get() is an identity-map hit, not a query each.
+            # 提前加载，避免逐条查询。
             s.scalars(select(orm.Product).where(orm.Product.id.in_([p.id for p in products]))).all()
             for p in products:
                 self._upsert(s, orm.Product, p.id, {**p.model_dump(), "brand_id": brand_id})
@@ -76,7 +75,7 @@ class BrandMixin:
 
     def put_settings(self, brand_id: str, settings: AgentSettings) -> None:
         with self.tx() as s:
-            self._upsert(s, orm.BrandAgentSettings, brand_id, {**settings.model_dump(), "brand_id": brand_id})
+            self._upsert(s, orm.BrandAgentSettings, brand_id, {**settings.model_dump(), "brand_id": brand_id, "explicit_terms": True})
 
     def products(self, brand_id: str) -> list[Product]:
         with self.tx() as s:
@@ -84,10 +83,7 @@ class BrandMixin:
             return [Product(**_row_dict(r)) for r in rows]
 
     def product_names(self, brand_id: str, skus: list[str]) -> dict[str, str]:
-        """Native name, else English, for these SKUs on this brand. Unknown SKUs are omitted.
-
-        The catalog is large, so this looks up the given SKUs instead of loading every product.
-        """
+        """按品牌和指定 SKU 查本地名，缺失时用英文名。省略未知 SKU，避免加载整个目录。"""
         wanted = list(dict.fromkeys(sku.strip() for sku in skus if isinstance(sku, str) and sku.strip()))
         if not wanted:
             return {}
@@ -216,16 +212,18 @@ class BrandMixin:
         with self.tx() as s:
             row = s.get(orm.BrandAgentSettings, brand_id)
             d = _row_dict(row) if row else {}
+            if not d.get("explicit_terms"):
+                # 老版本全量写入内置值，只有偏离旧默认的字段可以确认经过维护。
+                legacy = {"payment_terms": "50_50", "incoterms": "CIF", "shipping_method": "sea", "eta_days": 60}
+                for key, default in legacy.items():
+                    if d.get(key) == default:
+                        d.pop(key)
             return AgentSettings(**{k: v for k, v in d.items() if v is not None and k != "brand_id"})
 
     def replace_catalog(self, brands: Iterable[dict[str, Any]], products: Iterable[dict[str, Any]]) -> dict[str, int]:
-        """Make the product table exactly `products`, in one transaction.
+        """在同一事务内用 COPY 和临时表批量同步商品，避免逐行构造对象。
 
-        Hundreds of thousands of rows, so it goes through COPY into a staging table and one
-        upsert rather than an ORM object per row. Only brands some product belongs to are
-        written, upserted and never deleted — they carry partnerships, rules and settings.
-        A product missing from the new load is deleted, unless an order line points at it:
-        an order keeps its product."""
+        品牌还关联合作关系、规则和配置，只更新不删除。已被订单引用的商品也保留。"""
         product_cols = [c.key for c in orm.Product.__table__.columns if c.key not in ("created_at", "updated_at")]
         json_cols = {c.key for c in orm.Product.__table__.columns if isinstance(c.type, JSONB)}
         cols = ", ".join(product_cols)
@@ -233,8 +231,7 @@ class BrandMixin:
         raw = self.engine.raw_connection()
         try:
             with raw.cursor() as cur:
-                # CREATE TABLE AS copies the column types but none of the NOT NULLs, which the
-                # timestamps would trip over: those are stamped on the way out of staging.
+                # 暂存表只复制列类型，写回目标表时再填时间戳。
                 cur.execute("CREATE TEMP TABLE stage_brands ON COMMIT DROP AS SELECT id, name, preferred_currency FROM brands WITH NO DATA")
                 with cur.copy("COPY stage_brands (id, name, preferred_currency) FROM STDIN") as cp:
                     for b in brands:
@@ -294,8 +291,7 @@ class BrandMixin:
         self, query: str | None = None, *, brand: str | None = None, category: str | None = None,
         status: str | None = None, limit: int = 100, offset: int = 0,
     ) -> tuple[list[dict[str, Any]], int]:
-        """One page of the catalog across all brands, with the total the filters match.
-        `query` is a substring of the SKU or either name; `brand` a substring of the brand name."""
+        """跨品牌目录分页并返回命中总数。可按 SKU、两种品名或品牌名称进行子串匹配。"""
         where = self._catalog_where(query, brand, category, status)
         joined = select(orm.Product, orm.Brand.name).join(orm.Brand, orm.Brand.id == orm.Product.brand_id).where(*where)
         with self.tx() as s:
@@ -308,7 +304,7 @@ class BrandMixin:
     def catalog_stats(
         self, query: str | None = None, *, brand: str | None = None, category: str | None = None, status: str | None = None,
     ) -> dict[str, Any]:
-        """Counts for the same filters as `search_catalog`: products per status, brands, categories."""
+        """沿用目录查询条件，按商品状态、品牌和品类统计。"""
         where = self._catalog_where(query, brand, category, status)
         base = select(orm.Product.product_status, orm.Product.brand_id, orm.Product.category).join(
             orm.Brand, orm.Brand.id == orm.Product.brand_id,

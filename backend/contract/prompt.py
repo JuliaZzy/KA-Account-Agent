@@ -8,6 +8,11 @@ FORM_FIELDS = """抽取表（最终写入数据库的内容）。只根据文本
 标量：
 - contract_type — 例如 distribution_agreement、supply_agreement
 - effective_date、term_start_date、term_end_date — YYYY-MM-DD
+- payment_terms — 50_50（下单预付一半，验收付尾款）、100_prepaid（全额预付）、net_30 或 net_60（收货后 30 或 60 天付款）
+- incoterms — FOB、CIF、EXW、DDP、DAP 或 CFR
+- shipping_method — sea、air、express 或 land
+以上三项仅取明确、无条件且适用于本协议全部订单的约定，逐项附上同名 field_evidence 原文。
+不得从贸易术语推测运输方式。未约定、有多种选项、语义不完全一致时留空。
 - auto_renewal — 布尔值
 - exclusivity_type — 例如 exclusive、non_exclusive
 - territory_text — 区域措辞的自由文本
@@ -37,7 +42,7 @@ FORM_RULES = """抄写规则（每一步都适用）：
 
 SELECT = f"""你选择要读哪些块。用户消息是一份协议的完整大纲：每一节，包括嵌套的。每一条都有 id、number、title、path 和 has_children。`title` 是标题措辞（短标题，或这一行太长、没能存成标题时的标题句）。按这句措辞匹配，不要只按编号。后面的正文不在大纲里——后续只会加载你点名的 id。
 
-把标题和路径对上下面的表单字段（订货 / MOQ / Minimum order、折扣 / Discount、区域 / Territory、期限 / Term、价格 / Price，以及双方和日期所在的序言）。可以直接点名一个嵌套块（path 为「第二条 / 2.1」），而不必点它的父级。
+把标题和路径对上下面的表单字段（订货 / MOQ / Minimum order、折扣 / Discount、区域 / Territory、期限 / Term、价格 / Price、付款 / Payment、交付 / Delivery、运输 / Shipping，以及双方和日期所在的序言）。可以直接点名一个嵌套块（path 为「第二条 / 2.1」），而不必点它的父级。
 
 {FORM_FIELDS}
 

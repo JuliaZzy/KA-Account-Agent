@@ -42,6 +42,7 @@ from ..schemas import (
     ContractTerms,
     ContractTerritory,
 )
+from ..schemas.brand import ORDER_TERMS
 
 MONEY_UNITS = ("usd", "eur", "cny", "gbp", "sek", "$", "€", "amount", "value")
 UNIT_UNITS = ("", "unit", "units", "pcs", "pieces", "piece")
@@ -65,7 +66,7 @@ def _str(v: Any) -> str | None:
     return s or None
 
 
-# --- extraction → normalized terms -------------------------------------------------
+# 将抽取结果转换为标准条款
 
 def _discount_rules(extraction: dict[str, Any], skipped: list[str]) -> list[ContractDiscountRule]:
     out: list[ContractDiscountRule] = []
@@ -149,10 +150,10 @@ def terms_from_extraction(extraction: dict[str, Any]) -> tuple[ContractTerms, li
     return terms, skipped
 
 
-# --- normalized terms → PO gate ------------------------------------------------------
+# 从条款派生采购校验规则
 
 def derive_rules(terms: ContractTerms, *, partnership_id: str | None, contract_label: str = "contract") -> tuple[list[CommercialRule], dict[str, int], list[str]]:
-    """Rules + per-SKU MOQs the PO code-check enforces. Returns (rules, sku→moq_units, skipped)."""
+    """返回采购校验所用的规则、各 SKU 最低件数和跳过的条款。"""
     rules: list[CommercialRule] = []
     moq_units: dict[str, int] = {}
     skipped: list[str] = []
@@ -179,7 +180,7 @@ def derive_rules(terms: ContractTerms, *, partnership_id: str | None, contract_l
 
     best = [r.max_percent for r in terms.discount_rules if r.max_percent is not None]
     if best:
-        # A discount beyond what the contract grants is not the distributor's to take.
+        # 超过合同最高折扣时必须审批。
         best_pct = max(best)
         rules.append(rule("discount_approval", f"Discount above contract maximum {best_pct:g}% needs approval", {"threshold_pct": best_pct + 0.01}, "approval_required"))
     return rules, moq_units, skipped
@@ -190,11 +191,17 @@ def record_from_extraction(
     title: str | None = None, file_name: str | None = None, file_sha256: str | None = None, model: str | None = None,
     chunks: list[ContractChunk] | None = None,
 ) -> ContractRecord:
-    """Pure: the full record one ingestion writes. Nothing here touches the database."""
+    """构建单次归档记录，写库由调用方负责。"""
     terms, skipped = terms_from_extraction(extraction)
     cid = contract_id or f"ct_{uuid.uuid4().hex[:12]}"
     rules, moq_units, more_skipped = derive_rules(terms, partnership_id=partnership_id, contract_label=title or "contract")
+    evidence_keys = {item.field for item in terms.evidence}
+    commercial = {
+        key: extraction[key] for key, allowed in ORDER_TERMS.items()
+        if key in evidence_keys and extraction.get(key) in allowed
+    }
     contract = Contract(
+        **commercial,
         id=cid, brand_id=brand_id, partnership_id=partnership_id, title=title, file_name=file_name, file_sha256=file_sha256,
         contract_type=_str(extraction.get("contract_type")),
         effective_from=_str(extraction.get("effective_date")) or _str(extraction.get("term_start_date")),
@@ -212,13 +219,13 @@ def record_from_extraction(
 
 
 def ingest_extraction(db: Database, extraction: dict[str, Any], *, brand_id: str, partnership_id: str, **meta: Any) -> ContractRecord:
-    """Build the record and write it in one transaction. Returns what was written."""
+    """在同一事务中保存合同及条款。"""
     rec = record_from_extraction(extraction, brand_id=brand_id, partnership_id=partnership_id, **meta)
     db.save_contract(rec)
     return rec
 
 
-# --- the discount the next order gets -------------------------------------------------
+# 下一单适用的折扣
 
 @dataclass(frozen=True)
 class ContractDiscount:
@@ -237,10 +244,8 @@ class ContractDiscount:
 
 
 def _period_start(contract: Contract, applies_per: str | None, today: date) -> date:
-    """When the current counting period began. Contract years roll over on the anniversary
-    of the effective date; calendar years on 1 January; anything else counts from the start."""
-    # The first two are calendar dates on the agreement; `created_at` is an instant, and
-    # only a fallback for a contract that never said when it takes effect.
+    """合同年从生效周年日起算，自然年从元旦起算，其他周期从合同开始起算。"""
+    # 优先用合同日历日期，未注明生效时间时才用归档时刻。
     stated = contract.effective_from or contract.term_start_date
     anchor_date = date.fromisoformat(stated) if stated else (contract.created_at.date() if contract.created_at else today)
     per = (applies_per or "").lower()
@@ -255,21 +260,30 @@ def _period_start(contract: Contract, applies_per: str | None, today: date) -> d
 def _anniversary(anchor: date, year: int) -> date:
     try:
         return anchor.replace(year=year)
-    except ValueError:  # 29 February
+    except ValueError:  # 闰日按二月末处理
         return anchor.replace(year=year, day=28)
 
 
-def contract_discount_for_next_order(db: Database, partnership_id: str, today: date | None = None) -> ContractDiscount | None:
-    """The tier the partnership's active contract grants the order about to be placed, or
-    None when the contract doesn't settle it (no contract, no sequence-based tiers).
-
-    ASSUMPTION: one submitted purchase order = one container. That is how this brand's
-    distributors order (a PO is a container load); if a partnership ships several POs per
-    container the count overstates the tier, so the approval threshold (max tier) still
-    caps what can be taken without a person looking.
-    """
-    today = today or date.today()
+def applicable_contract(db: Database, partnership_id: str, today: date) -> Contract | None:
+    """只采用已归档、属于本合作关系且在有效期内的协议。"""
     contract = db.active_contract(partnership_id)
+    if not contract:
+        return None
+    try:
+        for start in (contract.effective_from, contract.term_start_date):
+            if start and date.fromisoformat(start) > today:
+                return None
+        if contract.term_end_date and date.fromisoformat(contract.term_end_date) < today:
+            return None
+    except ValueError:
+        return None
+    return contract
+
+
+def contract_discount_for_next_order(db: Database, partnership_id: str, today: date | None = None) -> ContractDiscount | None:
+    """按一单一柜确定下一档折扣，缺少可用阶梯时留空。"""
+    today = today or date.today()
+    contract = applicable_contract(db, partnership_id, today)
     if not contract:
         return None
     for rule in db.contract_discount_rules(contract.id):
@@ -287,7 +301,7 @@ def contract_discount_for_next_order(db: Database, partnership_id: str, today: d
     return None
 
 
-# --- CLI ----------------------------------------------------------------------------------
+# 命令行入口
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Store a contract extraction and derive PO rules from it.")

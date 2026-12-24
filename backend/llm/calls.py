@@ -41,7 +41,7 @@ from ..resilience import (
 from ..resilience.decision import RecoveryContext, decide
 from ..run_policy import RunStopped
 from ..services.entry_guard import acquire_model, org_budget
-from ..services.run_execution import check_run_control
+from ..services.run_execution import TERMINAL, check_run_control
 from ..services.run_names import EntryErrorCode, StepEvent, StepStatus
 from .client import VENDORS, client_for
 from .json_check import repair_json_async
@@ -64,7 +64,7 @@ QWEN_PLAN = "qwen3.7-flash"
 Kind = Literal["chat_completion", "response"]
 Expect = Literal["json", "text", "tools"]
 Brand = Literal["deepseek", "qwen", "fake"]
-# Official OpenAI-compatible APIs reject dots. Internal names keep them (`po.draft`).
+# 厂商接口不接受点号，内部工具名仍保留点号。
 _VENDOR_TOOL_NAME = re.compile(r"^[a-zA-Z0-9_-]+$")
 
 
@@ -363,6 +363,9 @@ async def _call_deepseek(
         if stream:
             kwargs["stream"] = True
             kwargs["stream_options"] = {"include_usage": True}
+        if _call_limits.get() is not None:
+            # 同步请求进线程后无法靠取消协程停下，传输超时也要服从折叠的剩余时间。
+            kwargs["timeout"] = deepseek_total_timeout_seconds()
         return client.chat_completion(**kwargs)
 
     async def _consume(resp: Any) -> Any:
@@ -413,45 +416,55 @@ def _qwen_schema(schema: dict[str, Any] | None) -> dict[str, Any] | None:
     }
 
 
-_call_timeout_cap: contextvars.ContextVar[float | None] = contextvars.ContextVar(
-    "ka_call_timeout_cap", default=None,
+@dataclass
+class _CallLimits:
+    seconds: float
+    deadline: float | None
+    calls_left: int | None
+
+
+_call_limits: contextvars.ContextVar[_CallLimits | None] = contextvars.ContextVar(
+    "ka_call_limits", default=None,
 )
 
 
 @contextlib.contextmanager
-def bound_call_timeout(seconds: float):
-    """这次调用的厂商超时不超过 seconds。折叠用它把单次调用限制在剩余截止时间内。"""
-    token = _call_timeout_cap.set(seconds)
+def bound_call_timeout(seconds: float, *, deadline: float | None = None, max_calls: int | None = None):
+    """同一批折叠的首次、回退和纠错共享时限和次数。每个候选开工时重新算余量。"""
+    token = _call_limits.set(_CallLimits(seconds, deadline, max_calls))
     try:
         yield
     finally:
-        _call_timeout_cap.reset(token)
+        _call_limits.reset(token)
 
 
 def _capped_timeout(default: float) -> float:
-    cap = _call_timeout_cap.get()
-    if cap is None:
+    limits = _call_limits.get()
+    if limits is None:
         return default
-    return min(default, max(cap, 0.01))
+    cap = min(default, limits.seconds)
+    if limits.deadline is not None:
+        cap = min(cap, max(0.0, limits.deadline - time.monotonic()))
+    return cap
 
 
 def qwen_total_timeout_seconds() -> float:
-    """Ceiling for one Qwen call, first byte to last chunk. Normal calls take 2-6s."""
+    """千问单次调用的总时限，包含流式输出。"""
     return _capped_timeout(_env_seconds("KA_ACCOUNT_QWEN_TIMEOUT_SECONDS", 30.0))
 
 
 def qwen_chunk_idle_seconds() -> float:
-    """Longest silence tolerated between two stream chunks once the stream has started."""
+    """千问流式输出相邻两段之间的最长等待时间。"""
     return _env_seconds("KA_ACCOUNT_QWEN_CHUNK_IDLE_SECONDS", 10.0)
 
 
 def deepseek_total_timeout_seconds() -> float:
-    """Ceiling for one DeepSeek call. B1 saw a 30.2s extract with the SDK at 7200s."""
+    """DeepSeek 单次调用的总时限。"""
     return _capped_timeout(_env_seconds("KA_ACCOUNT_DEEPSEEK_TIMEOUT_SECONDS", 30.0))
 
 
 def deepseek_chunk_idle_seconds() -> float:
-    """Longest silence tolerated between two stream chunks once the stream has started."""
+    """DeepSeek 流式输出相邻两段之间的最长等待时间。"""
     return _env_seconds("KA_ACCOUNT_DEEPSEEK_CHUNK_IDLE_SECONDS", 10.0)
 
 
@@ -479,7 +492,7 @@ async def _with_idle_timeout(stream: Any, idle_seconds: float) -> Any:
     finally:
         close = getattr(iterator, "aclose", None)
         if close is not None:
-            # Best effort: the error that ended the stream matters more than a failed close.
+            # 关闭失败时保留导致流中断的原始错误。
             with contextlib.suppress(Exception):
                 await close()
 
@@ -550,13 +563,10 @@ async def _call_qwen(
             if thinking:
                 kwargs["extra_body"] = thinking
             resp = client.chat_completion(**kwargs)
-        # Real QwenClient methods are async; sync test doubles return the body directly.
+        # 千问客户端返回协程，同步替身直接返回响应体。
         if inspect.isawaitable(resp):
             resp = await resp
-        # The stream must be consumed on the loop that created it: a later asyncio.run
-        # would close that loop and make the generator unusable. Chunks are fed to the
-        # assembler as they arrive so `on_text` (live reply_updated) fires during the
-        # stream, not after it ends.
+        # 在创建流的事件循环里逐段消费，才能及时推送回复，也不会提前关闭生成器。
         if stream and (
             inspect.isasyncgen(resp)
             or (hasattr(resp, "__aiter__") and not hasattr(resp, "__iter__"))
@@ -572,9 +582,7 @@ async def _call_qwen(
         return resp
 
     del temperature
-    # The SDK client's own timeout is 7200s, so without this a stalled call can run for
-    # over a minute (A3 saw 71s) before the fallback model gets a chance. TimeoutError
-    # is classified as a retryable `timeout` ProviderError, which routing falls back on.
+    # 千问客户端默认超时很长，在厂商边界设限才能及时回退。
     async with _vendor_limit("qwen"):
         return await asyncio.wait_for(_run(), timeout=qwen_total_timeout_seconds())
 
@@ -837,7 +845,7 @@ async def _invoke(
     client: Any,
     on_text: Callable[[str], None] | None = None,
 ) -> _Transport:
-    """One vendor call. Tests replace this; the ledger in `call_model_async` still runs."""
+    """向厂商发起一次请求。测试替换这一层，保留外层的用量记录。"""
     stream = on_text is not None and kind == "chat_completion"
     alias: dict[str, str] = {}
     if not isinstance(client, VENDORS):
@@ -868,7 +876,7 @@ async def _invoke(
     if isinstance(response, _Assembled):
         return _Transport(response=response.response, client=client, tool_alias=alias)
     if stream and _is_async_stream(response):
-        # Drain on this loop. The assembler below does the same for a sync stream.
+        # 在当前循环消费异步流，同步流由下面的组装器处理。
         assembler = _StreamAssembler(on_text) if on_text is not None else None
         folded: list[Any] = []
         async for item in response:
@@ -989,7 +997,9 @@ def _budget(
     spend = db.model_budget(run_id)
     if spend is None:
         return None
-    check_run_control(spend)
+    # 已收口的聊天仍给折叠提供账本和额度。运行中的任务保留取消和截止检查。
+    if purpose != "memory.fold" or spend.get("status") not in TERMINAL:
+        check_run_control(spend)
     if purpose == "orchestrator.answer":
         return _Ledger(
             db=db, run_id=run_id, step_id=step_id, org_id=spend["org_id"],
@@ -1288,18 +1298,14 @@ async def _call_model_once(
     run_id: str | None = None,
     step_id: str | None = None,
 ) -> ModelResult:
-    """Call one model and, when a run is passed, write its row, usage, and events.
+    """调用一个模型，按需保存调用、用量和事件。
 
-    `brand` selects the vendor client. A test double is used as given. Over
-    `max_model_calls` or `max_tokens` the vendor is not called. The result's
-    `error` is `COST_BUDGET_EXCEEDED`. A null cap does not block the call.
-    A full provider gate raises `ModelCapacityExceeded` so the worker can
-    requeue the run instead of turning an empty model result into an answer.
+    超过额度返回 COST_BUDGET_EXCEEDED。厂商并发已满时抛出 ModelCapacityExceeded，
+    让 worker 重新排队，避免把空结果写成回复。
     """
     if not str(model_name or "").strip():
         raise ValueError("model is required")
 
-    # 传入 message，model，是否 over budget or rare limit
     messages = list(messages or [])
     used = client_for(brand, client)
     try:
@@ -1388,7 +1394,7 @@ async def _call_model_once_open(
     def emit(text: str, *, reasoning: str | None = None) -> None:
         _emit_text(on_text, text, generation_id, reasoning)
 
-    # 调用模型。连接或 TLS 失败先换一次新请求，再记入熔断。
+    # 一般请求的连接或 TLS 失败先重连一次。折叠的次数有限，直接交给路由决定是否回退。
     carried = None
     try:
         for attempt in (1, 2):
@@ -1413,7 +1419,7 @@ async def _call_model_once_open(
             except Exception as exc:
                 error = _transport_error(exc, brand=brand, model_name=model_name, client=used)
                 phase, _chain = _network_detail(error)
-                if attempt == 1 and phase in {"connect", "tls"}:
+                if purpose != "memory.fold" and attempt == 1 and phase in {"connect", "tls"}:
                     log.info(
                         "model.connect_retry trace_id=%s model=%s phase=%s",
                         None if ledger is None else ledger.trace_id, model_name, phase,
@@ -1529,7 +1535,7 @@ async def _call_model_once_open(
 
 
 def _route_event(db: Any | None, run_id: str | None, event_type: str, payload: dict[str, Any]) -> None:
-    """Write routing metadata through the existing run trace when available."""
+    """有任务轨迹时把路由信息写进去。"""
     if db is None or not run_id:
         return
     spend = db.model_budget(run_id)
@@ -1543,7 +1549,7 @@ def _route_event(db: Any | None, run_id: str | None, event_type: str, payload: d
 
 
 def _route_budget_exceeded(db: Any | None, run_id: str | None, policy: Any) -> bool:
-    """Enforce route-local caps. Quality-gate failures are not accepted calls."""
+    """按用途核算已完成的输出用量。未通过质量检查的调用不占成功次数。"""
     if db is None or not run_id:
         return False
     spend = db.model_budget(run_id)
@@ -1573,7 +1579,7 @@ def _route_budget_exceeded(db: Any | None, run_id: str | None, policy: Any) -> b
 
 
 async def call_model_async(*args: Any, **kwargs: Any) -> ModelResult:
-    """Select a versioned route, record it in the trace, and fall back on transient errors."""
+    """按路由策略选择候选，记录轨迹，交给统一错误策略判断是否回退。"""
     from .context import fill_call_kwargs
 
     kwargs = fill_call_kwargs(kwargs)
@@ -1590,8 +1596,15 @@ async def call_model_async(*args: Any, **kwargs: Any) -> ModelResult:
     db = kwargs.get("db")
     run_id = kwargs.get("run_id")
     candidates = policy.candidates
+    limits = _call_limits.get()
+    if limits is not None and limits.calls_left is not None:
+        candidates = candidates[:limits.calls_left]
+        if not candidates:
+            raise ModelBudgetExceeded("route")
     fallback_reason: tuple[RouteReason, str | None] = (RouteReason.PREVIOUS_CANDIDATE_FAILED, None)
     for index, candidate in enumerate(candidates):
+        if limits is not None and _capped_timeout(limits.seconds) <= 0:
+            raise TimeoutError("model call deadline")
         call_args = list(args)
         if call_args:
             call_args[0] = candidate.model
@@ -1622,6 +1635,8 @@ async def call_model_async(*args: Any, **kwargs: Any) -> ModelResult:
                 fallback_from=fallback_from,
             ),
         )
+        if limits is not None and limits.calls_left is not None:
+            limits.calls_left -= 1
         try:
             result = await _wait(_call_model_once(*call_args, **call_kwargs))
             if result.error is None:
@@ -1756,7 +1771,7 @@ async def qwen_json_async(
     db: Any | None = None, run_id: str | None = None, step_id: str | None = None,
     purpose: str | None = None,
 ) -> dict[str, Any]:
-    """Official qwen3.7-flash. Thinking off. A schema is sent when the caller has one."""
+    """千问结构化输出，关闭思考，按需传入结构。"""
 
     async def fetch(pending: list[dict[str, Any]]) -> Any:
         return _unwrap(await call_model_async(

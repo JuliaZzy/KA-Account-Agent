@@ -25,11 +25,9 @@ async def file_contract(
     db: Database, session: dict[str, Any], documents: list[tuple[str, bytes]], 
     *, run_id: str | None = None,
 ) -> dict[str, Any]:
-    """Read the first agreement into a draft table. Nothing is written.
+    """读取首份协议生成草稿，不入库。面板展示 table，确认时使用的 pending 不发给模型。
 
-    `table` is what the panel shows. `pending` is what confirm needs and is not sent to
-    the model. A filename without bytes never reaches here. The chat model does not
-    read the file: Qwen picks sections, DeepSeek fills the form.
+    此处只接收有内容的文件，由千问选择章节、DeepSeek 填表。
     """
     readable = [(name, data) for name, data in documents if name.lower().endswith(SUPPORTED_EXTS)]
     if not readable:
@@ -81,13 +79,20 @@ def _brand_id(db: Database, partnership_id: str) -> str:
 
 
 def filing_table(rec: Any) -> dict[str, Any]:
-    """Rows the chat model may quote. Every figure comes from the stored record."""
+    """供确认面板和聊天回复引用的合同字段。"""
     contract, terms = rec.contract, rec.terms
     return {
         "contract_id": contract.id,
         "title": contract.title,
         "file_name": contract.file_name,
         "contract_type": contract.contract_type,
+        "payment_terms": contract.payment_terms,
+        "incoterms": contract.incoterms,
+        "shipping_method": contract.shipping_method,
+        "term_quotes": {
+            item.field: item.quote for item in terms.evidence
+            if item.field in {"payment_terms", "incoterms", "shipping_method"}
+        },
         "term_start_date": contract.term_start_date,
         "term_end_date": contract.term_end_date,
         "auto_renewal": contract.auto_renewal,

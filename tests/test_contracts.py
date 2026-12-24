@@ -1,6 +1,4 @@
-"""Contract extraction → database → PO gate. Everything the reader found is stored (raw +
-normalized), the derived rules trace back to the contract, and the discount schedule is
-what pre-fills the next order."""
+"""合同抽取入库后派生商业规则，采购按合同阶梯预填折扣。"""
 
 from __future__ import annotations
 
@@ -87,10 +85,12 @@ def test_contract_terms_gate_the_next_order(db):
     ingest_extraction(db, EXTRACTION, brand_id="brand-1", partnership_id="ps-1")
     catalog, rules = Catalog(db.products("brand-1")), db.rules("brand-1")
     # 10 cases × $100 = $1000 < $2000 contract minimum, and 10 cases < 240/12 = 20 MOQ.
-    slots = PoSlots(line_items=[LineItemSlot(reference="fish oil", cases=10, sku=None)], discount=Discount(kind="none"))
+    slots = PoSlots(payment_terms="50_50", incoterms="CIF", shipping_method="sea", eta_date="2027-03-01",
+                    line_items=[LineItemSlot(reference="fish oil", cases=10, sku=None)], discount=Discount(kind="none"))
     c = run_code_check(slots=slots, catalog=catalog, rules=rules, partnership_id="ps-1", ship_to_country="US")
     assert c.ready is False and c.lines[0].moq_cases == 20 and any(g.kind == "below_moq" for g in c.gaps)
-    slots = PoSlots(line_items=[LineItemSlot(reference="fish oil", cases=20, sku=None)], discount=Discount(kind="none"))
+    slots = PoSlots(payment_terms="50_50", incoterms="CIF", shipping_method="sea", eta_date="2027-03-01",
+                    line_items=[LineItemSlot(reference="fish oil", cases=20, sku=None)], discount=Discount(kind="none"))
     c = run_code_check(slots=slots, catalog=catalog, rules=rules, partnership_id="ps-1", ship_to_country="US")
     assert c.ready is True  # 20 × 100 = 2000 meets the minimum
     c = run_code_check(slots=slots, catalog=catalog, rules=rules, partnership_id="ps-1", ship_to_country="IR")
@@ -98,8 +98,9 @@ def test_contract_terms_gate_the_next_order(db):
 
 
 def _submit(db, cases: int = 20) -> None:
-    bundle = load_bundle(db, "ps-1")
-    slots = PoSlots(line_items=[LineItemSlot(reference="FO-100", cases=cases)], discount=Discount(kind="none"))
+    bundle = load_bundle(db, "ps-1", "u-a")
+    slots = PoSlots(payment_terms="50_50", incoterms="CIF", shipping_method="sea", eta_date="2027-03-01",
+                    line_items=[LineItemSlot(reference="FO-100", cases=cases)], discount=Discount(kind="none"))
     check = run_code_check(slots=slots, catalog=bundle.catalog, rules=bundle.rules, partnership_id="ps-1", ship_to_country="US")
     assert check.ready
     create_and_submit_po(db, partnership=bundle.partnership, settings=bundle.settings, slots=slots, check=check)
@@ -138,7 +139,7 @@ def test_contract_rate_is_known_on_the_first_order_turn_before_any_product(db):
         "line_items": [], "discount_kind": None, "reply_language": "English",
     }], text_reply="ok")
     s = db.create_session("s1", "ps-1")
-    done = draft_order(db, llm, load_bundle(db, "ps-1"), s, "I want to place an order")[-1]
+    done = draft_order(db, llm, load_bundle(db, "ps-1", "u-a"), s, "I want to place an order")[-1]
     assert done["slots"]["line_items"] == []
     assert done["slots"]["discount"]["source"] == "contract" and done["slots"]["discount"]["value"] == 5.0
     extract = llm.calls[0]["system"]
@@ -149,10 +150,10 @@ def test_turn_prefills_the_contract_rate_and_reply_is_told(db):
     ingest_extraction(db, EXTRACTION, brand_id="brand-1", partnership_id="ps-1")
     llm = FakeLLM(json_replies=[dict(EXTRACT_NO_DISCOUNT_MENTIONED)], text_reply="ok")
     s = db.create_session("s1", "ps-1")
-    done = draft_order(db, llm, load_bundle(db, "ps-1"), s, "20 cases of fish oil")[-1]
+    done = draft_order(db, llm, load_bundle(db, "ps-1", "u-a"), s, "20 cases of fish oil")[-1]
     assert done["slots"]["discount"] == {"kind": "percent", "value": 5.0, "source": "contract", "note": done["slots"]["discount"]["note"]}
     assert done["draft"]["discount_amount"] == 100.0 and done["draft"]["total"] == 1900.0
-    assert not any("discount" in g for g in done["gaps"]) and done["stage"] == "confirm"
+    assert not any("折扣" in g for g in done["gaps"]) and done["stage"] == "gathering"
     assert "1st container" in llm.calls[0]["system"]
 
 
@@ -163,8 +164,38 @@ def test_customer_statement_overrides_the_prefill_and_over_contract_needs_approv
         {**EXTRACT_NO_DISCOUNT_MENTIONED, "discount_kind": "percent", "discount_value": 12},
     ], text_reply="ok")
     s = db.create_session("s1", "ps-1")
-    bundle = load_bundle(db, "ps-1")
+    bundle = load_bundle(db, "ps-1", "u-a")
     draft_order(db, llm, bundle, s, "20 cases of fish oil")
     done = draft_order(db, llm, bundle, db.session("s1"), "make it 12%")[-1]
     assert done["slots"]["discount"]["source"] == "customer" and done["slots"]["discount"]["value"] == 12
     assert any("exceeds the 8.01% threshold" in a for a in done["advisories"])
+
+
+def test_verified_contract_terms_are_scoped_and_conflicts_block_submission(db):
+    from backend.contract.read import sanitize_extraction
+
+    quote = "按 FOB 交货，海运。"
+    raw = {
+        "incoterms": "FOB", "shipping_method": "sea", "payment_terms": "net_60",
+        "field_evidence": {
+            "incoterms": [{"quote": quote, "page": 1, "section_hint": "§3"}],
+            "shipping_method": [{"quote": quote, "page": 1}],
+            "payment_terms": [{"quote": "收货后60天付款", "page": 1}],
+        },
+        "product_price_list": [{"product_sku": "FO-100", "unit_price": 80, "unit": "case", "currency": "USD"}],
+    }
+    verified = sanitize_extraction(raw, [(1, quote)], set())
+    assert verified["payment_terms"] is None
+    ingest_extraction(db, verified, brand_id="brand-1", partnership_id="ps-1", title="供货协议")
+    llm = FakeLLM(json_replies=[
+        EXTRACT_NO_DISCOUNT_MENTIONED,
+        {"line_items": [], "incoterms": "CIF", "reply_language": "中文"},
+    ])
+    session = db.create_session("contract-terms", "ps-1")
+    bundle = load_bundle(db, "ps-1", "u-a")
+    first = draft_order(db, llm, bundle, session, "20 cases of fish oil")[-1]["draft"]
+    assert first["payment_terms"] is None and first["shipping_method"] == "sea"
+    assert first["sources"]["incoterms"] == "contract" and "§3" in first["evidence"]["incoterms"]
+    assert first["subtotal"] == 1600 and first["lines"][0]["price_source"] == "contract"
+    conflict = draft_order(db, llm, bundle, db.session("contract-terms"), "改成CIF")[-1]
+    assert conflict["draft"]["conflicts"] and conflict["confirm_token"] is None

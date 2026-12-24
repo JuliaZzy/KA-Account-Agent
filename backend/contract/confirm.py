@@ -1,9 +1,4 @@
-"""File a contract the user has checked.
-
-The chat turn only reads the agreement. This module writes it, using the edited filing
-for the terms and the stored extraction for everything the panel does not show
-(evidence, confidence, the heading tree). A second confirm updates the same contract.
-"""
+"""用用户核对后的表单归档合同，保留原始证据与章节。再次确认时更新同一份合同。"""
 
 from __future__ import annotations
 
@@ -17,8 +12,11 @@ from .turn import filing_table
 
 
 def apply_filing(extraction: dict[str, Any], filing: dict[str, Any]) -> dict[str, Any]:
-    """Overlay the fields the panel edits. Evidence and notes on the extraction stay."""
+    """合并面板修改。用户可以移除缺乏依据的条款。"""
     out = dict(extraction)
+    for key in ("payment_terms", "incoterms", "shipping_method"):
+        if key in filing and not filing[key]:
+            out[key] = None
     for key in ("contract_type", "term_start_date", "term_end_date", "exclusivity_type", "territory_text"):
         if key in filing:
             out[key] = _blank(filing.get(key))
@@ -50,7 +48,7 @@ def apply_filing(extraction: dict[str, Any], filing: dict[str, Any]) -> dict[str
 
 
 def confirm_contract(db: Database, session_id: str, pending_id: str, filing: dict[str, Any]) -> dict[str, Any]:
-    """Write the edited draft. The caller holds the session lock."""
+    """写入修改后的草稿。会话锁由调用方持有。"""
     session = db.session(session_id)
     if not session:
         raise KeyError("session not found")

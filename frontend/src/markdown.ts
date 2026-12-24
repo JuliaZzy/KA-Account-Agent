@@ -1,4 +1,4 @@
-/** Block parser for chat replies. Report drafts also use tables, links, and short paragraphs. */
+/** 解析聊天和报告共用的段落、列表、表格与图表引用。 */
 
 export type Inline =
   | { kind: "text"; text: string }
@@ -8,10 +8,18 @@ export type Inline =
 
 export type Align = "left" | "center" | "right";
 
+export type ListBlock = {
+  kind: "list";
+  ordered: boolean;
+  start?: number;
+  items: Inline[][];
+  children?: Record<number, ListBlock[]>;
+};
+
 export type Block =
   | { kind: "heading"; level: number; inlines: Inline[] }
   | { kind: "paragraph"; lines: Inline[][] }
-  | { kind: "list"; ordered: boolean; items: Inline[][] }
+  | ListBlock
   | { kind: "table"; header: Inline[][]; aligns: Align[]; rows: Inline[][][] };
 
 const HEADING = /^(#{1,6})[ \t]+(\S.*)$/;
@@ -37,9 +45,41 @@ export function parseInline(text: string): Inline[] {
   return inlines;
 }
 
-function listItem(line: string, ordered: boolean): string | null {
-  const match = (ordered ? ORDERED : BULLET).exec(line);
-  return match ? match[1] : null;
+function listMarker(line: string) {
+  const text = line.trimStart();
+  const ordered = ORDERED.exec(text);
+  const match = ordered ?? BULLET.exec(text);
+  if (!match) return null;
+  return {
+    indent: line.length - text.length,
+    ordered: Boolean(ordered),
+    start: ordered ? Number.parseInt(text, 10) : 1,
+    text: match[1],
+  };
+}
+
+function readList(lines: string[], index: number, first: NonNullable<ReturnType<typeof listMarker>>) {
+  const block: ListBlock = { kind: "list", ordered: first.ordered, items: [] };
+  if (first.start !== 1) block.start = first.start;
+  while (index < lines.length) {
+    if (!lines[index].trim()) {
+      index++;
+      continue;
+    }
+    const marker = listMarker(lines[index]);
+    if (!marker || marker.indent < first.indent) break;
+    if (marker.indent > first.indent) {
+      const nested = readList(lines, index, marker);
+      const children = (block.children ??= {});
+      (children[block.items.length - 1] ??= []).push(nested.block);
+      index = nested.next;
+      continue;
+    }
+    if (marker.ordered !== first.ordered) break;
+    block.items.push(parseInline(marker.text.trim()));
+    index++;
+  }
+  return { block, next: index };
 }
 
 function cellsOf(line: string): string[] | null {
@@ -68,7 +108,7 @@ function alignOf(cell: string): Align {
   return "left";
 }
 
-/** Break a wall of sentences into short paragraphs. Tables, lists, headings, and lone links stay put. */
+/** 正文分段时保留列表的层级与缩进。 */
 export function shapeProse(text: string): string {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const blocks: string[] = [];
@@ -120,21 +160,21 @@ export function shapeProse(text: string): string {
     }
     if (BULLET.test(stripped) || ORDERED.test(stripped)) {
       flush();
-      const items = [stripped];
+      const items = [line.trimEnd()];
       index += 1;
       while (index < lines.length) {
         const next = lines[index].trim();
         if (!next) {
           let look = index + 1;
           while (look < lines.length && !lines[look].trim()) look += 1;
-          if (BULLET.test(lines[look] ?? "") || ORDERED.test(lines[look] ?? "")) {
+          if (listMarker(lines[look] ?? "")) {
             index = look;
             continue;
           }
           break;
         }
         if (!BULLET.test(next) && !ORDERED.test(next)) break;
-        items.push(next);
+        items.push(lines[index].trimEnd());
         index += 1;
       }
       blocks.push(items.join("\n"));
@@ -179,23 +219,11 @@ export function parseMarkdown(source: string): Block[] {
       });
       continue;
     }
-    const ordered = ORDERED.test(lines[i]);
-    if (ordered || BULLET.test(lines[i])) {
-      const items: Inline[][] = [];
-      while (i < lines.length) {
-        if (lines[i].trim() === "") {
-          let next = i + 1;
-          while (next < lines.length && lines[next].trim() === "") next += 1;
-          if (listItem(lines[next] ?? "", ordered) === null) break;
-          i = next;
-          continue;
-        }
-        const item = listItem(lines[i], ordered);
-        if (item === null) break;
-        items.push(parseInline(item.trim()));
-        i += 1;
-      }
-      blocks.push({ kind: "list", ordered, items });
+    const marker = listMarker(lines[i]);
+    if (marker) {
+      const { block, next } = readList(lines, i, marker);
+      blocks.push(block);
+      i = next;
       continue;
     }
     const paragraph: Inline[][] = [];
@@ -203,8 +231,7 @@ export function parseMarkdown(source: string): Block[] {
       i < lines.length
       && lines[i].trim() !== ""
       && !HEADING.test(lines[i])
-      && !BULLET.test(lines[i])
-      && !ORDERED.test(lines[i])
+      && !listMarker(lines[i])
       && !isTableStart(lines, i)
     ) {
       paragraph.push(parseInline(lines[i]));

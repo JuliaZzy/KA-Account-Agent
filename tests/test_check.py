@@ -1,6 +1,4 @@
-"""The deterministic gate. `ready` is the only thing standing between an LLM turn and a
-real purchase order, so the cases that matter most are the ones where it must be False.
-Ported from the first version's poAgent.codeCheck.test.ts (docs/porting/01-test-spec.md)."""
+"""只有商品和商业条款都齐全、合规时才可确认。"""
 
 from __future__ import annotations
 
@@ -13,7 +11,8 @@ NO_DISCOUNT = Discount(kind="none")
 
 
 def slots(*lines: tuple[str, int, str | None], discount: Discount | None = NO_DISCOUNT) -> PoSlots:
-    return PoSlots(line_items=[LineItemSlot(reference=r, cases=c, sku=s) for r, c, s in lines], discount=discount)
+    return PoSlots(payment_terms="net_30", incoterms="FOB", shipping_method="air",
+                   eta_date="2027-03-01", line_items=[LineItemSlot(reference=r, cases=c, sku=s) for r, c, s in lines], discount=discount)
 
 
 def check(catalog, s: PoSlots, resolve=None, rules=(), user_text: str = ""):
@@ -72,7 +71,7 @@ def test_an_order_of_only_unpriced_gifts_has_no_total(catalog):
 
 def test_zero_quantity_blocks(catalog):
     r = check(catalog, slots(("FO-100", 0, None)))
-    assert r.ready is False and "zero_total" in kinds(r)
+    assert r.ready is False and "missing_quantity" in kinds(r)
 
 
 def test_unaddressed_discount_blocks_a_clean_order(catalog):

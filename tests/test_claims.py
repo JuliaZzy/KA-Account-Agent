@@ -67,8 +67,14 @@ def _po_in_db(db):
     from backend.po.submit import create_and_submit_po
     line = ResolvedLine(reference="fish oil", sku="FO-100", cases=10, product_id="p-fo", product_name="Deep Sea Fish Oil", case_pack=12, case_price=100.0, line_total=1000.0)
     check = CheckResult(lines=[line], subtotal=1000.0, gaps=[], blocking=[], advisory=[], rule_results=[], ready=True)
-    res = create_and_submit_po(db, partnership=db.partnership("ps-1"), settings=db.settings("brand-1"),
-                               slots=PoSlots(line_items=[LineItemSlot(reference="fish oil", cases=10, sku="FO-100")], discount=Discount(kind="none")), check=check)
+    res = create_and_submit_po(
+        db, partnership=db.partnership("ps-1"), settings=db.settings("brand-1"),
+        slots=PoSlots(
+            payment_terms="50_50", incoterms="CIF", shipping_method="sea", eta_date="2027-03-01",
+            line_items=[LineItemSlot(reference="fish oil", cases=10, sku="FO-100")], discount=Discount(kind="none"),
+        ),
+        check=check,
+    )
     db.update_po(res.po_id, status="shipped", prepaid_amount=500.0)
     return db.po(res.po_id)
 

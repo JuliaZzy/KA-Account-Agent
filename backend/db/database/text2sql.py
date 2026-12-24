@@ -1,4 +1,4 @@
-"""Scoped read-only queries and the log of questions that produced them."""
+"""限制读取范围的只读查询，以及生成这些查询的问题日志。"""
 
 from __future__ import annotations
 
@@ -66,8 +66,7 @@ class Text2SqlMixin:
                 ).scalar()
                 if not isinstance(temp_schema, str) or re.fullmatch(r"pg_temp_\d+", temp_schema) is None:
                     raise RuntimeError("temporary schema was not created")
-                # `pg_temp` is an alias for the *current role's* temp schema. After SET ROLE
-                # it would point somewhere else, so the path is the real schema these views live in.
+                # 切换角色前用实际的临时模式名固定视图所在的搜索路径。
                 conn.exec_driver_sql(f'GRANT USAGE ON SCHEMA "{temp_schema}" TO {_READER_ROLE}')
                 conn.exec_driver_sql(f"SELECT set_config('search_path', '{temp_schema}', true)")
                 conn.exec_driver_sql(f"SET LOCAL ROLE {_READER_ROLE}")
@@ -174,8 +173,7 @@ class Text2SqlMixin:
             session = s.get(orm.ChatSession, session_id, with_for_update=True)
             if session is None:
                 return
-            # Deep copy: SQLAlchemy compares a JSON column by value, so mutating the loaded
-            # objects in place makes old == new and the UPDATE is silently skipped.
+            # SQLAlchemy 按值比较 JSON 列，原地修改会让新旧值相等，更新被跳过。
             history = copy.deepcopy(list(session.history or []))
             for message in history:
                 mark = message.get("data_query") if isinstance(message, dict) else None
@@ -191,8 +189,11 @@ def _clip(value: str | None, limit: int) -> str | None:
 
 
 def _inline_scope(sql: str, params: dict[str, Any]) -> str:
-    """Replace `:name` scope binds with quoted literals. Ids are app-generated tokens."""
+    """视图不能保留绑定参数。无会话时直接写入 SQL 空值，避免与真实用户编号重名。"""
     for key, value in params.items():
+        if key == "user_id" and value is None:
+            sql = re.sub(r":user_id\b", "NULL", sql)
+            continue
         token = str(value)
         if re.fullmatch(r"[A-Za-z0-9_\-]+", token) is None:
             raise ValueError("scope id is not a safe token")

@@ -8,23 +8,30 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+
+from celery.exceptions import SoftTimeLimitExceeded
 
 from ..db import Database
 
 log = logging.getLogger(__name__)
 
 
-def run_fold(db: Database, session_id: str, run_id: str | None, failures: int | None = None) -> None:
-    asyncio.run(_guarded(db, session_id, run_id, failures))
+def run_fold(
+    db: Database, session_id: str, run_id: str | None, failures: int | None = None, *,
+    started: float | None = None,
+) -> None:
+    started = time.monotonic() if started is None else started
+    asyncio.run(_guarded(db, session_id, run_id, failures, started))
 
 
-async def _guarded(db: Database, session_id: str, run_id: str | None, failures: int | None) -> None:
-    from ..llm.client import qwen_client
+async def _guarded(db: Database, session_id: str, run_id: str | None, failures: int | None, started: float) -> None:
     from ..memory import fold_session_async
 
     try:
-        await fold_session_async(db, qwen_client(), session_id, run_id, failures)
-    except Exception as exc:
-        if type(exc).__name__ == "SoftTimeLimitExceeded":
-            raise
+        # 路由在真正调用时才打开 qwen_client()，并在当前事件循环关闭它。
+        await fold_session_async(db, None, session_id, run_id, failures, started=started)
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:
         log.exception("fold task failed session_id=%s", session_id)

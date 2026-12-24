@@ -17,9 +17,12 @@ import {
   dataQueryMark,
   discountText,
   greeting,
+  draftCasesText,
   lineFlag,
   money,
   holdingLine,
+  sourceLabels,
+  termText,
   trimNum,
   galleryCharts,
   reportCharts,
@@ -47,9 +50,9 @@ type Turn = {
   sources?: { n: number; source: string }[];
   dataQuery?: DataQueryMark;
   charts?: ReportChart[];
-  /** Charts asked for on their own, kept off a monthly-report draft. */
+  /** 单独查询的图表，和月报草稿分开显示。 */
   queryCharts?: ReportChart[];
-  /** Index in the saved transcript. The greeting turn has none. */
+  /** 历史中的消息位置，欢迎语不占位置。 */
   historyIndex?: number;
   webNotes?: string[];
   reportDraft?: boolean;
@@ -65,19 +68,26 @@ type Turn = {
   contractBaseline?: ContractFiling;
   order?: boolean;
   combined?: boolean;
-  /** This reply's chat run. A reload reads it and fetches the trace. */
+  /** 重载时据此读取当前回复的轨迹。 */
   runId?: string;
   activity?: Timeline;
 };
 
-type Gap = { message: string; candidates?: { name: string; sku: string }[] };
+type Gap = { kind?: string; message: string; candidates?: { name: string; sku: string }[] };
 
 type Draft = {
   currency: string;
   lines: DraftLine[];
-  payment_terms: string;
-  incoterms: string;
-  shipping_method: string;
+  payment_terms: string | null;
+  incoterms: string | null;
+  shipping_method: string | null;
+  ship_to_country?: string | null;
+  requested_date?: string | null;
+  sources?: Record<string, string>;
+  evidence?: Record<string, string>;
+  proposals?: Record<string, string>;
+  gaps?: Gap[];
+  subtotal: number;
   eta_date: string | null;
   discount: { kind: string; value?: number | null; source?: string | null } | null;
   notes?: string | null;
@@ -175,7 +185,8 @@ function orderDraft(raw: unknown): Draft | null {
 
 function fromSession(session: SessionRow, hello: string): Snap {
   const turns: Turn[] = [{ role: "assistant", text: hello }];
-  let draft: Draft | null = null;
+  const latestOrder = session.history?.slice().reverse().find(message => message.role === "assistant" && (message.order || message.order_draft));
+  const draft = orderDraft(latestOrder?.order_draft);
   (session.history ?? []).forEach((message, historyIndex) => {
     const text = String(message.content ?? "");
     if ((message.role === "user" || message.role === "assistant") && !SKIP.has(text)) {
@@ -195,8 +206,6 @@ function fromSession(session: SessionRow, hello: string): Snap {
       const order = message.role === "assistant" && message.order === true;
       const combined = message.role === "assistant" && message.combined === true;
       const runId = message.role === "assistant" && message.run_id ? message.run_id : undefined;
-      const savedDraft = orderDraft(message.order_draft);
-      if (savedDraft) draft = savedDraft;
       const savedBody = reportId ? reportPaneText({ reportBody, text }) : undefined;
       turns.push({
         role: message.role, text, sources, dataQuery, charts, queryCharts, webNotes: notes,
@@ -210,13 +219,17 @@ function fromSession(session: SessionRow, hello: string): Snap {
       });
     }
   });
-  const stage = session.stage || "gathering";
+  // 旧草稿未保存条款来源，下一次对话由后端根据会话槽位重新核对。
+  const legacy = draft !== null && !draft.sources && session.stage !== "submitted";
+  const stage = legacy ? "gathering" : session.stage || "gathering";
   return {
     turns,
     draft,
-    gaps: [],
+    gaps: legacy
+      ? [{ message: "旧草稿需要重新核对条款，请在对话中补充本单要求。" }]
+      : draft?.gaps ?? [],
     stage,
-    confirmToken: session.confirm_token ?? null,
+    confirmToken: legacy ? null : session.confirm_token ?? null,
     route: "",
     title: session.title ?? null,
     tags: session.tags ?? [],
@@ -259,9 +272,7 @@ function ChatDesk() {
   const [turnQuota, setTurnQuota] = useState<string | null>(null);
   const [quotaMessage, setQuotaMessage] = useState<string | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
-  // Follow new steps only while the reader is already at the bottom.
-  // Thinking updates arrive continuously; snapping scrollTop on each one
-  // yanks the thread back and makes history unreachable.
+  // 只在读者停留于底部时跟随新进展，避免打断历史阅读。
   const stickToBottom = useRef(true);
   const scrollingSelf = useRef(false);
   const seenScrollTop = useRef(0);
@@ -270,8 +281,7 @@ function ChatDesk() {
   const bootKey = useRef("");
   const sidRef = useRef<string | null>(null);
   const openSeq = useRef(0);
-  // True while an IME preedit is still uncommitted. Enter confirms that
-  // preedit; it must not also send, or the commit lands in the cleared box.
+  // 输入法选词期间，回车只确认候选。
   const composing = useRef(false);
   const stops = useRef(new Map<string, AbortController>());
   const flight = useFlight(sid);
@@ -468,8 +478,7 @@ function ChatDesk() {
     setBootError(null);
     const run = async () => {
       if (jump.n > 0 && jump.sid === "new") {
-        // Paint the switch before the create request. A reply still holding its
-        // stream used to leave this click with nothing on screen until that request returned.
+        // 先显示会话切换，避免网络耗时使点击看起来失效。
         sidRef.current = null;
         setSid(null);
         setActiveChat(null);
@@ -494,7 +503,7 @@ function ChatDesk() {
     run().catch((err: Error) => {
       if (seq === openSeq.current) setBootError(err.message);
     });
-    // startNew/openExisting close over the current partnership; jump is the trigger.
+    // 由跳转触发，使用当前合作关系。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partnership.id, userId, desk.jump]);
 
@@ -644,7 +653,7 @@ function ChatDesk() {
         setOrgQuota(true);
         committed = true;
       }
-      // Abort is the cancel click, or leaving the page. Neither is a send failure.
+      // 取消或离开页面时跳过发送失败提示。
       if (!committed && !(err instanceof Error && err.name === "AbortError")) {
         patchFlight(chatId, { error: err instanceof Error ? err.message : "send failed" });
       }
@@ -761,7 +770,7 @@ function ChatDesk() {
         turns: [...current.turns, { role: "assistant", text: textOut }],
         stage: placed ? "submitted" : result.state === "changed" ? "gathering" : current.stage,
         draft: placed || result.state === "changed" ? (result.draft ?? null) : current.draft,
-        gaps: placed || result.state === "changed" ? [] : current.gaps,
+        gaps: placed || result.state === "changed" ? result.draft?.gaps ?? [] : current.gaps,
         confirmToken: null,
       };
       commitSnap(chatId, next);
@@ -1083,8 +1092,7 @@ function ChatDesk() {
             }}
             onKeyDown={(event) => {
               if (event.key !== "Enter" || event.shiftKey) return;
-              // keyCode 229: Chrome still delivering this Enter to the IME.
-              // Safari reports isComposing false on that same key, so the ref counts too.
+              // 兼容输入法回车事件在 Chrome 和 Safari 上的差异。
               const native = event.nativeEvent;
               if (native.isComposing || native.keyCode === 229 || composing.current || sendLocked) return;
               event.preventDefault();
@@ -1158,8 +1166,8 @@ function ChatDesk() {
                 ? <p className="muted">正在整理采购单…</p>
                 : (
                   <>
-                    <DraftView draft={snap?.draft ?? null} />
-                    {snap?.gaps.map((gap, index) => (
+                    <DraftView draft={snap?.draft ?? null} submitted={snap?.stage === "submitted"} />
+                    {snap?.gaps.filter(gap => !gap.kind || detailedGaps.has(gap.kind)).map((gap, index) => (
                       <div key={index}>
                         <div className="warn">{gap.message}</div>
                         <div className="actions">
@@ -1173,7 +1181,7 @@ function ChatDesk() {
                     ))}
                     {snap?.stage === "confirm" && snap.confirmToken && (
                       <button className="btn-primary" type="button" disabled={flight.busy} onClick={() => void confirm()}>
-                        Confirm — place the order
+                        确认下单
                       </button>
                     )}
                   </>
@@ -1460,6 +1468,16 @@ function ContractEditor({
               <label>排他性
                 <input value={filing.exclusivity_type ?? ""} disabled={busy} onChange={(event) => onChange({ ...filing, exclusivity_type: event.target.value })} />
               </label>
+              {commercialFields.map(([key, label]) => filing[key] && (
+                <label className="contract-span" key={key}>
+                  {label}
+                  <select disabled={busy} value={filing[key] ?? ""} onChange={() => onChange({ ...filing, [key]: null })}>
+                    <option value={filing[key] ?? ""}>{termText(filing[key])}</option>
+                    <option value="">移除此条款</option>
+                  </select>
+                  <small>{filing.term_quotes?.[key]}</small>
+                </label>
+              ))}
               <label className="contract-span">授权区域
                 <textarea value={filing.territory_text ?? ""} disabled={busy} onChange={(event) => onChange({ ...filing, territory_text: event.target.value })} />
               </label>
@@ -1673,6 +1691,9 @@ function ContractResult({ filing, pending }: { filing: ContractFiling | null; pe
   return (
     <>
       {caption && <p className="muted">{caption}</p>}
+      {commercialFields.map(([key, label]) => filing[key] && (
+        <p key={key}><strong>{label}</strong> {termText(filing[key])}</p>
+      ))}
       {filing.territory_text && <p><strong>Territory</strong> {filing.territory_text}</p>}
       {filing.territories && filing.territories.length > 0 && (
         <p>
@@ -1728,41 +1749,72 @@ function ContractResult({ filing, pending }: { filing: ContractFiling | null; pe
   );
 }
 
-function DraftView({ draft }: { draft: Draft | null }) {
-  if (!draft) return <p className="muted">Nothing yet.</p>;
+// 表格和条款已标出常规缺项，单独展示需要解释的问题。
+const detailedGaps = new Set(["term_conflict", "rule", "ambiguous_product", "implausible_quantity"]);
+
+const commercialFields = [
+  ["payment_terms", "付款条件"],
+  ["incoterms", "贸易术语"],
+  ["shipping_method", "运输方式"],
+] as const;
+
+function DraftView({ draft, submitted }: { draft: Draft | null; submitted: boolean }) {
+  if (!draft) return <p className="muted">请在对话中提供商品及箱数。</p>;
   const cur = draft.currency;
+  const verified = Boolean(draft.sources) || submitted;
+  const discount = draft.discount;
+  const priceFixed = discount && draft.total != null;
+  const subtotalLabel = draft.lines.some(line => line.price_source === "contract") ? "折前小计" : "目录价小计";
+  function field(key: string, label: string, value?: string | null) {
+    const source = draft?.sources?.[key];
+    const evidence = draft?.evidence?.[key];
+    const suggestion = draft?.proposals?.[key];
+    return (
+      <div key={key}>
+        <dt>{label}</dt>
+        <dd>
+          {value ? termText(value) : <span className="po-pending">待确认</span>}
+          {source && <small>{sourceLabels[source]}</small>}
+          {evidence && source !== "customer" && <div className="muted">{evidence}</div>}
+          {!value && suggestion && <div className="muted">最近三单均为{termText(suggestion)}，可在对话中确认沿用</div>}
+        </dd>
+      </div>
+    );
+  }
   return (
     <>
       <div className="table-wrap">
-        <table>
+        <table className="po-lines">
           <thead>
-            <tr><th>Product</th><th>SKU</th><th>Cases</th><th>Price</th><th>Total</th><th /></tr>
+            <tr><th>商品 / SKU</th><th>箱数</th><th>箱价</th><th>小计</th></tr>
           </thead>
           <tbody>
             {draft.lines.map((line, index) => (
               <tr key={index}>
-                <td>{line.name}</td>
-                <td>{line.sku || line.reference}</td>
-                <td>{line.cases}</td>
+                <td>
+                  {line.name || line.reference}
+                  <div className="muted">{line.sku}</div>
+                  {lineFlag(line) && <div className="po-pending">{lineFlag(line)}</div>}
+                </td>
+                <td className={line.below_moq ? "po-below-moq" : undefined}>{draftCasesText(line)}</td>
                 <td>{money(cur, line.case_price)}</td>
-                <td>{money(cur, line.line_total)}</td>
-                <td>{lineFlag(line)}</td>
+                <td>{line.cases ? money(cur, line.line_total) : "—"}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p>
-        <strong>Payment</strong> {draft.payment_terms}<br />
-        <strong>Incoterms</strong> {draft.incoterms}<br />
-        <strong>Shipping</strong> {draft.shipping_method}
-      </p>
-      <p>
-        <strong>ETA</strong> {draft.eta_date || "—"}<br />
-        <strong>Discount</strong> {discountText(draft.discount, cur)}
-        {draft.notes ? <><br /><strong>Notes</strong> {draft.notes}</> : null}
-      </p>
-      <h3>Total {money(cur, draft.total)}</h3>
+      <dl className="po-terms">
+        {field("payment_terms", "Payment terms", verified ? draft.payment_terms : null)}
+        {field("incoterms", "Incoterms", verified ? draft.incoterms : null)}
+        {field("shipping_method", "Shipping method", verified ? draft.shipping_method : null)}
+        {field("ship_to_country", "Ship-to country", draft.ship_to_country)}
+        {(!draft.eta_date || draft.requested_date || !verified) && field("requested_date", "Requested date", draft.requested_date)}
+        {verified && draft.eta_date && field("eta_date", "ETA", draft.eta_date)}
+        {field("discount", "Discount", discount ? discountText({ ...discount, source: null }, cur) : null)}
+        {draft.notes && field("notes", "Notes", draft.notes)}
+      </dl>
+      <h3>{priceFixed ? "合计" : subtotalLabel} {money(cur, priceFixed ? draft.total : draft.subtotal)}</h3>
     </>
   );
 }

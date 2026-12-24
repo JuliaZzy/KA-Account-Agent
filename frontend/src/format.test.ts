@@ -15,6 +15,7 @@ import {
   resultPanes,
   webNotes,
   discountText,
+  draftCasesText,
   failureReason,
   greeting,
   isFailedRow,
@@ -27,6 +28,7 @@ import {
   rowMatchesFilters,
   failedChoiceValues,
   sumBy,
+  termText,
   unitsLabel,
   runNoticeCounts,
   visibleRunTree,
@@ -196,6 +198,18 @@ describe("desk formatters", () => {
     expect(greeting({ distributor_name: "Nordic", brand_name: "Aurora" })).toContain("What would you like");
   });
 
+  it("起订量只在箱数不足时紧跟数量显示，商品栏不重复提醒", () => {
+    const line = {
+      name: "Corn Squares", sku: null, reference: "玉米方块", cases: 1, case_price: 51.99, line_total: 51.99,
+      moq_cases: 10, ambiguous: false, unresolved: false, below_moq: true, missing_price: false,
+      partial_layer: true, cases_to_full_layer: 11,
+    };
+    expect(lineFlag(line)).toBe("");
+    expect(draftCasesText(line)).toBe("1（最少 10 箱）");
+    expect(draftCasesText({ ...line, cases: 10, below_moq: false })).toBe("10");
+    expect(draftCasesText({ ...line, cases: 0, below_moq: false })).toBe("待确认");
+  });
+
   it("flags a draft line and describes a contract discount", () => {
     expect(lineFlag({
       name: "Serum", sku: null, reference: "the serum", cases: 10, case_price: null, line_total: null,
@@ -205,6 +219,14 @@ describe("desk formatters", () => {
     expect(discountText(null, "USD")).toBe("not yet decided");
     expect(discountText({ kind: "percent", value: 3, source: "contract" }, "USD")).toBe("3% · per contract");
     expect(discountText({ kind: "none" }, "USD")).toBe("none");
+  });
+
+  it("keeps commercial terms in English", () => {
+    expect(termText("net_60")).toBe("Net 60");
+    expect(termText("50_50")).toBe("50/50");
+    expect(termText("100_prepaid")).toBe("100% prepaid");
+    expect(termText("sea")).toBe("Sea");
+    expect(termText("CIF")).toBe("CIF");
   });
 
   it("rolls the default reporting period back one month", () => {

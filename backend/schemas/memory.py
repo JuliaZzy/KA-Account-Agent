@@ -1,4 +1,4 @@
-"""A standing note about a partnership, plus the two bodies the memory page posts."""
+"""常驻备忘和备忘页请求体。写入者身份只来自请求头。"""
 
 from __future__ import annotations
 
@@ -27,7 +27,6 @@ class Memory(BaseModel):
 class MemoryIn(BaseModel):
     content: str
     kind: str = "fact"
-    user_id: str | None = None
 
 
 class MemoryActive(BaseModel):

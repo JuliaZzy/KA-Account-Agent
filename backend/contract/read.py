@@ -22,6 +22,7 @@ from ..documents import SUPPORTED_EXTS, load_pages, render_pdf_images
 from ..llm import DeepSeekClient, deepseek_client
 from ..llm import calls as model_calls
 from ..schemas import ContractChunk
+from ..schemas.brand import ORDER_TERMS
 from ..services.run_names import RunStatus, StepStatus, StepType, step_name
 from .chunks import flatten_chunk_tree, split_chunks
 from .ingest import record_from_extraction
@@ -29,14 +30,14 @@ from .prompt import EXTRACT, REFLECT, SELECT
 
 MAX_SCAN_IMAGES = 6
 MAX_READ_PASSES = 3
-# A pass at or above this score says the empty fields are absent, not hiding in unread chunks.
+# 达到阈值时，视为空字段在原文里缺失。
 CONFIDENCE_STOP = 0.9
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 SCALAR_KEYS = (
     "contract_type", "effective_date", "term_start_date", "term_end_date", "auto_renewal",
     "exclusivity_type", "territory_text", "annual_sales_target", "annual_sales_target_currency",
-    "confidence_score", "extraction_notes",
+    *ORDER_TERMS, "confidence_score", "extraction_notes",
 )
 LIST_KEYS = (
     "minimum_order_quantities", "commercial_discount_rules", "product_price_list",
@@ -46,8 +47,7 @@ LIST_KEYS = (
 EXTRACT_SYSTEM = EXTRACT
 SELECT_SYSTEM = SELECT
 REFLECT_SYSTEM = REFLECT
-# Form slots a later pass may still find in an unread chunk. Confidence and notes are about
-# the pass itself, not a clause the model failed to open.
+# 置信度和备注描述抽取过程，不参与补读。
 _GAP_FIELDS = (*(k for k in SCALAR_KEYS if k not in {"confidence_score", "extraction_notes"}), *LIST_KEYS)
 
 SELECT_SCHEMA: dict[str, Any] = {
@@ -89,6 +89,7 @@ EXTRACT_SCHEMA: dict[str, Any] = {
     "schema": {
         "type": "object",
         "properties": {
+            **{key: {"enum": [*values, None]} for key, values in ORDER_TERMS.items()},
             "contract_type": {"type": ["string", "null"]},
             "effective_date": {"type": ["string", "null"]},
             "term_start_date": {"type": ["string", "null"]},
@@ -132,8 +133,7 @@ def _countries(v: Any) -> list[str]:
 
 
 def _quote_kept(quote: str, page: int | None, pages: list[tuple[int, str]], image_pages: set[int]) -> bool:
-    """A quote has to occur in the text we actually sent. A scanned page has no text to
-    check against, so a quote cited on that page is kept."""
+    """引文须出现在实际发送的文本中。扫描页没有文本可核对，保留标注该页的引文。"""
     q = _norm(quote)
     if len(q) < 8:
         return False
@@ -144,8 +144,7 @@ def _quote_kept(quote: str, page: int | None, pages: list[tuple[int, str]], imag
 
 
 def sanitize_extraction(raw: dict[str, Any], pages: list[tuple[int, str]], image_pages: set[int]) -> dict[str, Any]:
-    """Model output is not trusted: dates must be ISO, country codes must be two letters,
-    and an evidence quote that is not in the document is dropped."""
+    """校验日期和国家代码，过滤原文中找不到的引文。"""
     out: dict[str, Any] = {}
     for k in ("contract_type", "exclusivity_type", "territory_text", "annual_sales_target_currency", "extraction_notes"):
         v = raw.get(k)
@@ -181,19 +180,22 @@ def sanitize_extraction(raw: dict[str, Any], pages: list[tuple[int, str]], image
                 kept.append({"quote": quote, "page": page_n, "section_hint": e.get("section_hint")})
         if kept:
             evidence[str(field)] = kept
+    for key, values in ORDER_TERMS.items():
+        value = raw.get(key)
+        out[key] = value if key in evidence and value in values else None
     out["field_evidence"] = evidence
     return out
 
 
 def _has_terms(extraction: dict[str, Any]) -> bool:
     return any(extraction.get(k) for k in (
-        "commercial_discount_rules", "minimum_order_quantities", "product_price_list",
+        *ORDER_TERMS, "commercial_discount_rules", "minimum_order_quantities", "product_price_list",
         "allowed_countries", "excluded_countries", "term_start_date", "effective_date", "territory_text",
     ))
 
 
 def _index_chunks(nodes: list[dict]) -> dict[str, dict]:
-    """Every node in the tree, depth-first. Insertion order is the outline order."""
+    """按深度优先顺序建立索引，保留原文大纲顺序。"""
     index: dict[str, dict] = {}
 
     def walk(level: list[dict]) -> None:
@@ -206,8 +208,7 @@ def _index_chunks(nodes: list[dict]) -> dict[str, dict]:
 
 
 def _outline_title(node: dict) -> str:
-    """Heading words the model matches on. A short title is stored on the node; a heading
-    that was a whole sentence lives as the first body line and would otherwise be invisible."""
+    """供模型匹配的标题。整句标题可能存为正文首行，需要一并考虑。"""
     title = (node.get("title") or "").strip()
     if title:
         return title
@@ -218,7 +219,7 @@ def _outline_title(node: dict) -> str:
 
 
 def _outline(index: dict[str, dict]) -> list[dict[str, Any]]:
-    """Number plus heading text. Later body lines stay out until the model names the id."""
+    """只列编号和标题，待模型选中章节后再发正文。"""
     return [{
         "id": node["id"],
         "number": node.get("number") or "",
@@ -229,7 +230,7 @@ def _outline(index: dict[str, dict]) -> list[dict[str, Any]]:
 
 
 def _latest_confidence(parts: list[dict[str, Any]]) -> float | None:
-    """The newest pass's score. An earlier low score must not hide a later 'this is enough'."""
+    """以最新一轮置信度为准，避免早期低分导致重复读取。"""
     for part in reversed(parts):
         score = part.get("confidence_score")
         if isinstance(score, (int, float)) and not isinstance(score, bool):
@@ -280,7 +281,7 @@ async def _qwen_json(
     llm: Any, *, system: str, user: str,
     db: Database | None = None, run_id: str | None = None, purpose: str = "contract.select",
 ) -> dict[str, Any]:
-    """Cheap official Qwen JSON. The selection is the message text."""
+    """用千问低成本选择章节，消息正文即选择结果。"""
     with _model_step(db, run_id, purpose) as step_id:
         return await model_calls.qwen_json_async(
             client=llm, system=system, schema=SELECT_SCHEMA,
@@ -293,7 +294,7 @@ async def _select_chunks(
     llm: Any, index: dict[str, dict],
     *, db: Database | None = None, run_id: str | None = None,
 ) -> list[dict]:
-    """One selection over the full outline. A single chunk has nothing to choose."""
+    """从完整大纲中选一次，只有一节时直接读取。"""
     readable = {cid: node for cid, node in index.items() if (node.get("body") or "").strip()}
     if len(index) <= 1:
         return list(readable.values())
@@ -310,7 +311,7 @@ async def _reflect_chunks(
     llm: Any, missing: list[str], unread: dict[str, dict],
     *, db: Database | None = None, run_id: str | None = None,
 ) -> list[dict]:
-    """Second and third pass: only chunks not yet read, aimed at fields still empty."""
+    """第二、三轮只为尚缺的字段补读之前没看过的章节。"""
     raw = await _qwen_json(
         llm,
         system=REFLECT_SYSTEM,
@@ -361,6 +362,9 @@ def _merge(parts: list[dict[str, Any]]) -> dict[str, Any]:
         for k in SCALAR_KEYS:
             if out.get(k) in (None, "", []) and p.get(k) not in (None, "", []):
                 out[k] = p[k]
+    for key in ORDER_TERMS:
+        if len({p[key] for p in parts if p.get(key)}) > 1:
+            out[key] = None
     return out
 
 
@@ -368,8 +372,7 @@ async def read_agreement(
     llm: DeepSeekClient | Any, file_name: str, data: bytes,
     *, db: Database | None = None, run_id: str | None = None,
 ) -> tuple[dict[str, Any], list[dict]]:
-    """Sanitized extraction plus the heading tree. Raises ValueError when the file cannot be
-    read or contains no enforceable terms — nothing is written in that case."""
+    """返回核验后的抽取结果与标题树。文件不可读或没有可用条款时抛出 ValueError，不写库。"""
     if not file_name.lower().endswith(SUPPORTED_EXTS):
         raise ValueError(f"Unsupported agreement: {file_name} (use {', '.join(SUPPORTED_EXTS)})")
     pages = await load_pages(file_name, data, db=db, run_id=run_id)
@@ -437,7 +440,7 @@ async def read_and_ingest(
     title: str | None = None,
     user_id: str | None = None,
 ) -> Any:
-    """Read the file and write the contract, its terms and the derived PO rules."""
+    """读取文件，保存合同、条款及派生的采购规则。"""
     partnership = db.partnership(partnership_id)
     if partnership is None or partnership.brand_id != brand_id:
         raise ValueError("Partnership does not match the brand.")
@@ -462,7 +465,7 @@ async def read_and_ingest(
 
 
 def summarize(rec: Any) -> str:
-    """What a person needs to hear after a filing. Numbers come from the stored record."""
+    """归档回执使用已保存记录中的数字。"""
     c, terms = rec.contract, rec.terms
     bits = [f"Filed {c.title or c.file_name} as the active agreement."]
     if c.term_start_date or c.term_end_date:

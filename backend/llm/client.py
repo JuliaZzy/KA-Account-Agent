@@ -1,10 +1,4 @@
-"""One client per model vendor.
-
-Each chat method returns the vendor's own response and stores that call's token
-counts on `last_usage` (`prompt_tokens`, `completion_tokens`, plus any provider
-cache counters). A stream stores them as the chunks are read. OCR is not a chat
-client.
-"""
+"""按厂商封装客户端。对话接口保留原始响应，并在 last_usage 记录本次输入、输出和缓存用量。"""
 
 from __future__ import annotations
 
@@ -178,22 +172,20 @@ class GLMClient:
         return _finish_response(self, self._client.responses.create(**kwargs), stream=stream)
 
 
-# Caller shapes. This class does not run tools or keep the conversation.
+# 调用示例。工具执行和对话状态由调用方管理。
 #
-# Multi-turn. `store=True` on the first call, then pass its id forward.
-# The id lasts 7 days. Omit `previous_response_id` on the first turn.
+# 多轮对话首轮传 store=True，省略 previous_response_id。后续沿用有效期为 7 天的响应编号。
 #   first = client.response(model="glm-5.3", input="我的名字是李雷。", store=True)
 #   second = client.response(
 #       model="glm-5.3", input="我叫什么名字？", previous_response_id=first.id, store=True,
 #   )
 #
-# Stream. `stream=True` returns an iterator. Text arrives as
-# `response.output_text.delta`. The id for the next turn is on `response.completed`.
+# 流式迭代时从 response.output_text.delta 取文本，从 response.completed 取下一轮所需的编号。
 #
-# Reasoning. Pass `reasoning_effort` only for the turns that should think.
+# 只在需要思考的轮次传 reasoning_effort。
 #   client.response(model="glm-5.3", input="...", reasoning_effort="max")
 #
-# Tools. The caller runs the function, then sends the output as the next input.
+# 调用方执行函数，把结果作为下一轮输入。
 #   first = client.response(
 #       model="glm-5.3", input="北京今天天气怎么样？", tools=tools, tool_choice="auto", store=True,
 #   )
@@ -207,7 +199,7 @@ class GLMClient:
 
 
 class QwenClient:
-    """DashScope. `chat_completion` is Chat Completions; `response` is one Responses call."""
+    """通过百炼调用千问的 Chat Completions 和 Responses 接口。"""
 
     def __init__(self, settings: LLMSettings | None = None):
         self.settings = settings or LLMSettings()
@@ -377,11 +369,7 @@ full_response = "".join(content_parts)
 
 
 class DeepSeekClient:
-    """Official DeepSeek. `chat_completion` is Chat Completions; `response` is one Responses call.
-
-    The Responses API is stateless: `previous_response_id` and `store` are rejected
-    by omission. Send the whole history in `input`.
-    """
+    """DeepSeek 官方客户端。Responses 接口无状态，每次在 input 里带上所需历史。"""
 
     def __init__(self, settings: LLMSettings | None = None):
         self.settings = settings or LLMSettings()
@@ -410,6 +398,7 @@ class DeepSeekClient:
         temperature: float | None = None,
         top_p: float | None = None,
         max_tokens: int | None = None,
+        timeout: float | None = None,
         tools: list[dict[str, Any]] | None = None,
         tool_choice: str | dict[str, Any] | None = None,
     ) -> Any:
@@ -430,6 +419,8 @@ class DeepSeekClient:
             kwargs["top_p"] = top_p
         if max_tokens is not None:
             kwargs["max_tokens"] = max_tokens
+        if timeout is not None:
+            kwargs["timeout"] = timeout
         if tools:
             kwargs["tools"] = tools
         if tool_choice:
@@ -531,7 +522,7 @@ VENDORS = (DeepSeekClient, GLMClient, QwenClient)
 
 
 def open_client(brand: str) -> Any:
-    """The vendor client for this brand. Keys come from the environment."""
+    """按厂商创建客户端，从环境变量读取凭据。"""
     if brand == "fake":
         raise ValueError("fake brand requires an injected test double")
     if brand == "deepseek":
@@ -544,10 +535,7 @@ def open_client(brand: str) -> Any:
 
 
 def client_for(brand: str, injected: Any | None) -> Any:
-    """The client for this call. None opens the vendor named by `brand`.
-
-    A test double is used as given. A vendor object of another brand is replaced.
-    """
+    """优先使用传入的替身或同厂商客户端，未提供或跨厂商回退时按当前路由创建。"""
     if brand == "fake":
         if injected is None:
             raise ValueError("fake brand requires an injected test double")

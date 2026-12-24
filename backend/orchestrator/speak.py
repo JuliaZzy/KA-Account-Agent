@@ -6,7 +6,7 @@ import logging
 from typing import Any
 
 from ..db import Database
-from ..memory import record_history
+from ..memory import record_history, schedule_fold, unfolded_tokens
 from ..resilience import budget_text
 from ..services.run_names import StepStatus, StepType, step_name
 from ..turn_lock import hold_session
@@ -34,7 +34,7 @@ def _charts_on_message(extra: dict[str, Any]) -> dict[str, list[Any]]:
 
 
 def failed_turn_text(error: dict[str, Any] | None) -> str:
-    """What the thread keeps when a chat run ends failed. The desk reads this back."""
+    """聊天失败时留给工作台回显的文字。"""
     body = error if isinstance(error, dict) else {}
     if body.get("code") == "QUOTA_EXCEEDED":
         scope = body.get("scope")
@@ -48,11 +48,7 @@ def failed_turn_text(error: dict[str, Any] | None) -> str:
 
 
 def remember_failed_turn(db: Database, run: dict[str, Any], error: dict[str, Any] | None) -> None:
-    """Keep a failed chat turn in the session. A reload otherwise shows only the greeting.
-
-    The live page holds the question in memory until `save_reply`. A run that fails
-    before that, or whose tab is already closed, never reached `save_reply`. The
-    same `run_id` written twice does not add a second copy.
+    """失败轮也要在刷新后可见。按 run_id 去重，避免已保存的回复再次写入。
 
     锁内重读再追加。这把锁不可重入，调用方不能已经持有它。拿不到就放弃，不把异常抛回失败收尾。
     """
@@ -67,6 +63,8 @@ def remember_failed_turn(db: Database, run: dict[str, Any], error: dict[str, Any
             _append_failed_turn(db, run, error, session_id)
     except TimeoutError:
         log.warning("failed turn skipped; session lock busy session_id=%s", session_id)
+    except Exception:
+        log.exception("未能保存失败轮 session_id=%s", session_id)
 
 
 def _append_failed_turn(
@@ -83,7 +81,7 @@ def _append_failed_turn(
         for item in history
     ):
         return
-    text = " ".join(str(payload.get("message") or "").split())
+    text = str(payload.get("message") or "")
     assistant: dict[str, Any] = {"role": "assistant", "content": failed_turn_text(error)}
     if run_id:
         assistant["run_id"] = run_id
@@ -94,7 +92,7 @@ def _append_failed_turn(
     added.append(assistant)
     fields: dict[str, Any] = {}
     if text and not str(session.get("title") or "").strip():
-        fields["title"] = text[:80]
+        fields["title"] = " ".join(text.split())[:80]
     record_history(db, session, [*history, *added], **fields)
 
 
@@ -102,9 +100,9 @@ async def save_reply(
     db: Database, session: dict[str, Any], text: str, reply: str, extra: dict[str, Any] | None,
     llm: Any | None = None, session_fields: dict[str, Any] | None = None, run_id: str | None = None,
 ) -> dict[str, Any]:
+    """调用方持有会话锁，并在锁内重读了会话。只有保存原文失败才中断本轮。"""
     history = list(session.get("history") or [])
-    # The raw extraction and heading tree stay on the message for confirm. The done
-    # event the desk reads does not need them.
+    # 原始抽取和标题树留在消息上供确认，不随完成事件发给工作台。
     extra = dict(extra or {})
     if run_id and any(
         isinstance(item, dict) and item.get("role") == "assistant" and item.get("run_id") == run_id
@@ -169,33 +167,34 @@ async def save_reply(
     series = extra.get("report_series")
     if isinstance(series, list) and series:
         assistant["report_series"] = series
+    history.extend([{"role": "user", "content": text}, assistant])
     step = None
     if run_id:
-        step = db.insert_step(
-            run_id, StepType.MODEL, step_name(StepType.MODEL, None),
-            {"purpose": "orchestrator.history"},
-        )
+        try:
+            step = db.insert_step(
+                run_id, StepType.MODEL, step_name(StepType.MODEL, None),
+                {"purpose": "orchestrator.history"},
+            )
+        except Exception:
+            log.exception("无法开启会话写入轨迹 run_id=%s", run_id)
+    failed = None
     try:
-        record_history(
-            db, session, [*history, {"role": "user", "content": text}, assistant], llm=llm,
-            fold=False, run_id=run_id,
-            **(session_fields or {}),
-        )
+        record_history(db, session, history, **(session_fields or {}))
     except Exception as exc:
-        if step is not None:
-            db.finish_step(step["id"], StepStatus.FAILED, None, {"message": str(exc)})
+        failed = {"message": str(exc)}
         raise
-    if step is not None:
-        from ..memory import unfolded_tokens
-
-        db.finish_step(step["id"], StepStatus.SUCCEEDED, {
-            "saved": True,
-            "unfolded_tokens": unfolded_tokens(
-                [*history, {"role": "user", "content": text}, assistant],
-                int(session.get("folded_through") or 0),
-            ),
-        })
-    from ..memory import schedule_fold
+    finally:
+        if step is not None:
+            try:
+                if failed:
+                    db.finish_step(step["id"], StepStatus.FAILED, None, failed)
+                else:
+                    db.finish_step(step["id"], StepStatus.SUCCEEDED, {
+                        "saved": True,
+                        "unfolded_tokens": unfolded_tokens(history, int(session.get("folded_through") or 0)),
+                    })
+            except Exception:
+                log.exception("无法结束会话写入轨迹 run_id=%s", run_id)
 
     schedule_fold(db, str(session["id"]), run_id)
     return {

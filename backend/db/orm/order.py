@@ -1,8 +1,4 @@
-"""Tables for `schemas/order.py`.
-
-`schemas/po.py` is the draft the chat fills in. Once submitted, the order and its
-review trail live here.
-"""
+"""采购单提交后的订单、明细及审核记录。"""
 
 from __future__ import annotations
 
@@ -32,6 +28,7 @@ class PurchaseOrder(Base):
     payment_terms: Mapped[str] = mapped_column(String(16))
     incoterms: Mapped[str] = mapped_column(String(8))
     shipping_method: Mapped[str] = mapped_column(String(16))
+    requested_date: Mapped[str | None] = mapped_column(String(10))
     eta_date: Mapped[str | None] = mapped_column(String(10))
     ship_to_country: Mapped[str | None] = mapped_column(String(2))
     notes: Mapped[str | None] = mapped_column(Text)
@@ -64,7 +61,7 @@ class PurchaseOrderItem(Base):
 
 
 class PoRuleEvaluation(Base):
-    """Snapshot of every rule result at submission — what the approver reviews."""
+    """提交时保存每条规则的校验结果，供审批人复核。"""
 
     __tablename__ = "po_rule_evaluations"
 

@@ -1,4 +1,4 @@
-/** Pure desk formatting. The page renders these; it does not recompute prices or rules. */
+/** 桌面展示格式，价格与规则由后端计算。 */
 
 const FAILED_EVENTS = new Set(["step.failed", "model.failed", "tool.failed", "run.failed"]);
 
@@ -164,11 +164,7 @@ export function holdingLine(
   return null;
 }
 
-/** Steps from `GET /runs/{id}/trace`. A row without an id or a name is dropped.
-
-The harness names a model step `model`. A desk turn stores its label on the row,
-and that label is what the list shows.
-*/
+/** 读取执行轨迹中的步骤，使用保存的展示名称，跳过缺少 ID 或名称的记录。 */
 export function stepsFromTrace(raw: unknown): Activity[] {
   if (!Array.isArray(raw)) return [];
   const rows = raw.flatMap((item) => {
@@ -217,7 +213,7 @@ export type Citation = { n: number; source: string };
 
 export type DataQueryMark = { logId: number; feedback?: "good" | "bad" };
 
-/** The numbered file-and-page lines under a brand answer. Bad rows are dropped. */
+/** 品牌回答下方的文件名和页码，跳过无效引用。 */
 export function citationSources(raw: unknown): Citation[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const sources = raw.flatMap((item) => {
@@ -237,7 +233,7 @@ export type ReportChart = {
   option: Record<string, unknown>;
 };
 
-/** Charts whose `echarts_option` can be passed to ECharts. Specs without one are dropped. */
+/** 只保留含有效 ECharts 配置的图。 */
 export function reportCharts(raw: unknown): ReportChart[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const charts: ReportChart[] = [];
@@ -266,6 +262,10 @@ export type ContractFiling = {
   title?: string | null;
   file_name?: string | null;
   contract_type?: string | null;
+  payment_terms?: string | null;
+  incoterms?: string | null;
+  shipping_method?: string | null;
+  term_quotes?: Record<string, string>;
   term_start_date?: string | null;
   term_end_date?: string | null;
   auto_renewal?: boolean | null;
@@ -293,7 +293,7 @@ export type ContractFiling = {
   confirmed?: boolean;
 };
 
-/** The filing table stored on a contract turn. Empty objects are dropped. */
+/** 从历史对话恢复合同表单，忽略空对象。 */
 export function contractFiling(raw: unknown): ContractFiling | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const row = raw as ContractFiling;
@@ -311,7 +311,7 @@ export type ResultPane =
 
 export type GalleryChart = ReportChart & { historyIndex?: number };
 
-/** Charts the user asked to see on their own. A monthly report keeps its pictures with the report. */
+/** 单独查询的图表与月报内图表分开显示。 */
 export function galleryCharts(turns: {
   historyIndex?: number;
   reportDraft?: boolean;
@@ -328,7 +328,7 @@ function numbered(name: string, index: number, count: number): string {
   return count > 1 ? `${name} ${index + 1}` : name;
 }
 
-/** One tab per artifact in this chat. A live task is the last tab of its kind. */
+/** 每份结果占一个标签页，进行中的任务排在同类末尾。 */
 export function resultPanes(input: {
   hasOrder: boolean;
   reports: { id: string; text: string; charts?: ReportChart[] }[];
@@ -453,7 +453,7 @@ export function contractSaveAction(input: {
   return { label, enabled: contractTerms(input.filing) !== contractTerms(input.baseline) };
 }
 
-/** The one line a chat bubble shows instead of the artifact itself. */
+/** 聊天气泡中指向结果的短标题。 */
 export function resultLink(label: string): string {
   const match = /^(采购单|报告|合同|图表)(?:\s+(\d+))?$/.exec(label);
   if (!match) return `查看${label}`;
@@ -461,14 +461,14 @@ export function resultLink(label: string): string {
   return match[2] ? `${name} ${match[2]}` : name;
 }
 
-/** Titles of public pages consulted while drafting. Empty and non-strings are dropped. */
+/** 生成回复时参考的公开页面标题。 */
 export function webNotes(raw: unknown): string[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const notes = raw.map((item) => String(item ?? "").trim()).filter(Boolean).slice(0, 4);
   return notes.length ? notes : undefined;
 }
 
-/** The query a data answer can be rated against. Missing or junk ids are dropped. */
+/** 可评价的查询，跳过无效编号。 */
 export function dataQueryMark(raw: unknown): DataQueryMark | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const row = raw as { log_id?: unknown; feedback?: unknown };
@@ -533,6 +533,23 @@ export function chatTitle(
   return "New chat";
 }
 
+export const sourceLabels: Record<string, string> = {
+  partnership: "合作关系", brand_settings: "品牌配置", contract: "合同约定",
+  calculated: "按履约周期估算", customer: "本单确认", catalog: "产品目录",
+};
+
+const TERM_VALUES: Record<string, string> = {
+  "50_50": "50/50",
+  "100_prepaid": "100% prepaid",
+  net_30: "Net 30",
+  net_60: "Net 60",
+  sea: "Sea", air: "Air", express: "Express", land: "Land",
+};
+
+export function termText(value: string | null | undefined) {
+  return value ? TERM_VALUES[value] ?? value : "待确认";
+}
+
 export type DraftLine = {
   name: string;
   sku: string | null;
@@ -540,6 +557,8 @@ export type DraftLine = {
   cases: number;
   case_price: number | null;
   line_total: number | null;
+  price_source?: string | null;
+  price_evidence?: string | null;
   moq_cases: number | null;
   ambiguous: boolean;
   unresolved: boolean;
@@ -549,12 +568,18 @@ export type DraftLine = {
   cases_to_full_layer: number | null;
 };
 
+export function draftCasesText(line: Pick<DraftLine, "cases" | "below_moq" | "moq_cases">): string {
+  if (!line.cases) return "待确认";
+  return line.below_moq && line.moq_cases
+    ? `${line.cases}（最少 ${line.moq_cases} 箱）`
+    : String(line.cases);
+}
+
 export function lineFlag(line: DraftLine): string {
   if (line.ambiguous) return "which one?";
   if (line.unresolved) return "not found";
-  if (line.below_moq) return `min ${line.moq_cases}`;
   if (line.missing_price) return "no price";
-  if (line.partial_layer) return `+${line.cases_to_full_layer} = full layer`;
+  if (line.partial_layer && !line.below_moq) return `+${line.cases_to_full_layer} = full layer`;
   return "";
 }
 

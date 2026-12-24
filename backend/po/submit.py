@@ -15,8 +15,9 @@ from typing import Any
 from ..db import Database
 from ..schemas import AgentSettings, Partnership, PurchaseOrder
 from .check import CheckResult
+from .draft import build_draft
 from .rules import RuleResult
-from .slots import PoSlots, with_defaults
+from .slots import PoSlots
 
 
 @dataclass
@@ -87,25 +88,27 @@ def _assemble(
     check: CheckResult,
     today: date | None,
 ) -> tuple[PurchaseOrder, list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
-    s = with_defaults(slots, settings, today)
-    subtotal = check.subtotal
-    discount_amount = 0.0
-    discount_pct: float | None = None
-    if s.discount and s.discount.kind == "amount":
-        discount_amount = float(s.discount.value or 0)
-    elif s.discount and s.discount.kind == "percent":
-        discount_pct = float(s.discount.value or 0)
-        discount_amount = round(subtotal * discount_pct / 100, 2)
-    total = round(subtotal - discount_amount, 2)
+    draft = build_draft(slots, check, partnership.currency, settings, today)
+    if not check.ready or not draft or draft["conflicts"] or draft["total"] is None:
+        raise ValueError("采购单还没有通过校验")
+    if not all(draft[key] for key in ("payment_terms", "incoterms", "shipping_method")):
+        raise ValueError("采购条款尚未确认")
+    if not (draft["requested_date"] or draft["eta_date"]):
+        raise ValueError("到货日期尚未确认")
+    country = draft["ship_to_country"] or partnership.ship_to_country
+    if not country:
+        raise ValueError("收货国家尚未确认")
+    discount_pct = draft["discount"]["value"] if draft["discount"]["kind"] == "percent" else None
+    total = draft["total"]
     po_id = f"po_{datetime.now(UTC).strftime('%Y%m%d%H%M%S%f')}{''.join(random.choices(string.ascii_lowercase, k=4))}"
     po = PurchaseOrder(
         id=po_id, po_number=generate_po_number(today),
         brand_id=partnership.brand_id, distributor_id=partnership.distributor_id, partnership_id=partnership.id,
         status="submitted", currency=partnership.currency,
-        payment_terms=s.payment_terms, incoterms=s.incoterms, shipping_method=s.shipping_method,
-        eta_date=s.eta_date, ship_to_country=partnership.ship_to_country, notes=s.notes,
-        discount_amount=discount_amount if discount_amount > 0 else None, discount_percentage=discount_pct,
-        subtotal_amount=subtotal, total_amount=total,
+        payment_terms=draft["payment_terms"], incoterms=draft["incoterms"], shipping_method=draft["shipping_method"],
+        requested_date=draft["requested_date"], eta_date=draft["eta_date"], ship_to_country=country, notes=draft["notes"],
+        discount_amount=draft["discount_amount"] or None, discount_percentage=discount_pct,
+        subtotal_amount=check.subtotal, total_amount=total,
         submitted_at=datetime.now(UTC), submit_cycle_version=1,
     )
     # 只留下已经解析、有价格、箱数大于 0 的行。代码检查保证了这些。
@@ -114,4 +117,8 @@ def _assemble(
          "case_price": l.case_price, "line_total": l.line_total, "case_pack": l.case_pack}
         for l in check.lines if l.resolved and l.cases > 0 and l.case_price is not None
     ]
-    return po, items, [r.to_dict() for r in check.rule_results], {"total": total, "currency": po.currency}
+    event = {
+        "total": total, "currency": po.currency, "sources": draft["sources"], "evidence": draft["evidence"],
+        "prices": {line["sku"]: line["price_evidence"] or line["price_source"] for line in draft["lines"]},
+    }
+    return po, items, [r.to_dict() for r in check.rule_results], event

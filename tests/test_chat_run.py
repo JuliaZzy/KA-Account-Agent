@@ -1,4 +1,4 @@
-"""A desk turn enqueues a run. The worker writes the loop trace."""
+"""桌面发消息入队，由工作进程写执行轨迹。"""
 
 from __future__ import annotations
 
@@ -162,7 +162,10 @@ def test_po_claim_is_recorded_on_the_chat_run(db):
     )
     submitted = create_and_submit_po(
         db, partnership=db.partnership("ps-1"), settings=db.settings("brand-1"),
-        slots=PoSlots(line_items=[LineItemSlot(reference="fish oil", cases=10, sku="FO-100")], discount=Discount(kind="none")),
+        slots=PoSlots(
+            payment_terms="50_50", incoterms="CIF", shipping_method="sea", eta_date="2027-03-01",
+            line_items=[LineItemSlot(reference="fish oil", cases=10, sku="FO-100")], discount=Discount(kind="none"),
+        ),
         check=check,
     )
     db.update_po(submitted.po_id, status="shipped", prepaid_amount=500.0)

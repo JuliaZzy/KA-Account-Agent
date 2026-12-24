@@ -1,4 +1,4 @@
-"""Read and edit the standing notes for a partnership."""
+"""读取和编辑当前用户在合作关系下的常驻备忘。"""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from fastapi.responses import Response
 
 from ..db import Database
 from ..deps import get_db
-from ..memory import KIND_LABELS, memory_block, page_memories, remember
+from ..memory import KIND_LABELS, memory_block, page_memories, remember, visible_memories
 from ..schemas import MemoryActive, MemoryIn
 from ._common import dump, partnership_for_user
 
@@ -18,7 +18,7 @@ router = APIRouter()
 
 def _actor(x_user_id: str = Header(alias="X-User-Id")) -> str:
     """只认这个头。query 和 body 里的 user_id 不采用。"""
-    return x_user_id
+    return x_user_id.strip()
 
 
 @router.get("/api/partnerships/{pid}/memories")
@@ -30,7 +30,7 @@ def memories(pid: str, user_id: str = Depends(_actor), db: Database = Depends(ge
     return {
         "active": [dump(m) for m in active],
         "inactive": [dump(m) for m in inactive],
-        "block": memory_block(active),
+        "block": memory_block(visible_memories(db, pid, user_id)),
     }
 
 

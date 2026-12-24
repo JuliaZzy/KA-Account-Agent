@@ -10,24 +10,28 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from math import isfinite
 from typing import Any
 
 from ..contract import contract_discount_for_next_order
+from ..contract.ingest import applicable_contract
 from ..db import Database
 from ..memory import prompt_context, recall, summary_block, with_memory
 from ..orchestrator.status import status
 from ..resilience import classify, hands_off_to_worker
-from ..schemas import AgentSettings, CommercialRule, Partnership
+from ..schemas import AgentSettings, CommercialRule, EffectiveTerms, Partnership
+from ..schemas.brand import ORDER_TERMS
 from .catalog import Catalog
 from .check import CheckResult, run_code_check, typed_in
 from .draft import build_draft, build_draft_summary, hash_draft
 from .extract import extract_turn
 from .resolver import resolve_references
-from .slots import Discount, PoSlots, merge_slots
+from .rules import moq_minimum_cases
+from .slots import Discount, PoSlots, merge_slots, resolve_terms
 from .submit import submit_confirmed_po
 
-# A chat confirm is pressed while the draft is on screen; a day bounds a tab left open.
+# 防止长时间搁置的页面提交过期草稿。
 CONFIRM_TOKEN_TTL = timedelta(hours=24)
 
 
@@ -44,19 +48,70 @@ def load_bundle(db: Database, partnership_id: str, user_id: str | None = None) -
     if not p:
         raise KeyError(f"partnership {partnership_id} not found")
     settings = db.settings(p.brand_id)
-    # Long-term memory rides in the same context slot as the brand's standing context:
-    # awareness for the model, never an input to the code-check. One person's notes only.
-    memories = recall(db, partnership_id, user_id=user_id) if (user_id or "").strip() else []
+    # 长期备忘和品牌 operating_context 走同一段提示。模型可以看见，代码核价不读。
+    # 必须带上这个人，漏传直接报错，不能退回该合作关系的全部备忘。
+    memories = recall(db, partnership_id, user_id=user_id)
     if memories:
         settings = settings.model_copy(update={"operating_context": with_memory(settings.operating_context, memories)})
     return Bundle(partnership=p, settings=settings, catalog=Catalog(db.products(p.brand_id)), rules=db.rules(p.brand_id))
 
 
+def _refresh_discount(db: Database, partnership_id: str, slots: PoSlots) -> str | None:
+    """每轮和确认时重算合同档位，保留用户明确给出的折扣。"""
+    if slots.discount and slots.discount.source == "customer":
+        return None
+    rate = contract_discount_for_next_order(db, partnership_id)
+    if not rate:
+        slots.discount = None
+        return None
+    slots.discount = Discount(
+        kind="percent" if rate.percent > 0 else "none", value=rate.percent or None,
+        source="contract", note=rate.note,
+    )
+    return rate.note
+
+
+def _commercial_terms(
+    db: Database, bundle: Bundle, slots: PoSlots,
+) -> tuple[EffectiveTerms, dict[str, tuple[float, str]]]:
+    """只把当前合作关系有效合同中的明确条款和同币种箱价带进本次校验。"""
+    partner = bundle.partnership
+    today = date.today()
+    contract = applicable_contract(db, partner.id, today)
+    citations: dict[str, str] = {}
+    prices: dict[str, tuple[float, str]] = {}
+    if contract:
+        label = contract.title or contract.file_name or contract.id
+        details = db.contract_terms(contract.id)
+        for item in details.evidence:
+            if item.field in ORDER_TERMS:
+                location = item.section_hint or (f"第 {item.page} 页" if item.page else "")
+                citations[item.field] = f"《{label}》{location} {item.quote}"
+        seen = set()
+        for entry in details.price_list:
+            sku = entry.product_sku
+            price = entry.unit_price
+            if not sku or (entry.currency or "").upper() != partner.currency.upper():
+                continue
+            if (entry.unit or "").strip().lower() not in {"case", "per case", "箱", "每箱"}:
+                continue
+            if sku in seen:
+                prices.pop(sku, None)
+                continue
+            seen.add(sku)
+            if price is not None and isfinite(price) and price > 0:
+                prices[sku] = (price, f"《{label}》{entry.source_clause_text or '合同价目表'}")
+    terms = resolve_terms(
+        slots, bundle.settings, today, ship_to_country=partner.ship_to_country,
+        contract=contract, citations=citations,
+    )
+    return terms, prices
+
+
 async def _check(
-    bundle: Bundle, slots: PoSlots, llm: Any | None, *, resolve_names: bool = True, user_text: str = "",
+    db: Database, bundle: Bundle, slots: PoSlots, llm: Any | None, *, resolve_names: bool = True, user_text: str = "",
 ) -> CheckResult:
-    # Confirm passes resolve_names=False. The conversation already settled the slots.
-    # Names are resolved before the price check, so the check itself stays synchronous.
+    # 确认只使用已核对的 SKU，不再调用模型。
     resolve = None
     if resolve_names:
         from .check import _resolve_lines
@@ -68,25 +123,26 @@ async def _check(
         def resolve(refs: list[str], found: dict[str, list[str]] = mapping) -> dict[str, list[str]]:
             del refs
             return found
+    terms, prices = _commercial_terms(db, bundle, slots)
     check = run_code_check(
+        terms=terms, contract_prices=prices,
         slots=slots, catalog=bundle.catalog, rules=bundle.rules,
         partnership_id=bundle.partnership.id, ship_to_country=bundle.partnership.ship_to_country, resolve=resolve,
         user_text=user_text,
     )
-    # Persist resolved SKUs into the slots so a resolved line isn't re-searched next turn.
+    # 把解析结果保留到下一轮。
     for l, li in zip(check.lines, slots.line_items, strict=True):
         if l.resolved and l.sku:
             li.sku = l.sku
             if typed_in(l.sku, user_text):
-                # Confirm re-checks without the chat. Keep the customer's own SKU as the reference
-                # so the line resolves the same way then (an exact SKU always wins the search).
+                # 点击确认时没有对话原文，用户亲自指定的 SKU 作为精确匹配依据。
                 li.reference = l.sku
     return check
 
 
 @dataclass
 class PoPrepared:
-    """The draft and the confirm token. The caller writes the session once."""
+    """草稿及确认令牌，调用方一次性写入会话。"""
 
     slots: PoSlots
     language: str
@@ -109,30 +165,40 @@ def _gap_detail(check: CheckResult) -> list[dict[str, Any]]:
     ]
 
 
+def _apply_minimums(current: PoSlots, catalog: Catalog) -> None:
+    """仅调整上轮已经匹配且低于起订量的行，不能让模型决定新的箱数。"""
+    for item in current.line_items:
+        product = catalog.by_sku.get((item.sku or "").lower())
+        if product and item.cases > 0:
+            minimum = moq_minimum_cases(product.moq_units, product.case_pack)
+            if minimum:
+                item.cases = max(item.cases, minimum)
+
+
+def _suggest_terms(db: Database, partnership_id: str, check: CheckResult) -> dict[str, str]:
+    missing = [key for key in ORDER_TERMS if any(g.kind == f"missing_{key}" for g in check.gaps)]
+    if not missing:
+        return {}
+    recent = db.recent_order_terms(partnership_id)
+    if len(recent) < 3:
+        return {}
+    return {
+        key: recent[0][key] for key in missing
+        if recent[0][key] in ORDER_TERMS[key] and all(row[key] == recent[0][key] for row in recent)
+    }
+
+
 async def prepare_order(
     db: Database, llm: Any, bundle: Bundle, session: dict[str, Any], message: str, images: list[str] | None = None,
     run_id: str | None = None, step_id: str | None = None,
 ) -> PoPrepared:
-    """Fill slots and price the draft. Does not speak and does not write the session."""
+    """提取本轮槽位并核价，回复及会话保存交给编排器。"""
     images = images or []
     current = PoSlots(**session["slots"]) if session.get("slots") else PoSlots()
     history: list[dict[str, str]] = list(session.get("history") or [])
     events: list[dict[str, Any]] = []
 
-    # The contract rate is known as soon as this is an order, before any product is named.
-    # Pre-filled once (source="contract"); whatever the customer says afterwards overrides it.
-    applied = None
-    if current.discount is None:
-        cd = contract_discount_for_next_order(db, bundle.partnership.id)
-        if cd:
-            current.discount = Discount(
-                kind="percent" if cd.percent > 0 else "none", value=cd.percent if cd.percent > 0 else None,
-                source="contract", note=cd.note,
-            )
-            applied = cd.note
-
-    # Extract this turn into the slot template; merge, never replace.
-    # The rolling summary is this chat's, so it joins the prompt here and not the saved settings.
+    applied = _refresh_discount(db, bundle.partnership.id, current)
     events.append(status("po-extract", "抽取", "正在把这句话填进订单", state="running"))
     folded = int(session.get("folded_through") or 0)
     context = prompt_context(bundle.settings.operating_context, summary_block(session.get("summary"))) or None
@@ -142,6 +208,9 @@ async def prepare_order(
             images=images, operating_context=context, contract_discount=applied, folded_through=folded,
             db=db, run_id=run_id, step_id=step_id,
         )
+        if ex.accept_moq and current.line_items:
+            _apply_minimums(current, bundle.catalog)
+            ex.slots.line_items = current.line_items
         slots, language = merge_slots(current, ex.slots), ex.reply_language
         events.append(status("po-extract", "抽取", "订单字段已填上", state="done"))
     except Exception as err:
@@ -153,13 +222,16 @@ async def prepare_order(
 
     events.append(status("po-check", "核对", "正在算价格、起订量和规则", state="running"))
     said = "\n".join([message, *(str(m.get("content") or "") for m in history if m.get("role") == "user")])
-    check = await _check(bundle, slots, llm, user_text=said)
+    check = await _check(db, bundle, slots, llm, user_text=said)
+    slots.proposals = _suggest_terms(db, bundle.partnership.id, check)
     stage = "confirm" if check.ready else "gathering"
     events.append(status("po-check", "核对", "可以确认" if stage == "confirm" else "还有缺项", state="done"))
     draft = build_draft(slots, check, bundle.partnership.currency, bundle.settings)
 
-    # Mint the confirm token only when the order is complete and compliant; bind it to
-    # the draft the user is about to see.
+    if draft:
+        draft["gaps"] = _gap_detail(check)
+        draft["proposals"] = slots.proposals
+    # 只有核对通过的草稿才签发确认令牌。
     token = draft_hash = expires = None
     if stage == "confirm" and draft:
         token, draft_hash = secrets.token_urlsafe(32), hash_draft(draft)
@@ -172,16 +244,16 @@ async def prepare_order(
 
 
 def order_result(prepared: PoPrepared, bundle: Bundle, *, clear_po: bool = False) -> dict[str, Any]:
-    """JSON-safe draft the parallel turn stores, then writes once."""
+    """供编排器保存的本轮采购结果。"""
     check = prepared.check
     expires = prepared.expires.isoformat() if prepared.expires else None
     return {
         "slots": prepared.slots.model_dump(),
         "stage": prepared.stage,
         "draft": prepared.draft,
-        "summary": build_draft_summary(
-            prepared.slots, check, bundle.settings, bundle.partnership.currency,
-        ),
+        "moq_total_cases": sum(max(line.cases, line.moq_cases or 0) for line in check.lines)
+        if check.gaps and all(g.kind == "below_moq" for g in check.gaps) else None,
+        "summary": build_draft_summary(prepared.draft, check),
         "submitted": False,
         "confirm_token": prepared.token,
         "confirm_hash": prepared.draft_hash,
@@ -218,13 +290,16 @@ async def confirm_order(db: Database, bundle: Bundle, session: dict[str, Any], t
 
     # 用当前目录和规则重算。不再调模型：槽位在对话里已经定了，点击时再抽取会让模型改掉人已经看过的单。
     slots = PoSlots(**session["slots"])
-    check = await _check(bundle, slots, None, resolve_names=False)
+    _refresh_discount(db, bundle.partnership.id, slots)
+    check = await _check(db, bundle, slots, None, resolve_names=False)
     draft = build_draft(slots, check, bundle.partnership.currency, bundle.settings)
     if not draft or not check.ready or hash_draft(draft) != session.get("confirm_hash"):
         if not db.cancel_confirm_token(session["id"], token):
             found = db.order_for_confirm(session["id"], token)
             if found is not None:
                 return _placed(found)
+        if draft:
+            draft["gaps"] = _gap_detail(check)
         return {"state": "changed", "draft": draft, "gaps": check.gap_messages}
 
     # 锁住会话后，消费令牌、写订单和明细、关联会话一次提交。另一下点到已有订单。
