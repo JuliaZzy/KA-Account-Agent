@@ -3,7 +3,7 @@
 - **第几次**：实验 A 第 2 档（样本量 50 → **500** → 2000；相对 [`A1 r2`](08-a1-r2-greeting-50.md) 只改条数）
 - **日期**：2026-11-09（UTC 2026-11-10T02:45Z–02:54Z，约 8.9 分钟）
 - **代码**：与 A1 r2 相同，未改代码
-- **原始文件**：[`exports/load-test-greeting-a2-500.json`](../exports/load-test-greeting-a2-500.json)、[`exports/load-test-greeting-a2-500.log`](../exports/load-test-greeting-a2-500.log)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`load-test-greeting-a2-500.json`、`load-test-greeting-a2-500.log`
 
 ## 目的
 

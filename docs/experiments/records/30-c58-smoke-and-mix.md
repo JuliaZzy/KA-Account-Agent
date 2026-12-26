@@ -9,7 +9,7 @@
 ## 1. 并发 1 冒烟
 
 - **命令**：`./dev py docs/experiments/golden_set/run_golden.py --cases docs/experiments/golden_set/golden_v2.jsonl --phase pre --only rpt-01,rpt-07,plan-02 --repeats 1 --concurrency 1 --timeout 300 --out docs/experiments/exports/c58-smoke.jsonl --raw-dir docs/experiments/exports/c58-smoke-raw`
-- **原始文件**：[`c58-smoke.jsonl`](../exports/c58-smoke.jsonl)、[`c58-smoke.log`](../exports/c58-smoke.log)、[`c58-smoke-raw/`](../exports/c58-smoke-raw/)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`c58-smoke.jsonl`、`c58-smoke.log`、`c58-smoke-raw/`
 
 | 题 | 墙钟（记录 28 → 本轮） | 账本 | 费用 | 模型调用 / 失败 | 硬检查 | 第一波 |
 |---|---:|---:|---:|---|---|---|
@@ -37,7 +37,7 @@
 ## 2. Worker=5、客户端并发 10 混跑
 
 - **命令**：`docs/experiments/golden_set/run_c58_gate.sh`（口径同记录 26 / 29：客户端并发 10、超时 300 s；32 pre + 18 post）。跑的同时每 2 s 采一次 Redis `gate:*` 的 ZCARD。
-- **原始文件**：[`c58-gate-w5-pre.jsonl`](../exports/c58-gate-w5-pre.jsonl)、[`c58-gate-w5-post.jsonl`](../exports/c58-gate-w5-post.jsonl)、[`c58-gate-w5-gates.tsv`](../exports/c58-gate-w5-gates.tsv)、[`c58-gate-w5-summary.json`](../exports/c58-gate-w5-summary.json)、pre/post 各一份 raw。
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`c58-gate-w5-pre.jsonl`、`c58-gate-w5-post.jsonl`、`c58-gate-w5-gates.tsv`、`c58-gate-w5-summary.json`、pre/post 各一份 raw。
 
 | 组 | 吞吐（次/分） | 墙钟 | 出错 / 超时 | 轻任务 P50（含排队） | 轻任务排队 P50 / P95 | 完整月报 P50 | 成本 |
 |---|---:|---:|---:|---:|---|---:|---:|

@@ -1,7 +1,7 @@
 """聊天通过 outbox 入队，由 worker 认领执行；关闭 HTTP 流不会取消任务。
 
 首条消息写入临时标题，同时另排独立标题任务。聊天父 run 规划、等待子任务后回答；
-子任务执行计划并记录波次结果，见 docs/performance/orchestrator.md。
+子任务执行计划并记录波次结果，见 docs/architecture/orchestrator.md。
 """
 
 from __future__ import annotations
@@ -88,12 +88,10 @@ def enqueue_chat_run(
 
 
 def work_chat(db: Database, llm: Any, run_id: str | None = None) -> bool:
-    """Drain one chat turn for tests: parent, then children, then the parent again.
+    """测试时依次推进父任务、子任务，再恢复父任务。
 
-    Compose delivers each `run_id` to `work_once` separately. A `running` row whose
-    lease has already expired is handed to the same sweeper the worker uses, then
-    drained again, so a lost worker resumes through that requeue instead of stopping
-    on `running`.
+    生产环境由 Compose 把任务逐个交给 work_once。遇到租约过期的运行中任务，
+    两条路径都先走相同的清扫和重排，再从检查点继续。
     """
     if not run_id:
         return False
@@ -140,11 +138,7 @@ def work_chat(db: Database, llm: Any, run_id: str | None = None) -> bool:
 
 
 def _release_expired(db: Database) -> bool:
-    """Requeue expired leases and dispatch the outbox the sweeper just wrote.
-
-    `sweeper.sweep` does both. Skipping the dispatch leaves `run.enqueued` until a
-    later turn, so a drain resume would not match a Celery redelivery.
-    """
+    """重新入队过期任务，并立刻投递新 outbox，保持 run.enqueued 与生产恢复顺序一致。"""
     released = sweep_expired_leases(db)
     if released:
         dispatch_pending(db)
@@ -173,9 +167,9 @@ def _queued_descendants(db: Database, root_id: str) -> list[dict[str, Any]]:
 
 
 def execute_chat(db: Database, llm: Any | None = None) -> Callable[[dict[str, Any]], dict[str, Any]]:
-    """The callable `work_once` takes. Chat parents plan; other run types are one task.
+    """构造 work_once 的执行函数。父任务负责计划，其他类型执行单项任务。
 
-    None opens the vendor named by each call. Tests pass FakeLLM.
+    测试注入 FakeLLM，未注入时由各次调用选择模型服务。
     """
     from ..orchestrator.gather import load_state
     from ..orchestrator.parent import execute_parent
@@ -252,7 +246,7 @@ def execute_chat(db: Database, llm: Any | None = None) -> Callable[[dict[str, An
 
 
 def _quota_scope(results: list[Any]) -> str | None:
-    """Org outranks a single run. A purpose token cap is not a quota."""
+    """组织额度优先于单次运行的限制。单项用途的 Token 上限单独处理。"""
     scopes = {
         item.get("quota_exhausted")
         for item in results
@@ -296,7 +290,7 @@ async def _close_over_quota(
 def desk_from_tools(
     db: Database, session: dict[str, Any], run_id: str,
 ) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
-    """Copy the last tool results onto the session and the desk events."""
+    """把最后的工具结果写入会话和桌面事件。"""
     extra: dict[str, Any] = {}
     fields: dict[str, Any] = {}
     side: list[dict[str, Any]] = []
@@ -317,7 +311,7 @@ def desk_from_tools(
 def desk_from_results(
     results: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
-    """Map planned-task payloads the same way `desk_from_tools` maps tool_calls."""
+    """计划任务的结果沿用 desk_from_tools 对工具调用的映射规则。"""
     extra: dict[str, Any] = {}
     fields: dict[str, Any] = {}
     side: list[dict[str, Any]] = []

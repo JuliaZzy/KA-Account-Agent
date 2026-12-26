@@ -1,14 +1,7 @@
-"""Sales reports → facts (draft) → a person confirms → the live numbers.
+"""把经销商销售表格读成草稿事实，用户确认后才进入正式数据。
 
-Scope now: TIDY tables — one header row, one row per period / SKU / channel, numeric
-columns — which is what a distributor's export from their own system looks like. The
-messy multi-block workbook of the first version (docs/porting/06-report-core.md: merged
-cells, prose between tables, months as columns) comes later and feeds the same
-`facts_from_table`: a model will LOCATE tables, this code will still READ the cells.
-
-Nothing here is extracted by a model. The column mapping is a vocabulary match, every
-number goes through `coerce_numeric`, total rows are dropped, and the facts sit in draft
-until someone presses Confirm on the Reports page — the same gate an order goes through.
+整洁表按列名词表映射，数字统一经过 coerce_numeric，跳过合计行。
+模型不参与单元格取值。销售事实在月报中的用途见 docs/domains/report.md。
 """
 
 from __future__ import annotations
@@ -26,9 +19,7 @@ from typing import Any
 from ..db import Database
 from ..schemas import Partnership, Product, ReportFact, SalesReport
 
-# --- vocabulary -----------------------------------------------------------------------
-# Header → role. Longer entries are tried first so "sales qty" is units before "sales"
-# is revenue. Headers are kept verbatim on every fact (`source_header`); the role is ours.
+# 较长的列名先匹配，使 sales qty 被识别为销量。原列名保留在 source_header 中。
 ROLE_VOCAB: dict[str, tuple[str, ...]] = {
     "sku": ("sku", "货号", "编码", "编号", "product code", "item code", "item no", "article", "产品编码", "商品编码", "条码", "barcode", "ean"),
     "product": ("product", "product name", "item", "item name", "description", "产品", "产品名称", "商品", "商品名称", "品名", "名称"),
@@ -39,9 +30,9 @@ ROLE_VOCAB: dict[str, tuple[str, ...]] = {
     "price": ("price", "unit price", "asp", "selling price", "单价", "均价", "售价"),
     "stock": ("stock", "inventory", "on hand", "stock on hand", "closing stock", "库存", "剩余库存", "期末库存", "库存数量"),
 }
-METRIC_ROLES: dict[str, tuple[str, str, str | None]] = {  # role → (metric_key, fact_type, unit)
+METRIC_ROLES: dict[str, tuple[str, str, str | None]] = {  # 列角色对应指标、事实类型和单位
     "units": ("units_sold", "sales", "units"),
-    "revenue": ("revenue", "sales", None),  # unit = the currency
+    "revenue": ("revenue", "sales", None),  # 单位采用币种
     "price": ("unit_price", "sales", None),
     "stock": ("stock_on_hand", "inventory", "units"),
 }
@@ -56,7 +47,7 @@ _VOCAB_SORTED = sorted(((term, role) for role, terms in ROLE_VOCAB.items() for t
 
 def _norm_header(h: Any) -> str:
     s = str(h if h is not None else "").strip().lower()
-    s = re.sub(r"\(.*?\)|（.*?）|\[.*?\]", " ", s)  # "(USD)" is a unit hint, not part of the name
+    s = re.sub(r"\(.*?\)|（.*?）|\[.*?\]", " ", s)  # 括号内的币种只提示单位
     return re.sub(r"[\s_\-/:：]+", " ", s).strip()
 
 
@@ -89,12 +80,10 @@ def is_total_label(value: Any) -> bool:
     return bool(s) and any(s == t or s.startswith(t) or s.endswith(t) for t in TOTAL_LABELS)
 
 
-# --- numbers and periods (code, never the model) -------------------------------------
+# --- 数字和期间的确定性解析 -------------------------------------
 
 def coerce_numeric(raw: Any) -> float | None:
-    """A cell → number, or None. Accounting negatives, thousands vs decimal separators
-    (the LAST separator is the decimal point), 万/亿, percentages → ratio, currency prefixes.
-    Date labels ("9月", "第1周") are not numbers."""
+    """解析会计负数、千分位、小数点、万亿单位、百分比和货币前缀，日期标签不作数字。"""
     if raw is None or isinstance(raw, bool):
         return None
     if isinstance(raw, int | float):
@@ -120,7 +109,7 @@ def coerce_numeric(raw: Any) -> float | None:
         mult, s = 1e4, s[:-1]
     elif s.endswith("亿"):
         mult, s = 1e8, s[:-1]
-    # A currency marker is fine ("USD 99", "$1,200", "1200元"); any other letters mean it is not a number ("about 12").
+    # 允许货币标记，仍含其他字母时拒绝当作数值。
     s = re.sub(r"(?i)(?<![a-z])(usd|eur|cny|rmb|gbp|sek|nok|dkk|jpy|krw|hkd|aud|cad|kr)(?![a-z])", "", s)
     s = re.sub(r"[$€£¥￥₩]|元|人民币|美元|\s", "", s)
     if not s or re.search(r"[^\d.,]", s) or not any(ch.isdigit() for ch in s):
@@ -152,9 +141,7 @@ def _quarter(y: int, q: int) -> tuple[str, str]:
 
 
 def parse_period(value: Any, *, default_year: int | None = None) -> tuple[str, str] | None:
-    """A period label → (start, end) as ISO dates. Months, quarters, years, days, in the
-    forms reports actually use ("2025-08", "8月", "2025年8月", "Aug 2025", "Q3 2025",
-    "2025-08-31"); a bare month borrows `default_year`. Weeks are left alone (ambiguous)."""
+    """将日、月、季度或年份解析为起止日期。单独月份借用 default_year，周标签保留未解析。"""
     if isinstance(value, datetime | date):
         d = value.date() if isinstance(value, datetime) else value
         return d.isoformat(), d.isoformat()
@@ -193,14 +180,14 @@ def period_bounds(reporting_period: str | None) -> tuple[str | None, str | None]
     return p if p else (None, None)
 
 
-# --- reading the file ---------------------------------------------------------------------
+# --- 文件读取 ---------------------------------------------------------------------
 
 @dataclass
 class Table:
     sheet: str
-    header_row: int  # 0-based row in the sheet
+    header_row: int  # 表内行号从零开始
     headers: list[str]
-    rows: list[list[Any]]  # data rows, raw cells
+    rows: list[list[Any]]  # 保留数据行的原始单元格
 
     @property
     def first_data_row(self) -> int:
@@ -211,10 +198,10 @@ class Table:
 class Mapping:
     sheet: str
     header_row: int
-    roles: dict[int, str]  # column index → role
+    roles: dict[int, str]  # 列下标对应的角色
     headers: list[str]
     currency: str | None
-    period_columns: list[int] = field(default_factory=list)  # headers that are themselves periods (months as columns)
+    period_columns: list[int] = field(default_factory=list)  # 以期间为表头的列
 
     def describe(self) -> list[dict[str, Any]]:
         return [
@@ -236,7 +223,7 @@ def _blank(v: Any) -> bool:
 
 
 def read_grids(file_name: str, data: bytes) -> dict[str, list[list[Any]]]:
-    """Every sheet as a grid of raw cells (CSV → one sheet). Headers are not interpreted here."""
+    """按工作表读取原始单元格，CSV 视为单张表，此处不解析表头。"""
     import pandas as pd
 
     name = file_name.lower()
@@ -250,8 +237,7 @@ def read_grids(file_name: str, data: bytes) -> dict[str, list[list[Any]]]:
 
 
 def find_table(sheet: str, grid: list[list[Any]]) -> Table | None:
-    """The first row that reads as a header (≥2 labels, ≥1 recognised role) and the rows
-    under it until the sheet ends."""
+    """选择至少两个标签、识别出至少一个角色的首个表头，保留下方所有行。"""
     for r, row in enumerate(grid):
         labels = [c for c in row if isinstance(c, str) and c.strip()]
         if len(labels) < 2 or not any(header_role(c) for c in labels):
@@ -272,7 +258,7 @@ def map_columns(table: Table, *, default_year: int | None = None) -> Mapping:
             continue
         role = header_role(h)
         if role in METRIC_ROLES or role in ("sku", "product", "channel", "period"):
-            # one label column per role; a second "product"-like header stays unmapped
+            # 每个标签角色只认一列，重复的商品列等保持未映射。
             if role in ("sku", "product", "channel", "period") and role in roles.values():
                 continue
             roles[i] = role
@@ -282,10 +268,10 @@ def map_columns(table: Table, *, default_year: int | None = None) -> Mapping:
     return Mapping(sheet=table.sheet, header_row=table.header_row, roles=roles, headers=table.headers, currency=currency, period_columns=period_columns)
 
 
-# --- cells → facts -----------------------------------------------------------------------
+# --- 单元格转成事实 -----------------------------------------------------------------------
 
 class CatalogIndex:
-    """SKU / name → product, so a fact carries the product_id an order line carries."""
+    """按 SKU 或名称匹配商品，使事实和订单明细使用相同的 product_id。"""
 
     def __init__(self, products: list[Product]):
         self.by_sku = {p.sku.strip().lower(): p for p in products if p.sku}
@@ -311,8 +297,7 @@ def facts_from_table(
     table: Table, mapping: Mapping, *, default_period: tuple[str | None, str | None], currency: str | None,
     catalog: CatalogIndex | None = None, matrix_metric: str | None = None,
 ) -> tuple[list[ReportFact], list[str]]:
-    """One fact per numeric metric cell. `matrix_metric` names what period columns measure
-    (units | revenue | stock) when months run across the top; None leaves them unread."""
+    """每个数值单元格一条事实。按月横排时须提供 matrix_metric 指定指标，缺省跳过。"""
     facts: list[ReportFact] = []
     skipped: list[str] = []
     col_of = {role: i for i, role in mapping.roles.items()}
@@ -366,7 +351,7 @@ def facts_from_table(
     return facts, skipped
 
 
-# --- the whole read, and the write ------------------------------------------------------
+# --- 读取和写入 ------------------------------------------------------
 
 @dataclass
 class Analysis:
@@ -394,7 +379,7 @@ def analyze(
     file_name: str, data: bytes, *, reporting_period: str | None, currency: str | None, products: list[Product] | None = None,
     matrix_metric: str | None = None,
 ) -> Analysis:
-    """Read every sheet, map its columns, turn the cells into draft facts. Pure — nothing is written."""
+    """解析工作表并映射成草稿事实，此处不写库。"""
     start, end = period_bounds(reporting_period)
     default_year = int(start[:4]) if start else None
     catalog = CatalogIndex(products) if products else None
@@ -421,7 +406,7 @@ def analyze(
 
 
 def ingest(db: Database, partnership: Partnership, analysis: Analysis, *, title: str | None = None, notes: str | None = None) -> SalesReport:
-    """Write the report, the extraction run and its draft facts in one transaction."""
+    """同一事务写入报表、抽取记录和草稿事实。"""
     report = SalesReport(
         id=f"rep_{uuid.uuid4().hex[:12]}", brand_id=partnership.brand_id, partnership_id=partnership.id,
         title=title or analysis.file_name, file_name=analysis.file_name, file_sha256=analysis.sha256,

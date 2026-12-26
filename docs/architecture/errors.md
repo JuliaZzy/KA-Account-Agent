@@ -1,117 +1,122 @@
-# 报错、重试与故障恢复
+# 错误识别、重试与恢复
 
-本文是当前运行规则。异常识别的扩展方法见 [error-classification.md](error-classification.md)，生命周期见 [runtime.md](runtime.md)，副作用与 checkpoint 见 [runtime.md](runtime.md#5-工具调用和副作用)。
+先查出错的 Run 和步骤，在 `error_json` 看原始性质，在 `recovery.decided`、`handling` 或 `run.retry_scheduled` 看实际动作。`kind` 相同的故障，在模型候选、可选步骤、普通任务和外部写操作上可能有不同处理。识别和处置的边界见[不变量 I-4、I-5](../INVARIANTS.md#i-4-错误分类只有一个函数)。
 
-## 统一入口与职责
+## 从异常到动作
 
-1. 外部边界保留原始异常，用 observe_error 附加来源；不把断连转换为 ValueError，也不把未知实现错误兜底改成 network。
-2. registry.py 识别性质；errors.classify 返回 kind/code；policy.POLICIES 提供性质策略，decision.decide 根据调用层、必选/可选、副作用和剩余预算产生明确动作。
-3. 工具统一进入 services/tool_execution.py，应用超时，保留抛出的原异常或返回的完整 error_json。非副作用失败交给 worker；副作用结果不确定不能自动重放。
-4. 模型路由执行允许的候选切换。client、SDK 和单模型调用不另开传输重试循环。
-5. worker、路由和修复器执行自己的动作；数据库事务写预算、状态、事件和 outbox；dispatcher 只负责发布。业务模块不自行读取 retryable 判断恢复。
+| 入口 | 负责什么 |
+|---|---|
+| [`errors.py`](../../backend/resilience/errors.py) | `observe_error` 给原异常补充边界、供应商、模型和操作。`classify` 统一分类，`to_error_json` 序列化 |
+| [`registry.py`](../../backend/resilience/registry.py) | 根据完整异常类型、调用边界、协议码等确定错误性质 |
+| [`policy.py`](../../backend/resilience/policy.py) | 按性质决定可否重排、候选切换分组、熔断计数和退避基数 |
+| [`decision.py`](../../backend/resilience/decision.py) | 用 `RecoveryContext` 结合所在层次、必选性、剩余预算和副作用状态，返回具体动作 |
+| [`run_worker.py`](../../backend/services/run_worker.py) 和 [`queue.py`](../../backend/db/database/queue.py) | 执行任务级处置，在事务中写状态、预算、事件和 outbox |
 
-ClassifiedError 用于本系统主动产生的预算、配置、质量门等领域错误。原生 SDK/HTTP 异常不需要重新包装。跨工具返回值传递的结构化错误只有一个载体，序列化时完整保留原记录。
+已有 SDK 或 HTTP 异常保留原对象、消息、异常链和 traceback。预算、配置、质量检查等主动产生的领域错误可用 `ClassifiedError`。工具已经返回结构化失败时，[`ToolExecutionError`](../../backend/services/tool_execution.py) 携带原记录跨过返回值边界，避免丢失诊断信息。
 
-## 次数口径
+持久化的错误详情可包括 `exception`、`boundary`、`operation`、`cause_chain`、HTTP 状态、请求 ID 和 `Retry-After`。先脱敏再截断，响应摘要最多 500 字，traceback 保留末尾 4000 字。页面展示使用独立的[公开事件](sse.md)和文案，不能把原始诊断内容直接发给用户。
 
-唯一常量是 resilience/attempts.py：MAX_ATTEMPTS=3，包含首次；MAX_RETRIES=2。连续失败的路径都是“第一次失败 → 再试；第二次失败 → 再试；第三次失败 → 结束”，不会执行第四次。
+### 分类依据
 
-不同层使用各自计数，不能混用：
+- 人工登记的 `RULES` 优先，必须限定完整异常类型和适用边界，可再限定操作。
+- 外部 HTTP 的 429、408、402、401/403、5xx 分别对应限流、超时、配额、认证和服务端错误。其他 4xx 按请求错误处理。
+- 外部传输错误按异常类型及原因链识别。`EAI_NONAME` 等确定不存在的域名归 `dns`，临时解析失败仍归 `network`。没有边界信息的本地 `TimeoutError` 不直接判为供应商故障。
+- MCP 的 JSON-RPC 码 `-32000`、`-32001` 为断连、超时，`-32600` 至 `-32602` 为请求错误，`-32603` 为服务错误，`-32700` 为响应错误，其他整数码归 `tool_error`。
+- 数据库边界的 SQLAlchemy 或 psycopg `OperationalError` 归 `database`。broker 连接异常、SMTP 拒绝、外部 JSON 解码异常和工具自身超时也按各自边界分类。
 
-- 执行失败：业务 execution_failures 与基础设施 infrastructure_attempts 分开记录，**两者之和最多 3**。第三次失败进入死信，run 为 failed；错误种类切换不能重置预算。
-- 发布失败：每条 outbox 的 attempts/max_attempts 独立，默认最多 3 次发布；第三次失败关闭 outbox，对仍等待该消息的 run 写失败与死信。不会增加执行失败计数或覆盖之前的执行错误事件。
-- 内容纠正：content_repairs 单独累计 PLAN 修复/简化、JSON、SQL/评价和代码修复动作，不消耗执行失败次数；各修复器保留局部上限。PLAN 明确保留首次→修复→简化→修复四轮。
-- embedding：embedding_attempts 在发送前原子预留，和普通模型调用共享 max_model_calls；崩溃和失败不退还，也不会因写入 model_calls 再重复计费。
-- 进程丢失：worker_loss_redeliveries 单独持久化。允许两次重投执行；第三次重投通知说明前三次均丢失，直接收尾，不执行第四次。
-- Celery 领取前数据库连接、队列关闭、同会话忙：同一消息链最多初次加两次 retry。数据库始终不可用时无法写终态，抛出原异常，由数据库恢复后的 sweeper 补投，并受任务绝对截止时间限制。
-- 标题高峰：初次加两次重试，仍繁忙则成功跳过精修，保留临时标题。
+### 如何处理 unknown
 
-agent_runs.attempts 只统计进入 running 的次数。波次结束、人工确认后正常续跑也会增加它，所以不能用它限制失败恢复。
+用[近七天模型调用诊断 SQL](../../scripts/diagnostics/unknown-errors.sql)按异常全名、边界和操作聚合 `UNKNOWN`，回到具体调用核对异常链。确认根因后，在 `registry.RULES` 增加尽可能窄的匹配，例如下列示意规则。
 
-每次执行重排创建新 outbox；新消息有自己的发布预算。发布与执行预算隔离，故端到端可能存在多于三次底层发布操作，这不代表第四次业务执行。正常波次、模型候选切换和 PLAN 的内容修订是显式业务流程，不混入传输重试计数。
+```python
+ErrorRule(
+    exception="vendor.sdk.TemporaryFailure",
+    kind="network",
+    boundaries=frozenset({"provider"}),
+    operation="model.call",
+)
+```
+
+若可复用已有性质，沿用其策略。只有补偿行为确实不同才增加新性质和 `POLICIES` 项。不要把整个 `ValueError` 或 `Exception` 设为可重试。增加[识别回归](../../tests/test_error_registry.py)，同时检查同名异常和不匹配的边界。规则变更不改写历史诊断，也不自动重跑过去的任务。
 
 ## 错误决策
 
-- rate_limited、server_error、timeout、network：基础设施重排，允许路由的 provider 降级，计入熔断。`network` 含断连和临时解析失败（`Temporary failure in name resolution`）。
-- dns：不重试、不换模型、不计熔断。只包括域名没有记录：`EAI_NONAME`、`Name or service not known`、`nodename nor servname`。联网检索的 429、5xx、超时、连接被拒绝仍按上面的种类重试，不因为这一条改成直接失败。
-- capacity：基础设施重排，可走 capacity 降级，不计熔断。
-- database、worker_lost：基础设施重排，不换模型，不计熔断。
-- invalid_json：业务重排；仅路由明确允许 invalid_json 时换候选。
-- authentication、quota、bad_response、circuit_open：同一候选不重试，路由允许 provider 降级时换候选。
-- quality_gate：路由允许 quality_gate_failed 时换候选，不重试，不计熔断。
-- bad_request、content_filter、config、tool_error、budget、permanent、unknown：不自动重试，不计熔断；unknown 也不换模型。
+当前 `recovery-v1` 有六种动作。副作用结果不明时优先 `manual_review`。预算耗尽直接 `fail`。经登记的可选步骤可 `degrade`。有剩余预算时，调度层可 `requeue`，模型路由可 `fallback`，内容纠正层可 `repair`。策略变化要同步核对 `POLICY_VERSION` 和[恢复契约](../../tests/test_recovery_contract.py)。
 
-decision.py 是恢复动作的统一入口：requeue（调度重排）、fallback（路由换候选）、repair（内容修复）、degrade（可选步骤降级）、fail（失败）、manual_review（副作用结果核查）。决策版本为 recovery-v1，规则变化时应提升 POLICY_VERSION 并补样例回归。工具注册表已删除独立 retryable_errors 名单，避免出现两套规则。POLICIES 决定错误性质对应的基础规则，业务模块只执行所在层的决策。可选报告步骤在 I-5 登记后允许显式降级；不可选步骤失败后交给统一终态出口。
+| 性质 | 普通执行失败的动作 | 路由允许时可切换候选 | 计入供应商熔断 |
+|---|---|---|---|
+| `rate_limited`、`server_error`、`timeout`、`network` | 基础设施重排 | `provider` | 是 |
+| `capacity` | 基础设施重排 | `capacity` | 否 |
+| `database`、`worker_lost` | 基础设施重排 | 否 | 否 |
+| `invalid_json` | 业务重排 | `invalid_json` | 否 |
+| `authentication`、`quota`、`bad_response`、`circuit_open` | 不在同一候选重试 | `provider` | 否 |
+| `quality_gate` | 不重排 | `quality_gate_failed` | 否 |
+| `dns`、`bad_request`、`content_filter`、`config`、`tool_error`、`budget`、`permanent`、`unknown` | 不重排 | 否 | 否 |
 
-所有异常记录保留原类型、模块、来源、HTTP 状态、请求 ID、响应摘要、异常链与 traceback；敏感内容先脱敏再截断。unknown 也有完整记录，人工确认后在注册表增加限定边界的完整类型规则。
+[模型路由](../../backend/llm/routing.py)依赖各用途的 `fallback_on`。普通模型调用遇到连接或 TLS 建连失败时，[`calls.py`](../../backend/llm/calls.py) 可即时重连一次。`memory.fold` 跳过这次重连，受自己的总时限约束。该重连与 SDK 隐式重试、模型候选切换、任务重新入队分开看。
+
+## 次数口径
+
+[`MAX_ATTEMPTS=3`](../../backend/resilience/attempts.py) 含首次，所以最多再试两次。每一层看自己的计数。`agent_runs.attempts` 统计进入 `running` 的次数，包含正常波次续跑，不能用来判定失败预算耗尽。
+
+| 计数 | 用途和上限 |
+|---|---|
+| `execution_failures` + `infrastructure_attempts` | 业务与基础设施失败分列保存，合计三次。切换错误类型不能刷新预算 |
+| `outbox_jobs.attempts` | 每条消息单独计算，默认最多三次发布。新 outbox 有自己的发布预算 |
+| `worker_loss_redeliveries` | 进程丢失后的 broker 重投次数持久化。第三次重投通知直接收尾，避免第四次执行 |
+| `content_repairs` | PLAN、JSON、SQL、代码等的内容纠正。各自有局部限制，例如 [PLAN 的最多四轮](orchestrator.md#校验与修复) |
+| `embedding_attempts` | 每批发送前锁住 Run 预留次数，与普通模型共用 Run 调用预算。失败或崩溃不归还，成功记账不重复扣次数 |
+
+embedding 预留还会检查取消、截止时间和已用 token。[`recovery.py`](../../backend/db/database/recovery.py) 保存实际决定和预算。命令行建索引没有 Run 上下文时不进行这笔 Run 预留。相关测试见[调用预算](../../tests/test_embedding_budget.py)和[重试计数](../../tests/test_retry_accounting.py)。
 
 ## 重排与等待
 
-执行中失败由 schedule_retry 处理。它必须接收本次认领的 lease_owner；事务内锁定 running + owner 后读取当前时间，校验有效租约、取消标记和 deadline_at。失效认领返回 None，不修改预算、流式输出、事件或 outbox。有效认领遇到取消或到期则收尾。查数（`data`）和工具（`tool`）子任务从创建起超过 45 秒就不再重试，写成 `failed` 并进死信，原因 `retry_wall`。聊天和报表父任务不受这道墙限制，仍按三次总尝试和 `deadline_at` 收尾。
+`schedule_retry` 必须带本次 `lease_owner`，锁住匹配的运行行后再读当前时间。过期或不属于当前 worker 的认领不能更新状态、次数、流式回复、事件和 outbox。取消或到期则走统一收尾。`data` 和 `tool` 子任务从创建起满 45 秒后不再安排重试，按 `retry_wall` 失败并进入死信。这条限制不会在第 45 秒主动打断一次正常调用。
 
-基础设施默认等待：min(60, base_seconds × 2^(n−1)) 内随机抖动，至少 0.05 秒。网络 base=1 秒，容量/数据库 base=5 秒；业务等待 5、15 秒。有效 Retry-After 是最早允许时间，不再截到 300 秒；只增加 0～min(原等待×10%, 30秒) 的抖动。例如要求 100 秒则等待 100～110 秒，要求 1000 秒也不会在 300 秒提前请求。无效、负数、NaN 和无穷值不作为厂商等待。任何重排若无法在 deadline_at 前执行，立即按 over_duration_outcome 收尾，不创建一条提前执行的 outbox。
+- 基础设施等待采用随机退避。第 n 次失败的随机上限为 `min(60, base × 2^(n−1))` 秒，下限保护为 0.05 秒。网络类从 1 秒起，容量和数据库从 5 秒起。
+- 有效 `Retry-After` 是等待下限，只向后增加最多原值 10% 且不超过 30 秒的随机等待。要求等 1000 秒时不会截成 300 秒。负数、非有限值和无法解析的值不采纳。
+- 业务重排依次等待 5 秒和 15 秒。若下一次执行时间达到或超过 `deadline_at`，直接按超期处理。
+- 实际重排会清空本次流式正文、更换 `generation_id`，并将预算、等待、事件、状态和新 outbox 一起提交。[前端](sse.md)按新一代正文重新显示。
 
-重排事务清空当前流式文本并切换 generation_id；前端替换整段文本，不能把重试内容接到上一段后面。
-
-Celery 的 SoftBusy 与领取前异常走 self.retry：发布一条带 countdown 的重试消息，Celery 结束当前尝试；ETA 消息可能被 worker 预取后在内存中等待，Redis ready 队列为空不表示消息丢失。run 仍 queued；每次安排重试前写 queue_heartbeat_at。领取前的数据库失败等待为第一次 2–6 秒、第二次 4–12 秒；同会话忙约 10 秒，队列关闭约 30 秒。等待用尽时只允许关闭仍 queued 的 run，不能覆盖其他 worker 已认领的执行。
-
-## 发布与进程恢复
-
-API 同一事务创建 run 和 outbox。dispatcher 从到期 pending 行发布 Celery 消息，成功后标记 dispatched；发布失败调用 mark_outbox_retry。
-
-发布成功但标记前崩溃仍可能重复发布。执行互斥依赖 PostgreSQL：claim 只允许 queued → running，事务行锁使并发消息只有一条成功；lease_owner 每次认领带随机值。重复消息若发现已有执行或终态就 ack。不能把“消息恰好一次”作为保证。
-
-执行消息使用 late ack，worker 丢失可由 broker 重投；重投计数保存在 PostgreSQL，不依赖 Celery request.retries。被重投的 run 若仍有有效租约，不能强抢；租约到期由 sweeper 恢复。副作用需另有幂等记录，认领 run 本身不能撤销已经发生的外部操作。
-
-发布失败传递原始异常，last_error_json 保留完整类型、原因、状态与堆栈；代码等永久错误直接失败，已识别的传输错误才按发布预算重试。发布失败只改本条消息的 attempts/last_error_json。执行错误留在 run 和 run.retry_scheduled 事件里；死信记录触发终止的错误与相应预算。进入死信同事务关闭遗留 pending outbox，每个 run 最多一封死信。
+认领前的处理由 [Celery 任务](../../backend/celery/tasks.py)负责。同一会话繁忙时约等 10 秒，队列关闭时约等 30 秒。数据库连接失败两次退避分别为 2–6 秒和 4–12 秒。同一条消息链最多初次加两次重试。写入 `queue_heartbeat_at` 能避免将已被 worker 预取的延迟消息误判为丢失。标题任务高峰重试用尽时跳过精修，保留临时标题。
 
 ## 租约与清扫
 
-租约证明当前 worker 的执行所有权，不是任务总时长。续租、终态、重排、暂停等用户、暂停等子任务、容量归队和波次提交都必须使用本次 claim 的 owner。暂停共用 _active_claim，在行锁内核对 owner、有效租约、取消和截止时间。终态拿锁后重新读时间，失效租约不得写入；有效租约但任务期限已到走截止策略，提交后按真实终态通知父任务。旧 worker 不得读取新 owner 冒充自己。
+[`sweeper`](../../backend/services/sweeper.py) 默认每 15 秒执行一轮。先处理过期租约和等待中的父任务，再检查截止时间、容量等待、滞留副作用，最后补投、投递和清理旧 outbox。
 
-sweep_expired_leases 锁住过期 running 行：已取消则 cancelled；内联合同导入没有 worker 可重放，失败结束；其他任务把租约丢失计为 infrastructure_attempts。执行失败总数达到 3 则 failed + dead_letter，否则 queued + 新 outbox。正常波次恢复不消耗失败预算。
+| 现象 | 如何处理 |
+|---|---|
+| pending 消息发布失败 | `mark_outbox_retry` 保存 `last_error_json`。永久错误直接结束，可重试错误按本条消息次数退避。耗尽时关闭 outbox，将仍在排队的 Run 写成失败并记死信 |
+| 已发布但一直未领取 | [`republish_unclaimed`](../../backend/services/dispatcher.py) 按每条 Run 的 `queued_at`、`queue_heartbeat_at` 和对应 outbox 的 `dispatch_at` 判断。默认宽限 60 秒，可配 `KA_ACCOUNT_REDISPATCH_AFTER_SECONDS`。`FOR UPDATE SKIP LOCKED` 防止多个清扫者同时认领 |
+| 正在运行但租约过期 | 取消优先。内联合同导入没有 worker 可以重放，按失败结束。其他任务计一次基础设施失败，仍有预算时回队列并建新 outbox |
+| 父任务等待子任务超过 15 分钟 | 先把已终态但缺失的子结果补进父 checkpoint。还有活动子任务时不计空转。连续三轮无进展时，给缺失项写 `WAVE_STALE`，唤醒父任务收尾 |
+| 等待用户、排队或运行超过绝对期限 | 统一关闭超时任务。提醒不会代替用户确认。清扫也补收已结束父任务遗留的后代 |
+| 容量等待超限 | 按[容量等待配置](runtime.md#容量与执行预算)独立处理，记录 `CAPACITY_TIMEOUT` |
+| 识别为副作用的调用停在 `running` 超过 90 秒 | 记为 `response_lost`，写审计并转人工核查 |
+| 已终态任务的旧 dispatched 消息 | 默认保留 7 天，每轮最多清理 1000 条，分别由 `KA_ACCOUNT_OUTBOX_RETENTION_DAYS` 和 `KA_ACCOUNT_OUTBOX_CLEANUP_BATCH` 控制 |
 
-绝对 deadline_at 从创建时计算，覆盖排队、运行、重排、等待用户与子任务。子任务期限不得晚于祖先；重排不延长。执行守卫和 sweeper 都检查同一截止时间。父任务结束或取消会收回未执行后代，并给运行中后代发取消标记。
-
-排队补投：sweeper 以 queued run 为查询主表，检查 queued_at 与 queue_heartbeat_at，以及旧 dispatched outbox，使用 SKIP LOCKED 批量认领；有近期心跳则不补投。补投受 deadline_at 与卡队列上限约束；长时间无进展按 STUCK_QUEUE_EXPIRED 收尾。
-
-父任务等待子任务：先对账已终态但 checkpoint 缺失的结果。仍有活子任务则不计空转；连续三轮没有进展后把缺失任务写成 WAVE_STALE，唤醒父任务执行 ANSWER。同一 task_id 的结果只接受第一次。
-
-终态写入统一经过 _write_terminal；提交后 after_terminal_row/after_terminal 通知父任务、保存失败对话与安排标题。通知失败只记 warning，由后续对账补齐。终态旧 dispatched outbox 按保留期清理，活跃任务的投递证据不能被删。
+[`_write_terminal`](../../backend/db/database/run.py) 统一写终态。提交后的通知或补排失败不会回滚终态。清扫对账按任务标识只收第一份结果。broker 可能重复投递，执行权仍由[数据库认领和租约](runtime.md#投递与认领)决定。
 
 ## 熔断状态与所有权
 
-熔断按 provider brand 隔离。默认连续 5 次可计入的故障后打开，冷却 30 秒；KA_ACCOUNT_CIRCUIT_FAILURES=0 可禁用。
+[熔断器](../../backend/resilience/breaker.py) 按供应商标识隔离。`KA_ACCOUNT_CIRCUIT_FAILURES` 默认 5，设为 0 可禁用。`KA_ACCOUNT_CIRCUIT_COOLDOWN_SECONDS` 默认 30 秒。
 
-- 关闭：普通调用携带当前 epoch。成功清零失败数，指定网络故障增加失败数；达到阈值时原子打开并换 epoch。
-- 打开：请求立即获得 circuit_open，由路由降级或失败，不调用厂商。
-- 半开：冷却键到期后，由下一次请求尝试获取探测票；没有后台定时请求。Redis SET NX 原子地只发一张票，值为唯一 UUID token，票有效期至少 60 秒。
-- 探测成功：Lua 同时校验 epoch 与 token，关闭熔断、清除计数并换 epoch。
-- 探测传输失败：校验后重新打开并换 epoch。不计入熔断的失败或租约丢失只释放自己的票，允许下一次探测。
-- 票过期换人：旧请求的释放、成功、失败都因 token 不匹配被拒绝。普通迟到请求也不能用旧 epoch 清除或修改后来打开的熔断。
-
-获取票、比较票并更新状态都在 Redis Lua 中原子执行，不是先 GET 再 DEL。Redis 报错时放行，该请求拿不到可写 token/epoch，恢复后无权回写状态；实际调用失败仍走统一策略和三次执行上限。
-
-并发测试使用真实 Redis：12 路同时抢半开票、旧票过期后新票接管、旧普通请求跨代迟到，以及 Redis 故障后恢复。
-
-## 顺序与配置
-
-outbox 按 next_attempt_at 取到期消息；相同时间近似先进先出。Retry-After 较长的任务会让路给已到期任务，不保证全局严格 FIFO。dispatcher 扫描会带来少量额外延迟。
-
-关键配置：熔断阈值 KA_ACCOUNT_CIRCUIT_FAILURES（5），冷却 KA_ACCOUNT_CIRCUIT_COOLDOWN_SECONDS（30 秒），outbox 保留 KA_ACCOUNT_OUTBOX_RETENTION_DAYS（7 天）、KA_ACCOUNT_OUTBOX_CLEANUP_BATCH（1000）。次数常量只在 resilience/attempts.py 定义；预算默认值只在 run_policy.py 定义。
-
-## 统一恢复记录与 embedding
-
-恢复决定使用 recovery-v1，并记录 action、reason、remaining、wait_seconds 和 budgets。候选切换、内容修复、可选步骤降级及工具不确定结果写 recovery.decided 或结构化 handling；重排的实际时间、预算和 handling 与状态/outbox 同事务写在 run.retry_scheduled。原始 error_json 不被动作摘要覆盖；用户文案由独立映射生成。
-
-embedding SDK max_retries=0，每批发送前加锁预留 embedding_attempts，并复查总调用次数、已用 token、取消和绝对截止时间。普通模型预算同时读取这些预留，不能把失败或崩溃的请求当作未发生。每批成功/失败写 model_calls，成功时记录实际 prompt_tokens。SDK 传输超时不得超过剩余期限；同步 I/O 在隔离线程执行，取消等待线程真正退出。命令行建索引没有 agent run 上下文时每批也只发送一次，不开启独立重试。
+1. 关闭时，普通调用带当前 `epoch`。成功清零，达到可计数的连续失败阈值时打开并更换 `epoch`。
+2. 打开时直接返回 `circuit_open`。冷却后由请求触发半开探测。Redis 的 `SET NX` 只发一张带唯一 token 的探测票，至少保留 60 秒。
+3. 成功或传输失败时，Lua 同时校验 `epoch` 和 token，再关闭或重新打开熔断器。不计入熔断的失败只释放自己的票。迟到的普通请求或旧探测无法改写新一轮状态。
+4. Redis 报错时放行但不给可写凭据，恢复后这些请求也无权写回。并发场景见[熔断回归](../../tests/test_breaker_concurrency.py)。
 
 ## 死信处置与重放
 
-GET /api/dead-letters 按当前用户的经销商列出死信，可按 disposition 筛选；POST /api/dead-letters/{id}/dispose 必须提供 action 与 note。四个动作：handled 已处理、discarded 放弃、review 核查、replayed 创建新 run 重放。状态、操作者、原因、时间和 replay_run_id 使用明确列；同事务写审计和事件。待处理或核查中可以继续处置，已结束处置不能被覆盖；重复提交相同动作返回同一记录。
+`GET /api/dead-letters` 列出当前经销商的死信，可按 `disposition` 筛选。`POST /api/dead-letters/{id}/dispose` 需要 `action` 和非空的 `note`。
 
-重放锁住死信，一次事务创建新 run、新 outbox 并关联处置结果。两个请求并发重放只得到同一条新 run。原 run 保持失败，原错误和历史不改；新 run 清零执行计数、重新计算有限期限并保留原配置预算。replay_source_run_id 沿新的子任务继承，常规 rerun 也保留来源。
+| 动作 | 效果 |
+|---|---|
+| `review` | 标记核查中，允许后续处置 |
+| `handled` | 标记已处理 |
+| `discarded` | 放弃继续处理 |
+| `replayed` | 对具备条件的原任务创建新的 Run 和 outbox，并记录 `replay_run_id` |
 
-副作用认领在原任务树里按工具与参数寻找唯一业务记录，找到就复用原幂等键和状态，不再次发送；参数改变或存在多条候选不能自动猜测，写 response_lost 与人工核查事件。采购仍先烧确认 token，再按确定性业务键建单。死信“已处理”不等于外部副作用已成功，外部结果仍需按 tool_calls 的人工核查流程处理。
+仅 `pending`、`review` 可继续改变处置。重复提交同一动作返回原记录。处置事务锁住死信，记录操作人、时间、原因、审计和事件。并发重放只能创建一条新 Run。原任务保留原状态和错误，新任务重置执行次数，沿用原预算配置并重新计算期限。
 
-桌面 Run data 的死信区域可填写原因并选择上述动作，提供新任务链接。监控展示独立的基础设施、业务、内容修复、embedding、进程恢复计数和待处置死信；Grafana 有“恢复动作与预算”“待处置死信”面板，不使用 run_id 等高基数指标标签。
+重放时根据工具与参数在原任务树查找副作用记录。能唯一对应时复用原键和结果，无法唯一对应时需要人工核查。死信标为已处理并不能证明邮件已经送达。`response_lost` 应先对照 `tool_calls`、外部回执和审计核实，在外部结果不明时不得自动重发。`/repair` 只追加审计。回归见[死信处置](../../tests/test_dead_letter_disposition.py)与[工具执行](../../tests/test_tool_execution.py)。

@@ -3,7 +3,7 @@
 - **第几次**：第 1 次（去掉 SJTU 之后的官方路由冒烟）
 - **日期**：2026-11-09
 - **代码**：工作树未提交；对照提交 `04e1800`（`main`），本轮含 SJTU 清理、worker 并发 8、`GATE_USER` 默认 5
-- **原始文件**：[`exports/load-test-smoke-10.json`](../exports/load-test-smoke-10.json)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`load-test-smoke-10.json`
 
 
 本轮冒烟 10 条请求共用同一个 `user-liancai-chen`。每条新会话还会额外建一条 `open`（标题）run，所以峰值大约是「HTTP 并发 × 2」条 run 去抢同一用户的 `GATE_USER` 座位。

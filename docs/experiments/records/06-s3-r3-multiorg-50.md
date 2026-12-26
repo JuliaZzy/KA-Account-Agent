@@ -3,7 +3,7 @@
 - **第几次**：S3 第 3 次（相对 [`05-s3-r2-multiorg-50.md`](05-s3-r2-multiorg-50.md)）
 - **日期**：2026-11-09（UTC 2026-11-10T02:25Z 附近跑完）
 - **代码**：`_call_qwen` 在同一次事件循环里缓冲 async stream；`_await` / `_iter_stream_chunks` 共用进程内持久 loop；`async_generator` / `Event loop is closed` 归为 `PROVIDER_BAD_RESPONSE`
-- **原始文件**：[`exports/load-test-smoke-s3-50-r3.json`](../exports/load-test-smoke-s3-50-r3.json)、[`exports/load-test-smoke-s3-50-r3.log`](../exports/load-test-smoke-s3-50-r3.log)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`load-test-smoke-s3-50-r3.json`、`load-test-smoke-s3-50-r3.log`
 
 ## 相对上一轮改了什么
 

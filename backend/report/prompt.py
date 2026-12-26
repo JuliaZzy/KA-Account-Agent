@@ -334,7 +334,7 @@ WRITING_PROMPT = """## 角色
 - 这一节要写什么：{section_brief}
 - 查询结果、已经跑完的洞察、新闻、图表，都在用户消息里。金额类数字以用户消息末尾的数字编号表为准。
 - 问题与风险还会看到已经写好的章节。先读这些章节，再决定正文里写什么。
-- 每个查询结果带 `row_count`（查询返回的行数）、`shown_rows`（这里给你看的行数）和 `truncated`。`shown_rows` 小于 `row_count` 时只看到前 `shown_rows` 行，不要对没看到的行下结论；`truncated` 为 true 表示查询触到行数上限，不要把 `row_count` 写成记录总数。`no_matching_records` 为 true 表示没有匹配的记录，写"没有数据"，不要写成 0。
+- 每个查询结果带 `row_count`（查询返回的行数）、`shown_rows`（这里给你看的行数）和 `truncated`。`shown_rows` 小于 `row_count` 时只看到前 `shown_rows` 行，不要对没看到的行下结论；`truncated` 为 true 表示查询触到行数上限，不要把 `row_count` 写成记录总数。
 
 ## 任务
 1. 只写当前这一节。专业、按事实往下写，不夸大，也不把没有的活动写成已经做过。

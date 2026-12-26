@@ -1,9 +1,6 @@
-"""Run a small end-to-end chat load test against the Compose API.
+"""通过 Compose API 创建独立会话，提交合成消息并等到回复写入会话。
 
-The workload is synthetic. It creates independent sessions, submits messages through the
-real HTTP endpoint, and waits until the worker has written an assistant message back to each
-session. It measures user-visible completion time; the Postgres ledger remains the source of
-truth for run and tool metrics.
+这里统计用户可见的耗时，Run 和工具指标以 Postgres 账本为准。
 """
 
 from __future__ import annotations
@@ -21,9 +18,9 @@ from typing import Any
 import httpx
 
 from backend.llm.pricing import call_cost_cny, call_uncached_cost_cny
+from eval.paths import RESULTS_DIR, prepare_output
 
-# A 100-request run leaves about 20 rows in one agent class. P99 there is the slowest point.
-# Publish P99 only for a pooled sample of at least 300. Smaller slices report P50 and P95.
+# 单个领域只有约二十个样本时，P99 会落在最大值上。满三百个样本再报告。
 P99_MIN_SAMPLES = 300
 
 
@@ -44,7 +41,7 @@ def _latency(values: list[float]) -> dict[str, float | None]:
 
 
 def summarize_usage_rows(rows: list[dict[str, Any]], *, requests: int = 0) -> dict[str, Any]:
-    """Aggregate token usage, cache hit ratio, and CNY cost from model-call rows."""
+    """从模型调用记录汇总 Token 用量、缓存命中率和人民币费用。"""
     prompt_total = completion_total = 0
     hit_total = miss_total = creation_total = 0
     cached_prompt_total = 0
@@ -187,7 +184,7 @@ def _ledger_usage(session_ids: list[str], *, requests: int, db: Any | None = Non
 
 
 def fallback_gate(route_fallback: int | None, *, allow_fallback: bool) -> int:
-    """Healthy smokes must stay on the primary model. Fault runs opt out."""
+    """正常冒烟要求只用首选模型，故障注入可显式允许降级。"""
     if allow_fallback:
         return 0
     if route_fallback is None or route_fallback > 0:
@@ -246,15 +243,15 @@ def _split_ids(raw: str | None) -> list[str]:
 
 
 def _actors(args: argparse.Namespace) -> list[tuple[str, str]]:
-    """(partnership_id, user_id) pairs cycled across requests."""
+    """请求轮流使用合作关系与用户的配对。"""
     partnerships = _split_ids(args.partnership_ids) or [args.partnership_id]
     users = _split_ids(args.user_ids) or [args.user_id]
     if args.partnership_ids and len(partnerships) == len(users):
         return list(zip(partnerships, users, strict=True))
-    # Same org, many users (S2): one partnership × N users.
+    # 单组织多用户时，同一合作关系供多个用户轮用。
     if len(partnerships) == 1:
         return [(partnerships[0], user_id) for user_id in users]
-    # Many orgs (S3): zip when lengths match; otherwise cartesian is too wide — require equal length.
+    # 多组织时按顺序一一配对，避免笛卡尔积意外扩展请求范围。
     raise ValueError(
         "for multi-org runs pass matching --partnership-ids and --user-ids "
         f"(got {len(partnerships)} partnerships and {len(users)} users)"
@@ -322,7 +319,7 @@ _TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
 async def _settle_runs(
     db: Any, results: list[dict[str, Any]], *, timeout_seconds: float, interval_seconds: float,
 ) -> dict[str, Any]:
-    """Follow only this experiment's sessions; never cancel or wait indefinitely."""
+    """仅限时追踪本次实验的会话，不触发取消。"""
     session_ids = [str(row["session_id"]) for row in results if row.get("session_id")]
     expected = {str(row["run_id"]) for row in results if row.get("run_id")}
     deadline = time.monotonic() + timeout_seconds
@@ -575,7 +572,7 @@ def main() -> int:
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path("docs/experiments/exports/load-test-result.json"),
+        default=RESULTS_DIR / "load-test-result.json",
     )
     args = parser.parse_args()
     if args.requests < 1 or args.concurrency < 1 or args.concurrency > args.requests:
@@ -586,11 +583,11 @@ def main() -> int:
         parser.error("arrival-rate and max-pending must be positive")
     try:
         _actors(args)
+        prepare_output(args.output, args.messages_file)
     except ValueError as exc:
         parser.error(str(exc))
 
     report = asyncio.run(run(args))
-    args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     summary = report["summary"]
     usage_info = summary.get("usage")

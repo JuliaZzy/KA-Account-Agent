@@ -3,7 +3,7 @@
 - **第几次**：A3 的第 2 次（[`r1`](11-a3-greeting-2000.md) 之后）。配置与 r1 完全相同，只有代码不同
 - **日期**：2026-11-10 UTC 07:24:09–08:02:03（约 38 分钟）
 - **代码**：包含 r1 之后的全部修复：`queued_at` 补投查询 + 部分索引、补投上限与超龄关闭、`execute_run` 的 DB 重试、worker 内 `Database` 每进程一次、各服务连接池、Qwen 30s/10s 超时、流式边收边发
-- **原始文件**：[`exports/load-test-greeting-a3-2000-r2.json`](../exports/load-test-greeting-a3-2000-r2.json)、[`exports/load-test-greeting-a3-2000-r2.log`](../exports/load-test-greeting-a3-2000-r2.log)；50 条冒烟 [`exports/load-test-greeting-a3-r2-sanity-50.json`](../exports/load-test-greeting-a3-r2-sanity-50.json)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`load-test-greeting-a3-2000-r2.json`、`load-test-greeting-a3-2000-r2.log`；50 条冒烟 `load-test-greeting-a3-r2-sanity-50.json`
 
 ## 目的
 

@@ -1,7 +1,7 @@
 """编排器用的提示词：计划、统一作答，以及首轮会话标题。
 
 用户看得到的回复只来自 ANSWER。PLAN 只写任务，不跟经销商说话。
-改调度前先读 `docs/orchestrator.md`。
+改调度前先读 `docs/architecture/orchestrator.md`。
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ ANSWER_BASE = """你是品牌与已入驻经销商对话时的工作台助手。
 规则：
 - 不要编造 SKU、价格、总额、汇率或合同折扣。数字和条款只引用材料。
 - 涉及删除、提交、取消、修改、撤回等操作时：只有材料里明确有该操作的成功结果，才能说已经完成。材料写明未执行，或没有相关材料，就说没有执行这个操作，并告诉用户去哪里自己做。材料里没有失败记录，就不能说工具失败。
-- 查数结果带 `no_matching_records: true` 时，说“没有数据”，不要说成 0。
 - 比较、变化、增减或占比时，把每个原始数字和结果一起写出来。
 - 不要提及额度、配额、预算或“明天再试”。失败或“没有生成”就点名是哪一项没拿到。
 - 寒暄和澄清短答。用户要上传或解析文件、但这一轮没有附件时，请他们附上，不要改去查已有数据。
@@ -31,7 +30,7 @@ ANSWER_BLOCKS = {
         "不能回答没有数据，也不能说没有明细。\n"
     ),
     "empty_month": (
-        "- `named_period_empty` 为 true、查数没有匹配，或草稿写明该期间没有记录时，第一句说该期间没有数据。"
+        "- `named_period_empty` 为 true，或草稿写明该期间没有记录时，第一句说该期间没有数据。"
         "草稿里其他月份要标明是哪个月。\n"
     ),
     "chart": (
@@ -63,7 +62,7 @@ def build_answer_prompt(materials: str = "") -> str:
     text = materials or ""
     hits = {
         "truncated": "truncated" in text or "shown_rows" in text,
-        "empty_month": "named_period_empty" in text or "no_matching_records" in text,
+        "empty_month": "named_period_empty" in text,
         "chart": "chart" in text,
         "cross_scope": "user_named_other" in text,
         "purchase": "gaps_detail" in text,
@@ -75,7 +74,7 @@ def build_answer_prompt(materials: str = "") -> str:
 
 # 兼容仍引用完整作答提示的地方。真正发给模型的是 build_answer_prompt。
 ANSWER = build_answer_prompt(
-    "truncated shown_rows named_period_empty no_matching_records chart user_named_other submitted gaps_detail 草稿"
+    "truncated shown_rows named_period_empty chart user_named_other submitted gaps_detail 草稿"
 )
 
 def plan_system(*, include_mcp: bool | None = None) -> str:

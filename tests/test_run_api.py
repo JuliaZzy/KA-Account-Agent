@@ -1,4 +1,4 @@
-"""The exercise Run API stores rows in PostgreSQL, not in process memory."""
+"""通过真实 PostgreSQL 验证 Run API 的状态、事件和执行账本。"""
 from __future__ import annotations
 
 import asyncio
@@ -56,7 +56,7 @@ def test_create_run_commits_the_event_and_hides_other_orgs(make_db):
     assert hidden.status_code == 404
     assert hidden.json()["error"]["code"] == "RUN_NOT_FOUND"
 
-    # A new connection to the same database still sees the row.
+    # 换一个数据库连接后仍能读回已提交的记录。
     again = TestClient(create_app(_db(make_db, "runs")))
     assert again.get(f"/runs/{run_id}", headers=HEADERS).status_code == 200
 
@@ -148,7 +148,10 @@ def test_finalize_run_row_rejects_a_different_lease_owner(make_db):
     assert finished is not None and finished["status"] == "succeeded"
 
 
-def test_cancel_and_resume_append_the_next_sequence(make_db):
+@pytest.mark.parametrize("dispatch_first", [True, False], ids=["dispatched", "pending"])
+def test_cancel_and_resume_append_the_next_sequence(make_db, dispatch_first):
+    from backend.services.dispatcher import dispatch_pending
+
     db = _db(make_db, "run-status")
     client = TestClient(create_app(db))
     created = client.post("/runs", json=BODY, headers=HEADERS).json()
@@ -157,6 +160,11 @@ def test_cancel_and_resume_append_the_next_sequence(make_db):
     too_early = client.post(f"/runs/{run_id}/resume", headers=HEADERS)
     assert too_early.status_code == 409
     assert too_early.json()["error"]["code"] == "RUN_NOT_WAITING_FOR_USER"
+
+    # 直接认领会留下未派发的初始消息。两种情况下，恢复都只能投递新消息。
+    original = db.find_pending_outbox_jobs()[0]["id"]
+    if dispatch_first:
+        assert dispatch_pending(db) == 1
 
     claimed = db.claim_chat_turn(run_id, "worker-a", utcnow() + timedelta(seconds=10))
     assert claimed is not None
@@ -179,17 +187,31 @@ def test_cancel_and_resume_append_the_next_sequence(make_db):
     assert again.status_code == 409
     assert again.json()["error"]["code"] == "RUN_ALREADY_TERMINAL"
 
-    events = client.get(f"/runs/{run_id}/trace", headers=HEADERS).json()["events"]
-    assert [e["sequence"] for e in events] == [1, 2, 3, 4, 5, 6, 7]
-    assert [e["event_type"] for e in events] == [
+    trace = client.get(f"/runs/{run_id}/trace", headers=HEADERS).json()
+    messages = {job["id"]: job for job in trace["outbox"]}
+    old = messages.pop(original)
+    assert old["status"] == "failed"
+    assert old["last_error_json"]["reason"] == "superseded_by_resume"
+    (replacement,) = messages.values()
+    assert replacement["status"] == "dispatched"
+
+    events = trace["events"]
+    expected = [
         "run.created",
+        *(["run.enqueued"] if dispatch_first else []),
         "run.started",
         "run.waiting_for_user",
         "run.resumed",
         "run.enqueued",
-        "run.enqueued",
         "run.cancelled",
     ]
+    assert [e["sequence"] for e in events] == list(range(1, len(expected) + 1))
+    assert [e["event_type"] for e in events] == expected
+    assert events[-2]["payload_json"]["outbox_job_id"] == replacement["id"]
+    if dispatch_first:
+        assert events[1]["payload_json"]["outbox_job_id"] == original
+
+
 def test_create_run_writes_one_outbox_row_and_dispatch_enqueues_it(make_db):
     from backend.services.dispatcher import dispatch_pending
 

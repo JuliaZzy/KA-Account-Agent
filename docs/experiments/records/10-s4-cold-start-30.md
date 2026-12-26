@@ -3,7 +3,7 @@
 - **第几次**：冒烟 S4（相对 [`S1 r2`](02-s1-r2-smoke-concurrency-5.md) 和 [`S2`](03-s2-multiuser-20.md)：S1 第一波 11–12s、S2 第一波 6–7s，这一轮专门查原因）
 - **日期**：2026-11-09（UTC 2026-11-10T03:23Z–03:26Z）
 - **代码**：与 A2 相同，未改代码
-- **原始文件**：[`exports/load-test-smoke-s4-r1-single-30.json`](../exports/load-test-smoke-s4-r1-single-30.json)、[`exports/load-test-smoke-s4-r2-multi-30.json`](../exports/load-test-smoke-s4-r2-multi-30.json)、[`exports/load-test-smoke-s4-r3-single-30.json`](../exports/load-test-smoke-s4-r3-single-30.json)（同名 `.log`）
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`load-test-smoke-s4-r1-single-30.json`、`load-test-smoke-s4-r2-multi-30.json`、`load-test-smoke-s4-r3-single-30.json`（同名 `.log`）
 
 S2 的记录保持原样不改；S2 当时的解释（多用户让 P95 降低、尾部是 soft-busy）与本轮结果不一致，以本记录为准。
 

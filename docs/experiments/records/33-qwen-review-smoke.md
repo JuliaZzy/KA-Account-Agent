@@ -4,7 +4,7 @@
 
 - **目的**：确认审阅真正打到 Qwen，硬检查不比诚实闸那一轮差。
 - **命令**：`./dev py docs/experiments/golden_set/run_golden.py --cases docs/experiments/golden_set/golden_v2.jsonl --phase pre --only rpt-01,rpt-07 --repeats 1 --concurrency 1 --timeout 300 --out docs/experiments/exports/qwen-review-smoke.jsonl --raw-dir docs/experiments/exports/qwen-review-smoke-raw`
-- **原始文件**：[`qwen-review-smoke.jsonl`](../exports/qwen-review-smoke.jsonl)、[`qwen-review-smoke-raw/`](../exports/qwen-review-smoke-raw/)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`qwen-review-smoke.jsonl`、`qwen-review-smoke-raw/`
 - **当时 worker**：聊天队列 `--concurrency=5`（换代码后重建）。
 
 ## 结果

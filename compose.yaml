@@ -1,16 +1,7 @@
-# Local stack: Postgres + Redis + Milvus + API + Celery worker + Vite desk.
-# Nothing is started on the host.
-#   ./dev            bring the stack up (desk http://localhost:5173)
-#   ./dev test       pytest inside the api container (needs Postgres)
-#
-# The worker and the API share one image (`ka-account-api`). Celery's broker
-# is Redis database 1 and its results are database 2; database 0 stays the
-# app's own keys. Task code is imported when the worker starts — after a
-# change, `docker compose restart worker` (the tree is bind-mounted).
-#
-# Base images default to DaoCloud because Docker Hub auth often times out on
-# campus networks. Override with POSTGRES_IMAGE / REDIS_IMAGE / MILVUS_IMAGE /
-# PYTHON_IMAGE / NODE_IMAGE if you can reach docker.io.
+# 本地服务统一由 Compose 运行。./dev 启动桌面，./dev test 在 API 容器中运行测试。
+# Redis 的 DB 0 保存应用键，DB 1 用于 Celery 投递，DB 2 保存任务结果。
+# API 和 worker 共用镜像，代码通过挂载读取。改动任务代码后需要重启相关 worker。
+# 网络受限时默认使用镜像站，基础镜像可通过对应的 IMAGE 变量覆盖。
 name: ka_account
 
 x-python: &python
@@ -24,17 +15,17 @@ x-python: &python
     - path: .env
       required: false
   environment: &python-env
-    # Compose wins over a leftover .env that still points at 127.0.0.1.
+    # 数据库使用容器网络地址，避免旧的宿主机配置覆盖。
     KA_ACCOUNT_DB_URL: postgresql+psycopg://ka_account:ka_account@postgres:5432/ka_account
     KA_ACCOUNT_TEST_DB_URL: postgresql+psycopg://ka_account:ka_account@postgres:5432/postgres
     KA_ACCOUNT_REDIS_URL: redis://redis:6379/0
-    # Compose wins over a .env that still points Milvus at 127.0.0.1.
+    # Milvus 也使用容器网络地址。
     MILVUS_URI: http://milvus:19530
     PYTHONPATH: /app
-    # Experiment switch for the SQL row cap (default 200).
+    # 调整 SQL 返回的行数上限，默认 200。
     KA_SQL_ROW_LIMIT: ${KA_SQL_ROW_LIMIT:-200}
     WATCHFILES_FORCE_POLLING: "true"
-    # Open-WebSearch daemon on the compose network. Not 127.0.0.1.
+    # 通过 Compose 网络访问 Open-WebSearch。
     WEB_SEARCH_URL: http://web-search:3210
   extra_hosts:
     - "host.docker.internal:host-gateway"
@@ -56,7 +47,7 @@ services:
       timeout: 5s
       retries: 30
       start_period: 20s
-    # Not published: tests and the API talk to it on the compose network.
+    # 数据库只在 Compose 网络内供测试和 API 访问。
 
   redis:
     image: ${REDIS_IMAGE:-docker.m.daocloud.io/library/redis:7-alpine}
@@ -68,7 +59,7 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
-    # Not published. The API uses redis://redis:6379/0 on the compose network.
+    # Redis 只在 Compose 网络内提供服务。
 
   milvus:
     image: ${MILVUS_IMAGE:-docker.m.daocloud.io/milvusdb/milvus:v2.5.15}
@@ -89,12 +80,11 @@ services:
       timeout: 5s
       retries: 30
       start_period: 40s
-    # Not published. The API uses http://milvus:19530 on the compose network.
-    # First start is slow: the image is large and standalone embeds etcd.
+    # Milvus 仅供容器内访问。镜像较大且内嵌 etcd，首次启动较慢。
 
   web-search:
     image: ${WEB_SEARCH_IMAGE:-ghcr.io/aas-ee/open-web-search:latest}
-    # The image default is the MCP server. `serve` is the HTTP API (POST /search).
+    # 镜像默认启动 MCP 服务，serve 才提供 POST /search。
     command: ["node", "build/index.js", "serve", "--host", "0.0.0.0", "--port", "3210"]
     restart: unless-stopped
     healthcheck:
@@ -109,7 +99,7 @@ services:
       timeout: 3s
       retries: 20
       start_period: 10s
-    # Not published. The API and worker use http://web-search:3210.
+    # API 和 worker 在容器网络内访问 http://web-search:3210。
 
   api:
     <<: *python
@@ -151,10 +141,8 @@ services:
 
   worker:
     <<: *python
-    # YAML merge is shallow: a service-level `environment` replaces the anchor's, so the
-    # shared keys are re-merged. Pool sizes follow the connection budget in
-    # docs/performance/performance-test-plan.md: a child runs one task at a time, but a
-    # task also has a lease heartbeat and up to 5 tool threads.
+    # YAML 只做浅合并，服务覆盖 environment 后要再次引入共享配置。
+    # 连接池还要给租约心跳和并行工具留余量，压测方法见 docs/evaluation/performance.md。
     environment:
       <<: *python-env
       KA_ACCOUNT_POOL_SIZE: "${KA_WORKER_POOL:-6}"
@@ -193,8 +181,7 @@ services:
       retries: 8
       start_period: 25s
 
-  # Session title refine only. Never shares the chat queue, so OPEN cannot
-  # steal chat worker slots. Soft-busy retries live in execute_run.
+  # 标题精修单独消费，避免 OPEN 占据聊天 worker。繁忙重试由 execute_run 处理。
   title-worker:
     <<: *python
     environment:
@@ -233,8 +220,7 @@ services:
       retries: 8
       start_period: 25s
 
-  # Data and web_search children. They do not take a chat-worker seat, so a
-  # report waiting on them is not stuck behind its own queries.
+  # 查数和联网检索单独消费，避免月报等待的子任务排在月报后面。
   child-worker:
     <<: *python
     environment:
@@ -289,8 +275,7 @@ services:
       - -m
       - backend.services.sweeper
     restart: unless-stopped
-    # Without a healthcheck, a container can stay "Up" while DNS to postgres is broken
-    # and republish_unclaimed never runs. Probe the same DB URL the app uses.
+    # 用应用的连接串探活，避免数据库域名解析失败时补投停止而容器仍显示运行中。
     healthcheck:
       test:
         [
@@ -321,8 +306,7 @@ services:
   grafana:
     image: ${GRAFANA_IMAGE:-docker.m.daocloud.io/grafana/grafana:11.4.0}
     environment:
-      # Host comes from the browser (localhost or 127.0.0.1). A fixed root URL
-      # rejects the other origin and the embedded dashboard never refreshes.
+      # 使用浏览器实际主机名，避免固定地址导致另一个来源的嵌入面板无法刷新。
       GF_SERVER_ROOT_URL: "%(protocol)s://%(domain)s:%(http_port)s/grafana/"
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
       GF_LIVE_ALLOWED_ORIGINS: "http://localhost:5173,http://127.0.0.1:5173"

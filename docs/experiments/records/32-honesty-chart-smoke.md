@@ -4,7 +4,7 @@
 
 - **目的**：live 看 rpt-07 不再画出有值的品类饼图，聊天说 10 月缺数据；rpt-01 有数时仍出品类饼。
 - **命令**：`./dev py docs/experiments/golden_set/run_golden.py --cases docs/experiments/golden_set/golden_v2.jsonl --phase pre --only rpt-01,rpt-07 --repeats 1 --concurrency 1 --timeout 300 --out docs/experiments/exports/honesty-smoke.jsonl --raw-dir docs/experiments/exports/honesty-smoke-raw`
-- **原始文件**：[`honesty-smoke.jsonl`](../exports/honesty-smoke.jsonl)、[`honesty-smoke-raw/`](../exports/honesty-smoke-raw/)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`honesty-smoke.jsonl`、`honesty-smoke-raw/`
 - **当时 worker**：聊天队列 `--concurrency=5`。第一次尝试因容器 DNS/出网失败（`api.deepseek.com` 解析不到）两次 `client_timeout`；网络恢复后重跑。
 
 ## 结果

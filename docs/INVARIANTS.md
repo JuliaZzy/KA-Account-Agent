@@ -4,32 +4,14 @@
 
 让 AI 改 `backend/` 之前，先读本文件，并在回复里说明改动涉及哪几条。
 
-## INC-1 红牛月报父 run 空转
+| 改动涉及 | 先核对 |
+| --- | --- |
+| 并发和任务取消 | [I-1 异步入口](#i-1-并发只用-asyncio)、[I-6 取消](#i-6-失败要真正取消) |
+| Run 认领、投递和父子任务 | [I-2 互斥](#i-2-互斥只靠数据库状态转换)、[I-3 终态](#i-3-终态和父-run)、[终态出口](#出口) |
+| 失败恢复和报告降级 | [I-4 错误分类](#i-4-错误分类只有一个函数)、[I-5 可选步骤](#i-5-可选步骤失败要降级) |
+| 测试替身与验收 | [I-7 依赖注入](#i-7-生产代码不为测试开后门)、[检查清单](#检查清单) |
 
-2026-11-23 红牛月报，子 run `run_57fa43cc17e34829ba6fbf3b97db02c8`。
-
-同一次月报里，`data.react` 三路并发都成功。`report.optional` 的 `code_wizards` 在已经跑着的事件循环上调用 `run_until_complete`，报了 `This event loop is already running`，被记成 `PROVIDER_INTERNAL`。`TaskGroup` 写明一个失败会取消另一个，图表的 6 次调用仍继续成功。子 run 失败之后没有交给父 run，父 run 空转了约 95 次。
-
-后面的原因写「见 INC-1」。
-
-### INC-1 结案
-
-- I-1 并发：`5e9020f`，`3d85701`
-- I-2 lease_owner 随机后缀：`20df844`
-- I-3 终态出口、对账、上限：`20df844`
-- I-4 classify：`96c39a7`（分类函数和映射表），`20df844`（worker、四处 except、换模型和熔断），`fc918e2`（`JsonRepairExhausted` 和额度用尽不再各写一套 except）
-- I-5 可选步骤降级：`03f539e`。结案行：`6569c50`。可选步骤失败直接降级、不在报告内重试：`fc918e2`
-- I-6、I-7：`5e9020f`（检查脚本），`3d85701`（删掉遗留 text2sql）
-- 脚本接入 CI：`b4304fb`
-- 结案记录：`aadd2cb`，`6569c50`
-- 测试跟上异步的合同读取和审稿 schema：`a8d626d`
-- 博查 HTTP 错误交给 classify：`d535f60`。403 是额度或套餐不够，码是 `PROVIDER_AUTHENTICATION`
-
-到 `fc918e2` 为止，INC-1 已结案。干净重放和注入重放都已跑过：月报成功，或带着 `degraded` 成功，父 run 不再空转。
-
-## INC-2 错误分类盘点（2026-11-26）
-
-库里 503 条失败调用。`PROVIDER_NETWORK`（264 条）混着真断连、`Event loop is closed`、`TypeError` 和事件循环重入；`PROVIDER_TIMEOUT`（18 条）全是本地 `wait_for` 的空 `TimeoutError()`；`agent_runs` 里 21 条没有 code，配置错误、403 权限、断连和本地重入都被标成可重试的 `transient`。根因同 INC-1：异常在抛出处就丢了性质，`classify` 只能靠异常类型猜。
+机制说明见 [Run 运行时](architecture/runtime.md)和[错误处理](architecture/errors.md)。规则由来见文末的 [INC-1](#inc-1-红牛月报父-run-空转) 和 [INC-2](#inc-2-错误分类盘点2026-11-26)。
 
 ## I-1 并发只用 asyncio
 
@@ -102,7 +84,7 @@
 
 ## 检查清单
 
-先跑 `scripts/check_invariants.sh`，把违反点列全，再改。白名单见 `docs/invariants_allowlist.txt`。命令只在脚本里。
+先跑[检查脚本](../scripts/check_invariants.sh)，列全违反点再改。允许的例外见[白名单](invariants_allowlist.txt)。
 
 | 规则 | 怎么算过 | 测试 |
 |---|---|---|
@@ -115,14 +97,14 @@
 | I-4 `except ProviderError`、`except ModelCapacityExceeded` | 只有 `backend/resilience/errors.py` | 事件循环重入分类为 `unknown` |
 | I-4 边界之外的 `except` 不得包一层新异常 | 白名单 `[boundary_modules]` 之外，`except` 里不得 `raise RuntimeError` / `Exception` / `ProviderError` / `ClassifiedError` | 临时样例会让脚本报错 |
 | I-4 `PROVIDER_INTERNAL`、`EVENT_LOOP_REENTERED` | 空 | `unknown` 的码是 `UNKNOWN` |
-| I-6 同步的 `call_model`、`_ask_ds`、`deepseek_json`、`_call_deepseek` | 空。只防这几个名字回潮 | 洞察失败后图表不再打模型 |
+| I-6 同步的 `call_model`、`_ask_ds`、`deepseek_json`、`_call_deepseek` | 空。只防这几个名字回潮 | 必选章节失败取消剩余调用，可选洞察失败不取消图表 |
 | I-7 `_ORIGINAL_` | 空 | 替身从参数传入 |
 
-# 终态、通知、对账
+## 终态、通知、对账
 
 `Outcome` 在 `backend/db/outcome.py`。`kind` 是 `succeeded`、`failed`、`cancelled`。`reason` 没有默认值。`dead_letter` 为真时，同一次 `_write_terminal` 往 `dead_letter_jobs` 写一行。时长用尽走 `over_duration_outcome`：已经请求取消则 `cancelled`，`reason` 为 `over_duration`，不写死信；否则 `failed`，错误码 `COST_BUDGET_EXCEEDED`，写死信。worker 超时和 sweeper 时长清扫用这同一个函数。
 
-## 出口
+### 出口
 
 `db/` 不 import `orchestrator/`。写状态和通知父 run 分开。
 
@@ -141,7 +123,7 @@
 
 `requeue_waiting_tasks` 只在 `waiting_for_tasks` 且没有取消标记时把 run 改回 `queued` 并加一条 execute outbox。
 
-## 会在提交后通知父 run 的终态
+### 会在提交后通知父 run 的终态
 
 - worker 超时：`finalize_run(over_duration_outcome(...), lease_owner=这次认领)`。
 - worker 成功：`Outcome(kind="succeeded", output=output)`。这次写入被取消标记拒绝时，再写 `Outcome(kind="cancelled")`。
@@ -151,7 +133,7 @@
 - 时长清扫：`_fail_over_duration` 覆盖所有非终态，按 `deadline_at` 判断，包括 queued 和 waiting_for_user。worker 运行时的守卫和模型调用边界也检查同一截止时间。父 run 结束或请求取消时，同事务取消未执行后代，运行中的后代写取消标记，由执行守卫协作停止；旧记录由 sweeper 对账补收。截止时间从创建开始，重排不延长。
 - outbox 发布次数用尽：`mark_outbox_retry` 先锁 run、再锁 outbox，和 `schedule_retry`、`mark_outbox_dispatched` 同一顺序。`queued` 先到 `running`，再 `_write_terminal` 失败并写死信，`attempts` 用 outbox 计数。`dispatcher` 对返回的 id 调 `after_terminal_row`。
 
-## 对账和空转上限
+### 对账和空转上限
 
 `stale_wakes` 在父 run 最新 checkpoint 的 `orchestrator` 里。
 
@@ -167,7 +149,7 @@
 - 计数达到 `STALE_WAKE_LIMIT`：`_force_unfinished` 给每个缺结果的任务写入 `error` 为 `WAVE_STALE: task {id} ended without a result` 的失败结果，经 `finish_child` 同时放进 `results` 和 `finished`，再 `requeue_waiting_tasks(reason="stale_limit")`。`ready_wave` 只看 `finished`。父 run 再次进入 `execute_parent` 时，`dispatch_wave` 返回空，调用 `_answer`。
 - 计数未到 `STALE_WAKE_LIMIT`：同一次清扫后面的 `sweep_waiting_for_tasks` 看到子 run 都已结束，以 `waiting_tasks_stale` 入队。
 
-## 另外几处终态
+### 另外几处终态
 
 这两处直接 `_transition`，没有父 run 需要通知：
 
@@ -215,3 +197,30 @@
 - embedding_attempts 在发送前原子扣除总调用额度，SDK 禁用重试，失败/崩溃不退回；写入模型记录后不能重复计数。
 - 死信只能由所属经销商用户处置，必须记录原因与审计；并发重放只创建一个新 run/outbox。原历史不改，副作用重放保留原幂等记录，不能确认对应关系就人工核查。
 - SSE 临时错误退避，鉴权和资源不存在等永久错误停止，取消与结束必须清理两条通道和计时器。
+
+## INC-1 红牛月报父 run 空转
+
+2026-11-23 红牛月报，子 run `run_57fa43cc17e34829ba6fbf3b97db02c8`。
+
+同一次月报里，`data.react` 三路并发都成功。`report.optional` 的 `code_wizards` 在已经跑着的事件循环上调用 `run_until_complete`，报了 `This event loop is already running`，被记成 `PROVIDER_INTERNAL`。`TaskGroup` 写明一个失败会取消另一个，图表的 6 次调用仍继续成功。子 run 失败之后没有交给父 run，父 run 空转了约 95 次。
+
+后面的原因写「见 INC-1」。
+
+### INC-1 结案
+
+- I-1 并发：`5e9020f`，`3d85701`
+- I-2 lease_owner 随机后缀：`20df844`
+- I-3 终态出口、对账、上限：`20df844`
+- I-4 classify：`96c39a7`（分类函数和映射表），`20df844`（worker、四处 except、换模型和熔断），`fc918e2`（`JsonRepairExhausted` 和额度用尽不再各写一套 except）
+- I-5 可选步骤降级：`03f539e`。结案行：`6569c50`。可选步骤失败直接降级、不在报告内重试：`fc918e2`
+- I-6、I-7：`5e9020f`（检查脚本），`3d85701`（删掉遗留 text2sql）
+- 脚本接入 CI：`b4304fb`
+- 结案记录：`aadd2cb`，`6569c50`
+- 测试跟上异步的合同读取和审稿 schema：`a8d626d`
+- 博查 HTTP 错误交给 classify：`d535f60`。403 是额度或套餐不够，码是 `PROVIDER_AUTHENTICATION`
+
+到 `fc918e2` 为止，INC-1 已结案。干净重放和注入重放都已跑过：月报成功，或带着 `degraded` 成功，父 run 不再空转。
+
+## INC-2 错误分类盘点（2026-11-26）
+
+库里 503 条失败调用。`PROVIDER_NETWORK`（264 条）混着真断连、`Event loop is closed`、`TypeError` 和事件循环重入；`PROVIDER_TIMEOUT`（18 条）全是本地 `wait_for` 的空 `TimeoutError()`；`agent_runs` 里 21 条没有 code，配置错误、403 权限、断连和本地重入都被标成可重试的 `transient`。根因同 INC-1：异常在抛出处就丢了性质，`classify` 只能靠异常类型猜。

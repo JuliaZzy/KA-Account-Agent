@@ -1,12 +1,8 @@
-"""Commercial rules evaluator — deterministic, pure, no I/O.
+"""确定性的商业规则计算，只读入参，不访问外部资源。
 
-Rules are brand-owned and scoped by partner (all / specific / region) and product
-(all / specific / role / tag). Nine rule types; see docs/porting/02-rule-engine.md.
-
-Only `block` + triggered stops an order. `warn` / `approval_required` + triggered are
-advisories: the order still submits, the user is told it will need the brand's approval.
-Every live, partner-matching rule produces a result (pass or triggered) — the whole list
-is persisted as the submission snapshot so an approver sees what was evaluated.
+品牌规则按合作方和商品限定范围。只有触发 block 才阻止提交，警告和需审批
+的规则允许提交并告知用户。所有生效且匹配合作方的规则都留下判定结果，
+包括通过的规则，便于审批时核对当时的规则快照。
 """
 
 from __future__ import annotations
@@ -24,7 +20,7 @@ class EvalItem:
     product_id: str
     sku: str
     product_name: str
-    quantity: int  # cases
+    quantity: int  # 箱数
     case_pack: int | None
     case_price: float | None
     line_total: float | None
@@ -44,7 +40,7 @@ class RuleResult:
     rule_name: str
     rule_type: str
     severity: str
-    status: str  # pass | triggered
+    status: str  # 通过或触发
     message: str
     affected_items: list[dict[str, Any]] = field(default_factory=list)
 
@@ -60,10 +56,10 @@ class RuleResult:
         }
 
 
-# --- lifecycle ---------------------------------------------------------------
+# --- 生效状态 ---------------------------------------------------------------
 
 def rule_lifecycle(rule: CommercialRule, today: str) -> str:
-    """paused | scheduled | expired | live. ISO dates compare lexically."""
+    """按 ISO 日期的字典序判断暂停、未开始、过期或生效。"""
     if not rule.is_active:
         return "paused"
     if rule.effective_from and today < rule.effective_from:
@@ -77,10 +73,10 @@ def is_rule_live(rule: CommercialRule, today: str) -> bool:
     return rule_lifecycle(rule, today) == "live"
 
 
-# --- helpers -----------------------------------------------------------------
+# --- 辅助函数 -----------------------------------------------------------------
 
 def _cfg(config: dict[str, Any], snake: str, camel: str, default: Any) -> Any:
-    """Config keys were written both ways by the first version's UI; accept both."""
+    """兼容早期界面写入的两种键名。"""
     v = config.get(snake)
     if v is None:
         v = config.get(camel)
@@ -138,7 +134,7 @@ def _affected(items: list[EvalItem], qty_fn=_line_cases, with_value: bool = True
     return out
 
 
-# --- evaluator ---------------------------------------------------------------
+# --- 规则计算 ---------------------------------------------------------------
 
 def evaluate_rules(
     po: POContext,
@@ -229,7 +225,7 @@ def evaluate_rules(
             ))
         elif t == "unit_cap":
             max_units = int(_cfg(cfg, "max_units", "maxUnits", 24))
-            # Legacy rules predate `unit`; the evaluator historically counted cases.
+            # 旧规则没有 unit 字段，沿用按箱计算的约定。
             unit_mode = "unit" if cfg.get("unit") == "unit" else "case"
             fn = _line_units if unit_mode == "unit" else _line_cases
             n = sum(fn(i) for i in items)
@@ -262,13 +258,13 @@ def evaluate_rules(
                 if trig else "No blocked items in this order.",
                 _affected(items, with_value=False) if trig else None,
             ))
-        # unknown rule types are ignored, as in the first version
+        # 沿用旧版行为，忽略未知规则类型。
 
     return results
 
 
 def moq_minimum_cases(moq_units: int | None, case_pack: int | None) -> int | None:
-    """Minimum line quantity in CASES from catalog MOQ in units + units per case."""
+    """由目录的起订件数和箱规换算出每行的最小箱数。"""
     if not moq_units or moq_units <= 0 or not case_pack or case_pack <= 0:
         return None
     return math.ceil(moq_units / case_pack)

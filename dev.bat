@@ -1,15 +1,7 @@
 @echo off
-rem One entry point: every command runs inside Docker Compose. Nothing starts on the host.
-rem   dev            desk (Vite) + API + Celery worker + Postgres + Redis + Milvus   http://localhost:5173
-rem   dev api        API + Celery worker + Postgres + Redis + Milvus                 http://127.0.0.1:8000/docs
-rem   dev kill       stop the stack (keeps the Postgres volume)
-rem   dev db         start Postgres and wait until it is ready
-rem   dev catalog    import the Open Food Facts snapshot into the product catalog
-rem   dev test       pytest (Python). Frontend: dev test-web
-rem   dev lint       ruff
-rem   dev py ...     python inside the api container
-rem   dev build      rebuild images
-setlocal
+rem 项目命令均在 Docker Compose 中执行。启动桌面、API、测试和评测的命令见 README.md。
+rem 桌面地址 http://localhost:5173 ，API 文档 http://127.0.0.1:8000/docs
+setlocal DisableDelayedExpansion
 cd /d "%~dp0"
 
 where docker >nul 2>&1
@@ -35,13 +27,32 @@ if /i "%CMD%"=="down" goto :down
 if /i "%CMD%"=="build" ( docker compose build %2 %3 %4 & exit /b )
 if /i "%CMD%"=="db"   goto :db
 if /i "%CMD%"=="catalog" ( docker compose run --rm api python scripts/build_catalog.py %2 %3 %4 & exit /b )
-if /i "%CMD%"=="test" ( docker compose run --rm api python -m pytest -q %2 %3 %4 & exit /b )
-if /i "%CMD%"=="test-web" ( docker compose run --rm --no-deps frontend npm test %2 %3 %4 & exit /b )
+if /i "%CMD%"=="test" goto :forward
+if /i "%CMD%"=="test-web" goto :forward
 if /i "%CMD%"=="check-web" ( docker compose run --rm --no-deps frontend npm run build %2 %3 %4 & exit /b )
-if /i "%CMD%"=="lint" ( docker compose run --rm --no-deps api python -m ruff check backend tests scripts & exit /b )
-if /i "%CMD%"=="py"   ( docker compose run --rm api python %2 %3 %4 %5 %6 %7 %8 %9 & exit /b )
+if /i "%CMD%"=="lint" ( docker compose run --rm --no-deps api python -m ruff check backend tests scripts eval & exit /b )
+if /i "%CMD%"=="py" goto :forward
 echo Unknown command: %CMD%   (use: ui api kill db catalog test test-web check-web lint py build)
 exit /b 1
+
+:forward
+rem 保留子命令之后的完整参数串，避免截断长命令或拆开 core,dev 等分组参数。
+set "ARGS="
+if [%2]==[] goto :execute
+set ARGS=%*
+set ARGS=%ARGS:* =%
+
+:execute
+if /i "%CMD%"=="test" goto :test
+if /i "%CMD%"=="test-web" goto :testweb
+docker compose run --rm api python %ARGS%
+exit /b
+:test
+docker compose run --rm api python -m pytest -q %ARGS%
+exit /b
+:testweb
+docker compose run --rm --no-deps frontend npm test %ARGS%
+exit /b
 
 :needenv
 if not exist "%~dp0.env" (
@@ -60,7 +71,7 @@ exit /b
 :api
 call :needenv
 if errorlevel 1 exit /b 1
-docker compose up postgres redis milvus api worker %2 %3 %4
+docker compose up postgres redis milvus api worker child-worker title-worker sweeper %2 %3 %4
 exit /b
 
 :down

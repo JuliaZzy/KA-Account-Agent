@@ -1,6 +1,6 @@
 """聊天入口：无标题会话另排一条 OPEN run，父 run 直接 PLAN。
 
-OPEN 只写标题和标签，不进 tasks，也不向聊天 SSE 推事件。见 `docs/orchestrator.md`。
+OPEN 只写标题和标签，不进 tasks，也不向聊天 SSE 推事件。见 `docs/architecture/orchestrator.md`。
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ def session_open_schema() -> dict[str, Any]:
 async def open_session(llm: Any, *, message: str, attachments: list[str], 
     db: Database | None = None, run_id: str | None = None
 ) -> SessionOpen:
-    """First-turn only: tags + title. No history — the session does not have one yet."""
+    """只用首条消息生成标签和标题，新会话还没有历史。"""
     user = (
         f"=== 附件 ===\n{', '.join(attachments) or '（无）'}\n\n"
         f"=== 消息 ===\n{message[:4000] or '（无文字）'}"
@@ -85,10 +85,9 @@ async def open_session(llm: Any, *, message: str, attachments: list[str],
     return SessionOpen(title=title[:80], tags=tags)
 
 async def execute_open(db: Database, llm: Any, run: dict[str, Any]) -> dict[str, Any]:
-    """Background OPEN: refine tags and title. No wave box, no events on the chat run.
+    """独立的 OPEN 任务精修标签和标题，不触发聊天事件或波次。
 
-    The sidebar already shows a provisional title from the first message. If that
-    title was replaced (user edit), skip overwrite and keep the new title.
+    用户已手动改过临时标题时，保留用户的修改。
     """
     from ..services.session_title import clear_provisional
     from ..turn_lock import hold_session

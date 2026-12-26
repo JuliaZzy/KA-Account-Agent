@@ -4,7 +4,7 @@
 
 - **目的**：让组织闸门在生产上限（`GATE_ORG=10`、`GATE_USER=5`）下真的打满。记录 29/30 卡在 Worker=5 和单用户 `GATE_USER=5`，组织峰值一直是 5。
 - **命令**：`docs/experiments/golden_set/run_c_org_w12.sh`（题目与记录 26/29/30 相同：32 pre + 18 post；`--liancai-users user-liancai-chen,user-liancai-lin,user-liancai-zhou`；海纳题仍走 `user-haina-wu`）。跑的同时每 2 s 采 Redis `gate:*`。
-- **原始文件**：[`c-org-w12-pre.jsonl`](../exports/c-org-w12-pre.jsonl)、[`c-org-w12-post.jsonl`](../exports/c-org-w12-post.jsonl)、[`c-org-w12-gates.tsv`](../exports/c-org-w12-gates.tsv)、[`c-org-w12-summary.json`](../exports/c-org-w12-summary.json)、pre/post 各一份 raw。
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`c-org-w12-pre.jsonl`、`c-org-w12-post.jsonl`、`c-org-w12-gates.tsv`、`c-org-w12-summary.json`、pre/post 各一份 raw。
 - **当时 worker**：聊天队列 `--concurrency=12`，`KA_ACCOUNT_POOL_SIZE=4`（连接预算：12×(4+2)=72，加上 title/sweeper/api 仍低于 97）。title-worker 仍是 3。闸门保持 `GATE_ORG=10`、`GATE_USER=5`、`GATE_MODEL=32`。
 
 ## 结果

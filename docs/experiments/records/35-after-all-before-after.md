@@ -9,7 +9,7 @@ C 刀 0–8、空月诚实闸、Qwen 审阅、空月开口都已经在产品里�
 ## 1. 混跑（与 D / C58 同一套 50 次）
 
 - **命令**：与 `run_c58_gate.sh` 相同的 `--only` / `--repeats 2` / `--concurrency 10`，输出前缀 `after-all-w5`。
-- **原始文件**：[`after-all-w5-pre.jsonl`](../exports/after-all-w5-pre.jsonl)、[`after-all-w5-post.jsonl`](../exports/after-all-w5-post.jsonl)、[`after-all-w5-summary.json`](../exports/after-all-w5-summary.json)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`after-all-w5-pre.jsonl`、`after-all-w5-post.jsonl`、`after-all-w5-summary.json`
 
 | 组 | 吞吐（次/分） | 墙钟 | 出错 / 超时 | 轻任务 P50 | 轻任务排队 P50 / P95 | 完整月报 P50 | 成本 |
 |---|---:|---:|---:|---:|---|---:|---:|
@@ -26,7 +26,7 @@ C 刀 0–8、空月诚实闸、Qwen 审阅、空月开口都已经在产品里�
 ## 2. 全量金标（与 C8 同一套 `golden_v2.jsonl`）
 
 - **命令**：`--phase pre` / `post`，每题 1 次，并发 1，超时 300 s。`con-ext-01/02` 未跑（抽取代码没改，C8 是读回已入库结果）。
-- **原始文件**：[`after-all-golden.jsonl`](../exports/after-all-golden.jsonl)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`after-all-golden.jsonl`
 
 聊天题 37 次，**35 通过**。C8 同口径是 37/37（另加 2 次协议读回）。
 

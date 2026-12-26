@@ -4,7 +4,7 @@
 
 - **目的**：在混跑里看组织运行闸门有没有被第一波（8 data + 2–3 search）顶满。不是再比 Worker=3/10。
 - **命令**：`docs/experiments/golden_set/run_c_gate.sh`（口径同 `run_d.sh` 的 Worker=5：客户端并发 10、超时 300 s；输出前缀 `c-gate-w5`，不覆盖 `d-w5-*`）。跑的同时每 2 s 采一次 Redis `gate:*` 的 ZCARD。
-- **原始文件**：[`c-gate-w5-pre.jsonl`](../exports/c-gate-w5-pre.jsonl)、[`c-gate-w5-post.jsonl`](../exports/c-gate-w5-post.jsonl)、[`c-gate-w5-gates.tsv`](../exports/c-gate-w5-gates.tsv)、[`c-gate-w5-summary.json`](../exports/c-gate-w5-summary.json)、[`c-gate-w5-raw/`](../exports/c-gate-w5-pre-raw/)（pre/post 各一份 raw）。
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`c-gate-w5-pre.jsonl`、`c-gate-w5-post.jsonl`、`c-gate-w5-gates.tsv`、`c-gate-w5-summary.json`、`c-gate-w5-pre-raw/`、`c-gate-w5-post-raw/`（pre/post 各一份 raw）。
 - **当时 worker**：聊天队列 `--concurrency=5`；title-worker 仍是 3。`GATE_ORG=10`，`GATE_USER=5`，`GATE_MODEL=32`。样本 50 次里绝大多数是 `user-liancai-chen`，只有 `t2s-10` 走海纳。
 
 ## 结果

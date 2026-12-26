@@ -1,8 +1,4 @@
-"""Unit tests for the repeatable performance-reporting helpers.
-
-These tests do not start Compose, call a model, or create a database. They protect
-the percentile and JSON-summary calculations used by the fixed performance workflow.
-"""
+"""用合成数字验证压测的百分位和汇总口径，不访问模型或数据库。"""
 
 from __future__ import annotations
 
@@ -10,8 +6,8 @@ import json
 from datetime import UTC, datetime
 
 from backend.llm.pricing import call_cost_cny
+from scripts.evaluation_metrics import load_test_metrics
 from scripts.load_test_chat import _percentile, summarize_usage_rows
-from scripts.resume_metrics import load_test_metrics
 
 
 def test_percentile_uses_the_upper_observation_for_tail_metrics():
@@ -26,7 +22,7 @@ def test_percentile_uses_the_upper_observation_for_tail_metrics():
 
 
 def test_a_small_sample_reports_p50_and_p95_and_leaves_p99_blank(tmp_path):
-    """Twenty successes is one agent class inside a 100-request run. P99 would be the slowest row."""
+    """一百次混合请求中某类只有二十次成功，P99 会落在最慢的一条。"""
     successes = [{"completed": True, "total_ms": index * 1000} for index in range(1, 21)]
     report = {
         "summary": {"submitted": 21, "completed": 20, "timeouts": 1, "completion_rate": 20 / 21 * 100},
@@ -46,7 +42,7 @@ def test_a_small_sample_reports_p50_and_p95_and_leaves_p99_blank(tmp_path):
 
 
 def test_a_pooled_sample_reports_p95_and_p99(tmp_path):
-    """300 successes make P99 the fourth-slowest point, not the single maximum."""
+    """三百次成功时 P99 落在第四慢的样本上。"""
     successes = [{"completed": True, "total_ms": index * 1000} for index in range(1, 301)]
     report = {
         "summary": {"submitted": 301, "completed": 300, "timeouts": 1},
@@ -97,11 +93,11 @@ def test_zero_timeouts_are_not_replaced_by_other_failures(tmp_path):
 
 
 def test_qwen_and_deepseek_pricing_and_usage_summary():
-    # Weekday 02:30 UTC is 10:30 Beijing time, inside the vendor's peak window; pricing ignores it.
+    # 工作日 UTC 02:30 对应北京 10:30，计价不随厂商峰谷时段变化。
     peak_time = datetime(2026, 11, 10, 2, 30, tzinfo=UTC)
     offpeak_time = datetime(2026, 11, 10, 0, 30, tzinfo=UTC)
 
-    # qwen3.7-flash <=32K tier: miss ¥0.20/1M, implicit hit ¥0.04/1M (20%), output ¥0.80/1M
+    # qwen3.7-flash 不超过 32K 时，每百万未命中、隐式命中、输出分别为 0.20、0.04、0.80 元。
     qwen_short = call_cost_cny(
         "qwen",
         "qwen3.7-flash",
@@ -112,7 +108,7 @@ def test_qwen_and_deepseek_pricing_and_usage_summary():
     )
     assert round(qwen_short, 6) == round((5_000 * 0.20 + 5_000 * 0.04 + 1_000 * 0.80) / 1_000_000, 6)
 
-    # qwen3.7-flash >256K tier: miss ¥1.20/1M, implicit hit ¥0.24/1M, output ¥4.80/1M
+    # qwen3.7-flash 超过 256K 时，每百万未命中、隐式命中、输出分别为 1.20、0.24、4.80 元。
     qwen_long = call_cost_cny(
         "qwen",
         "qwen3.7-flash",
@@ -123,7 +119,7 @@ def test_qwen_and_deepseek_pricing_and_usage_summary():
     )
     assert round(qwen_long, 4) == round(0.5 * 1.20 + 0.5 * 0.24 + 4.80, 4)
 
-    # deepseek-flash is always priced off-peak (¥1.00 miss / ¥0.02 hit / ¥4.00 out), at any hour
+    # deepseek-flash 固定采用谷时价，每百万未命中、命中、输出分别为 1.00、0.02、4.00 元。
     ds_peak = call_cost_cny(
         "deepseek",
         "deepseek-flash",

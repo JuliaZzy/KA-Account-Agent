@@ -291,8 +291,16 @@ function floatingTooltip(option: Record<string, unknown>): echarts.EChartsOption
   return { ...option, tooltip: Array.isArray(raw) ? raw.map(lift) : lift(raw) } as echarts.EChartsOption;
 }
 
+/** 图的内容指纹。父组件重渲染会换对象，内容没变就不能重画。 */
+export function reportChartPaintKey(chart: ReportChart): string {
+  return `${chart.id}\0${JSON.stringify(chart.option)}`;
+}
+
 export function ReportFigure({ chart, onRemove }: { chart: ReportChart; onRemove?: () => void }) {
   const node = useRef<HTMLDivElement>(null);
+  const chartRef = useRef(chart);
+  chartRef.current = chart;
+  const paintKey = reportChartPaintKey(chart);
   useEffect(() => {
     const el = node.current;
     if (!el) return;
@@ -301,12 +309,25 @@ export function ReportFigure({ chart, onRemove }: { chart: ReportChart; onRemove
     let frame = 0;
     let painted = "";
     let laid = 0;
+    let started = false;
+    let entrance = true;
+    let needsLayout = false;
+    const finishEntrance = () => {
+      entrance = false;
+      if (!needsLayout) return;
+      needsLayout = false;
+      painted = "";
+      paint(host.clientWidth);
+    };
+    // 入场动画结束前不要再 setOption，否则侧栏展开时的改尺寸会把画线动画掐掉。
+    view.on("finished", finishEntrance);
     const paint = (width: number) => {
+      const current = chartRef.current;
       const box = Math.round(width);
       if (box < 40) return;
       // Chrome 的滚动条大约 8px。只窄了这么一点就沿用上次宽度，避免高度一缩滚动条消失、宽度弹回。
       const used = laid > 0 && box < laid && laid - box <= 16 ? laid : box;
-      const wanted = pieFrame(chart.option, used);
+      const wanted = pieFrame(current.option, used);
       if (wanted == null) {
         if (el.style.height) el.style.height = "";
         if (el.style.aspectRatio) el.style.aspectRatio = "";
@@ -322,7 +343,14 @@ export function ReportFigure({ chart, onRemove }: { chart: ReportChart; onRemove
       painted = key;
       laid = used;
       view.resize({ width: used, height });
-      view.setOption(floatingTooltip(layoutPie(chart.option, used, height)), { replaceMerge: ["legend", "series"] });
+      if (started && entrance) {
+        needsLayout = true;
+        return;
+      }
+      const option = floatingTooltip(layoutPie(current.option, used, height));
+      // 只有第一次画出来才播动画。之后改尺寸只重排，不再重播一遍。
+      view.setOption(started ? { ...option, animation: false } : option, { replaceMerge: ["legend", "series"] });
+      started = true;
     };
     paint(host.clientWidth);
     const observer = new ResizeObserver((entries) => {
@@ -334,9 +362,10 @@ export function ReportFigure({ chart, onRemove }: { chart: ReportChart; onRemove
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      view.off("finished", finishEntrance);
       view.dispose();
     };
-  }, [chart]);
+  }, [paintKey]);
   return (
     <figure className="chart-block">
       <figcaption className={onRemove ? "chart-caption" : undefined}>

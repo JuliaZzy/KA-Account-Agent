@@ -3,7 +3,7 @@
 - **第几次**：冒烟 S2（相对 S1 单用户 10）
 - **日期**：2026-11-09（UTC 2026-11-10T01:52Z 附近跑完）
 - **代码**：工作树含 soft-busy / 标题隔离；对照 `983f7ed`
-- **原始文件**：[`exports/load-test-smoke-s2-20.json`](../exports/load-test-smoke-s2-20.json)、[`exports/load-test-smoke-s2-20.log`](../exports/load-test-smoke-s2-20.log)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`load-test-smoke-s2-20.json`、`load-test-smoke-s2-20.log`
 
 ## 目的
 

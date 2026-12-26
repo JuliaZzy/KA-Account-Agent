@@ -3,7 +3,7 @@
 - **第几次**：A1 第 2 次（相对 [`07-a1-greeting-50.md`](07-a1-greeting-50.md)）
 - **日期**：2026-11-09（UTC 2026-11-10T02:34Z 附近跑完）
 - **代码**：与 A1 相同（未改代码；只排除网络抖动污染）
-- **原始文件**：[`exports/load-test-greeting-a1-50-r2.json`](../exports/load-test-greeting-a1-50-r2.json)、[`exports/load-test-greeting-a1-50-r2.log`](../exports/load-test-greeting-a1-50-r2.log)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`load-test-greeting-a1-50-r2.json`、`load-test-greeting-a1-50-r2.log`
 
 ## 相对上一轮改了什么
 

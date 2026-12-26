@@ -3,7 +3,7 @@
 - **第几次**：S3 第 2 次（相对 [`04-s3-multiorg-50.md`](04-s3-multiorg-50.md)）
 - **日期**：2026-11-09（UTC 2026-11-10T02:16Z 附近跑完）
 - **代码**：本轮增加 `ProviderError.cause_type` / `cause`，`model.failed` 用 `log.error(..., exc_info=…)`；对照 `983f7ed` + 工作树
-- **原始文件**：[`exports/load-test-smoke-s3-50-r2.json`](../exports/load-test-smoke-s3-50-r2.json)、[`exports/load-test-smoke-s3-50-r2.log`](../exports/load-test-smoke-s3-50-r2.log)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`load-test-smoke-s3-50-r2.json`、`load-test-smoke-s3-50-r2.log`
 
 ## 相对上一轮改了什么
 

@@ -20,4 +20,10 @@ jobs:
       - name: invariants
         run: bash scripts/check_invariants.sh
       - name: pytest
-        run: ./dev test
+        run: ./dev test --junitxml=eval/results/regression/tests.xml
+      - name: regression summary
+        if: ${{ !cancelled() && hashFiles('eval/results/regression/tests.xml') != '' }}
+        run: |
+          ./dev py scripts/evaluation_metrics.py \
+            --junitxml eval/results/regression/tests.xml \
+            --output eval/results/regression/summary.json

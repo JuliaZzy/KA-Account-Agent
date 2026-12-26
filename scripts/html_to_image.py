@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
 """用本机无头 Chrome 把 HTML 文件截成 PNG，不需要额外 Python 依赖。
 
-页面里如果有 `.page`（简历那种 A4 画布），只截这块白纸，去掉屏幕上的灰底和阴影。
-否则截整页内容。
+页面里如果有 `.page`，只截这块纸面，去掉屏幕上的灰底和阴影。否则截整页内容。
 
-示例：
-  python3 scripts/html_to_image.py docs/cv/cv-General.html
-  python3 scripts/html_to_image.py docs/cv/cv-General.html -o ~/Desktop/cv.png
-  python3 scripts/html_to_image.py page.html --scale 2
+示例
+  python3 scripts/html_to_image.py docs/architecture/diagrams/agent-call-paths.html --scale 2
 """
 
 from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -182,10 +180,8 @@ class _WebSocket:
                 return b"".join(parts).decode()
 
     def close(self) -> None:
-        try:
+        with contextlib.suppress(OSError):
             self._sock.close()
-        except OSError:
-            pass
 
 
 class _Cdp:

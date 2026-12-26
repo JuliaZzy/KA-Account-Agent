@@ -3,7 +3,7 @@
 - **第几次**：实验 A 第 1 档（相对冒烟 S2 租户分布；样本量按计划 50 → 500 → 2000）
 - **日期**：2026-11-09（UTC 2026-11-10T02:31Z 附近跑完）
 - **代码**：含 S3 r3 的 Qwen async stream 修复；对照工作树
-- **原始文件**：[`exports/load-test-greeting-a1-50.json`](../exports/load-test-greeting-a1-50.json)、[`exports/load-test-greeting-a1-50.log`](../exports/load-test-greeting-a1-50.log)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`load-test-greeting-a1-50.json`、`load-test-greeting-a1-50.log`
 
 ## 目的
 

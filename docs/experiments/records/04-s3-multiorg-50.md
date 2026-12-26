@@ -3,7 +3,7 @@
 - **第几次**：冒烟 S3（相对 S2 单 org 多用户 20）
 - **日期**：2026-11-09（UTC 2026-11-10T01:57Z 附近跑完）
 - **代码**：工作树含 soft-busy / 标题隔离 / `--user-ids`+`--partnership-ids`；对照 `983f7ed`
-- **原始文件**：[`exports/load-test-smoke-s3-50.json`](../exports/load-test-smoke-s3-50.json)、[`exports/load-test-smoke-s3-50.log`](../exports/load-test-smoke-s3-50.log)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`load-test-smoke-s3-50.json`、`load-test-smoke-s3-50.log`
 
 ## 目的
 

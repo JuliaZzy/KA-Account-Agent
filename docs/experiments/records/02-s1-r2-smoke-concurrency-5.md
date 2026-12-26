@@ -3,7 +3,7 @@
 - **第几次**：第 2 次（相对 [`01-s1-smoke-concurrency-5.md`](01-s1-smoke-concurrency-5.md)）
 - **日期**：2026-11-09（UTC 2026-11-10T01:06Z 附近跑完）
 - **对照**：第 1 次 10/8/2（完成率 80%）；本轮在标题隔离 + soft-busy retry + sweeper DB 探活之后
-- **原始文件**：[`exports/load-test-smoke-10-r2.json`](../exports/load-test-smoke-10-r2.json)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`load-test-smoke-10-r2.json`
 
 ## 相对第 1 次多了什么
 

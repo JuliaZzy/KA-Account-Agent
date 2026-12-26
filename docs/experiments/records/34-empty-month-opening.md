@@ -5,7 +5,7 @@
 - **目的**：用户点名的月份没有采购/动销时，聊天第一句必须是「{期间}没有数据」；右侧报告仍可写近半年。
 - **做法**：指标合计里没有该 YYYY-MM 就打 `named_period_empty`；ANSWER 若没按这句话开口，代码补上。顺手把 `ROUND(SUM(...), 2)` 改成 `CAST(... AS numeric)`，否则 Postgres 对 `double precision` 直接报错，标记打不上。
 - **命令**：`./dev py docs/experiments/golden_set/run_golden.py --cases docs/experiments/golden_set/golden_v2.jsonl --phase pre --only rpt-01,rpt-07 --repeats 1 --concurrency 1 --timeout 300 --out docs/experiments/exports/empty-opening-smoke.jsonl --raw-dir docs/experiments/exports/empty-opening-smoke-raw`
-- **原始文件**：[`empty-opening-smoke.jsonl`](../exports/empty-opening-smoke.jsonl)、[`empty-opening-smoke-raw/`](../exports/empty-opening-smoke-raw/)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`empty-opening-smoke.jsonl`、`empty-opening-smoke-raw/`
 - **当时 worker**：聊天队列 `--concurrency=5`（换代码后重建）。
 
 ## 结果

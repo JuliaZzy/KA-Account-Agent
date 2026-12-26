@@ -156,9 +156,9 @@ D 组内只改变聊天 worker 数与配套连接池；标题 worker 保持 2。
 
 ## 原始文件
 
-- [完整统计与逐项硬检查](../exports/full-20261202-clean/summary.json)
-- [运行环境与源码哈希](../exports/full-20261202-clean/manifest.json)
-- [负载实验进度](../exports/full-20261202-clean/load-progress.json)
-- [离线测试结果](../exports/regression-20261202/summary.json)
+- [完整统计与逐项硬检查](../README.md#怎样查旧记录的原始文件)　`full-20261202-clean/summary.json`
+- [运行环境与源码哈希](../README.md#怎样查旧记录的原始文件)　`full-20261202-clean/manifest.json`
+- [负载实验进度](../README.md#怎样查旧记录的原始文件)　`full-20261202-clean/load-progress.json`
+- [离线测试结果](../README.md#怎样查旧记录的原始文件)　`regression-20261202/summary.json`
 
 原始 JSON、JSONL、日志、任务收口快照和实验编排脚本都位于 `docs/experiments/exports/full-20261202-clean/`。

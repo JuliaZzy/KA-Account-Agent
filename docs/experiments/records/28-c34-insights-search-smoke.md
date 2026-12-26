@@ -4,7 +4,7 @@
 
 - **目的**：链通，并看并发 1 时检索和取数是否重叠。不测 Worker=5 混跑撞 `GATE_ORG`。
 - **命令**：`./dev py docs/experiments/golden_set/run_golden.py --cases docs/experiments/golden_set/golden_v2.jsonl --phase pre --only rpt-01,rpt-07,plan-02 --repeats 1 --concurrency 1 --timeout 300 --out docs/experiments/exports/c34-smoke.jsonl --raw-dir docs/experiments/exports/c34-smoke-raw`
-- **原始文件**：[`c34-smoke.jsonl`](../exports/c34-smoke.jsonl)、[`c34-smoke.log`](../exports/c34-smoke.log)、[`c34-smoke-raw/`](../exports/c34-smoke-raw/)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`c34-smoke.jsonl`、`c34-smoke.log`、`c34-smoke-raw/`
 - **当时 worker**：聊天队列 `--concurrency=5`（compose 默认）。`celery inspect` 里先出现的 `max-concurrency=3` 是 **title-worker**（只跑 `ka_account.title`），不是这份冒烟用的 worker。`GATE_ORG=10`。
 
 ## 结果

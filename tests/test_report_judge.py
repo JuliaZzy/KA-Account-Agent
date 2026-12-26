@@ -4,13 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import json
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docs/experiments/golden_set"))
-
-from report_eval import collect_evidence, run_prose_check
-from report_judge import (
+from backend.report.check import meaning_warnings, numbers_pending, score_number_issues, verify_number_claim
+from eval.report.evaluate import collect_evidence, run_prose_check
+from eval.report.judge import (
     build_packet,
     gate,
     judge_pending_numbers,
@@ -20,8 +17,6 @@ from report_judge import (
     score_number_claims,
     score_quality,
 )
-
-from backend.report.check import meaning_warnings, numbers_pending, score_number_issues, verify_number_claim
 
 
 def test_faith_vetoes_a_contradiction_and_a_made_up_number():
@@ -276,9 +271,8 @@ def test_a_partial_judge_reply_is_asked_once_more():
 
 
 def test_qwen_number_fallback_uses_json_object():
-    from report_judge import NUMBER_SCHEMA
-
     from backend.llm.calls import _qwen_schema
+    from eval.report.judge import NUMBER_SCHEMA
 
     posted = _qwen_schema(NUMBER_SCHEMA)
     assert posted is not None

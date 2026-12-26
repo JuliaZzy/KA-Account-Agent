@@ -1,14 +1,6 @@
 #!/usr/bin/env bash
-# One entry point: every command runs inside Docker Compose. Nothing starts on the host.
-#   ./dev            desk (Vite) + API + Celery worker + Postgres + Redis + Milvus   http://localhost:5173
-#   ./dev api        API + Celery worker + Postgres + Redis + Milvus                 http://127.0.0.1:8000/docs
-#   ./dev kill       stop the stack (keeps the Postgres volume)
-#   ./dev db         start Postgres and wait until it is ready
-#   ./dev catalog    import the Open Food Facts snapshot into the product catalog
-#   ./dev test       pytest (Python). Frontend: ./dev test-web
-#   ./dev lint       ruff
-#   ./dev py ...     python inside the api container
-#   ./dev build      rebuild images
+# 项目命令均在 Docker Compose 中执行。启动桌面、API、测试和评测的命令见 README.md。
+# 桌面地址 http://localhost:5173 ，API 文档 http://127.0.0.1:8000/docs
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -75,7 +67,7 @@ case "$cmd" in
     compose run --rm --no-deps frontend npm run build "$@"
     ;;
   lint)
-    compose run --rm --no-deps api python -m ruff check backend tests scripts
+    compose run --rm --no-deps api python -m ruff check backend tests scripts eval
     ;;
   py)
     compose run --rm api python "$@"

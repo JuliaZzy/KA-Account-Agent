@@ -3,7 +3,7 @@
 - **第几次**：A3 的第 3 次（[`r1`](11-a3-greeting-2000.md)、[`r2`](12-a3-r2-greeting-2000.md) 之后）。命令、模板、并发、租户分布与 r1/r2 完全相同
 - **日期**：2026-11-10 UTC 08:22:10–08:59:34（约 37 分钟）
 - **代码**：相对 r2 只改了两处——补投前先看目标队列在 Redis 里的深度；title-worker 并发 2 → 3
-- **原始文件**：[`exports/load-test-greeting-a3-2000-r3.json`](../exports/load-test-greeting-a3-2000-r3.json)、[`exports/load-test-greeting-a3-2000-r3.log`](../exports/load-test-greeting-a3-2000-r3.log)
+- [原始文件](../README.md#怎样查旧记录的原始文件)　`load-test-greeting-a3-2000-r3.json`、`load-test-greeting-a3-2000-r3.log`
 
 ## 目的
 
